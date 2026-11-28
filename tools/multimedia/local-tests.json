@@ -5,6 +5,7 @@
     "raster-optical-distortions",
     "raster-lighting-shadows",
     "raster-luminous-effects",
-    "raster-noise-disturbances"
+    "raster-noise-disturbances",
+    "raster-edge-detection"
   ]
 }
