@@ -2424,6 +2424,108 @@ CK_DLL_MFUN(raster_image_clone_selection){
     }catch(...){}
 }
 
+
+ // Local correction on an immutable source; selection controls the interpolation.
+CK_DLL_MFUN(raster_image_retouch){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS),threshold=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>5||radius<0||radius>16||!std::isfinite(amount)||amount<0||amount>1||
+           !std::isfinite(threshold)||threshold<0||threshold>1)return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(kind>=3&&(radius<1||double(n)*std::pow(2*radius+1,2)>100000000.0))return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        RasterPixels src=p->input;
+        std::array<std::vector<double>,3> samples;
+        if(kind==5)for(auto &s:samples)s.reserve(size_t(2*radius+1)*(2*radius+1));
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=amount*coverage[i];if(mix==0)continue;
+            auto *d=p->input.rgba.data()+4*i;
+            const auto *o=src.rgba.data()+4*i;
+            if(!o[3])continue;
+            double rgb[3]={o[0]/255.0,o[1]/255.0,o[2]/255.0},target[3]={rgb[0],rgb[1],rgb[2]};
+            if(kind==0||kind==1){
+                for(int k=0;k<3;k++)target[k]=kind==0?1.0:0.0;
+            }else if(kind==2){
+                double neutral=(rgb[1]+rgb[2])/2;
+                if(rgb[0]-std::max(rgb[1],rgb[2])>threshold)target[0]=neutral;
+            }else{
+                double sum[3]={},weight=0;
+                if(kind==5)for(auto &s:samples)s.clear();
+                for(int dy=-int(radius);dy<=radius;dy++)for(int dx=-int(radius);dx<=radius;dx++){
+                    int xx=std::clamp(int(x)+dx,0,int(w)-1),yy=std::clamp(int(y)+dy,0,int(h)-1);
+                    auto *q=src.rgba.data()+4*(size_t(yy)*w+xx);
+                    double a=q[3]/255.0;
+                    weight+=a;
+                    for(int k=0;k<3;k++){
+                        sum[k]+=q[k]/255.0*a;
+                        if(kind==5&&a>0)samples[k].push_back(q[k]/255.0);
+                    }
+                }
+                if(weight<=0)continue;
+                for(int k=0;k<3;k++){
+                    double mean=sum[k]/weight;
+                    if(kind==3)target[k]=mean;
+                    else if(kind==4)target[k]=std::clamp(2*rgb[k]-mean,0.0,1.0);
+                    else{
+                        auto &s=samples[k];auto mid=s.begin()+s.size()/2;
+                        std::nth_element(s.begin(),mid,s.end());
+                        target[k]=std::abs(rgb[k]-*mid)>threshold?*mid:rgb[k];
+                    }
+                }
+            }
+            for(int k=0;k<3;k++)d[k]=static_cast<unsigned char>(std::lround(std::clamp(rgb[k]*(1-mix)+target[k]*mix,0.0,1.0)*255));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+// Local healing transfers source detail with a neighborhood mean correction.
+CK_DLL_MFUN(raster_image_heal){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto ox=GET_NEXT_INT(ARGS),oy=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        auto *src=obj?imageState(obj,API):nullptr;
+        if(!p||!p->input.loaded()||!src||!src->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           ox< -8192||ox>8192||oy< -8192||oy>8192||radius<1||radius>16||!std::isfinite(amount)||amount<0||amount>1)return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(double(n)*std::pow(2*radius+1,2)>50000000.0)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        RasterPixels dest=p->input,source=src->input;
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;if(mix==0)continue;
+            int sx=int(x)+int(ox),sy=int(y)+int(oy);
+            if(sx<0||sy<0||sx>=int(source.width)||sy>=int(source.height))continue;
+            auto *o=dest.rgba.data()+4*i;auto *q=source.rgba.data()+4*(size_t(sy)*source.width+sx);
+            if(!o[3]||!q[3])continue;
+            double dm[3]={},sm[3]={},dw=0,sw=0;
+            for(int dy=-int(radius);dy<=radius;dy++)for(int dx=-int(radius);dx<=radius;dx++){
+                // Use the surrounding ring, rather than the damaged center.
+                if(std::max(std::abs(dx),std::abs(dy))!=radius)continue;
+                auto d=warpSample(dest,int(x)+dx,int(y)+dy,0,1);
+                auto s=warpSample(source,sx+dx,sy+dy,0,1);
+                double da=d[3]/255.0,sa=s[3]/255.0;dw+=da;sw+=sa;
+                for(int k=0;k<3;k++){dm[k]+=d[k]*da;sm[k]+=s[k]*sa;}
+            }
+            if(dw<=0||sw<=0)continue;
+            auto *out=p->input.rgba.data()+4*i;
+            for(int k=0;k<3;k++){
+                double corrected=std::clamp(q[k]+dm[k]/dw-sm[k]/sw,0.0,255.0);
+                out[k]=static_cast<unsigned char>(std::lround(o[k]*(1-mix)+corrected*mix));
+            }
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2585,6 +2687,19 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_retouch,"int","retouchSelection");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_mfun(QUERY,raster_image_heal,"int","healSelection");
+    QUERY->add_arg(QUERY,"RasterImage","source");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","offsetX");
+    QUERY->add_arg(QUERY,"int","offsetY");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_clone_selection,"int","cloneSelection");
     QUERY->add_arg(QUERY,"RasterImage","source");
     QUERY->add_arg(QUERY,"float[]","coverage");
