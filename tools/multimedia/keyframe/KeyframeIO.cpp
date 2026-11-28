@@ -107,6 +107,86 @@ CK_DLL_MFUN(curve_remove) {
     }
 }
 
+
+namespace {
+bool key_index(keyframes::Curve *c,t_CKINT i) {
+    return c && i>=0 && static_cast<size_t>(i)<c->keys.size();
+}
+bool insert_key(keyframes::Curve &c,keyframes::Key k) {
+    if(c.keys.size()>=100000 || !std::isfinite(k.time) || k.time<0 || k.time>1e12 || !std::isfinite(k.value)) return false;
+    auto it=std::lower_bound(c.keys.begin(),c.keys.end(),k.time,
+        [](const keyframes::Key &a,double t){return a.time<t;});
+    if(it!=c.keys.end() && it->time==k.time) return false;
+    c.keys.insert(it,k);
+    return true;
+}
+}
+CK_DLL_MFUN(curve_insert) {
+    RETURN->v_int=0;
+    try {
+        auto *c=curve(SELF,API);
+        auto t=GET_NEXT_FLOAT(ARGS),v=GET_NEXT_FLOAT(ARGS);
+        auto name=GET_NEXT_STRING_SAFE(ARGS);
+        keyframes::Mode m;
+        if(c && keyframes::mode(name,m)) RETURN->v_int=insert_key(*c,{t,v,m});
+    } catch(...) {}
+}
+CK_DLL_MFUN(curve_duplicate) {
+    RETURN->v_int=0;
+    try {
+        auto *c=curve(SELF,API);
+        auto i=GET_NEXT_INT(ARGS);
+        auto t=GET_NEXT_FLOAT(ARGS);
+        if(!key_index(c,i)) return;
+        auto k=c->keys[i]; k.time=t;
+        RETURN->v_int=insert_key(*c,k);
+    } catch(...) {}
+}
+CK_DLL_MFUN(curve_move) {
+    RETURN->v_int=0;
+    auto *c=curve(SELF,API);
+    auto i=GET_NEXT_INT(ARGS);
+    auto t=GET_NEXT_FLOAT(ARGS);
+    if(!key_index(c,i) || !std::isfinite(t) || t<0 || t>1e12) return;
+    if(c->keys[i].time==t) { RETURN->v_int=1; return; }
+    auto it=std::lower_bound(c->keys.begin(),c->keys.end(),t,
+        [](const keyframes::Key &a,double v){return a.time<v;});
+    if(it!=c->keys.end() && it->time==t) return;
+    auto k=c->keys[i]; k.time=t;
+    auto j=it-c->keys.begin();
+    c->keys.erase(c->keys.begin()+i);
+    if(j>i) --j;
+    c->keys.insert(c->keys.begin()+j,k);
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(curve_key_time) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto *c=curve(SELF,API); auto i=GET_NEXT_INT(ARGS);
+    if(key_index(c,i)) RETURN->v_float=c->keys[i].time;
+}
+CK_DLL_MFUN(curve_key_value) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto *c=curve(SELF,API); auto i=GET_NEXT_INT(ARGS);
+    if(key_index(c,i)) RETURN->v_float=c->keys[i].value;
+}
+CK_DLL_MFUN(curve_key_mode) {
+    RETURN->v_int=-1;
+    auto *c=curve(SELF,API); auto i=GET_NEXT_INT(ARGS);
+    if(key_index(c,i)) RETURN->v_int=static_cast<t_CKINT>(c->keys[i].outgoing);
+}
+CK_DLL_MFUN(curve_copy) {
+    RETURN->v_int=0;
+    try {
+        auto *c=curve(SELF,API);
+        auto *source=GET_NEXT_OBJECT(ARGS);
+        if(!c || !source) return;
+        auto *other=curve(source,API);
+        if(!other) return;
+        if(c!=other) { auto keys=other->keys; c->keys.swap(keys); }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
 CK_DLL_QUERY(KeyframeIO) {
     QUERY->setname(QUERY,"KeyframeIO");
     QUERY->begin_class(QUERY,"KeyframeIO","Object");
@@ -145,5 +225,23 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_arg(QUERY,"string","mode");
     QUERY->add_mfun(QUERY,curve_remove,"int","remove");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,curve_insert,"int","insert");
+    QUERY->add_arg(QUERY,"float","timeSeconds");
+    QUERY->add_arg(QUERY,"float","keyValue");
+    QUERY->add_arg(QUERY,"string","mode");
+    QUERY->add_mfun(QUERY,curve_duplicate,"int","duplicateKey");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_arg(QUERY,"float","timeSeconds");
+    QUERY->add_mfun(QUERY,curve_move,"int","moveKey");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_arg(QUERY,"float","timeSeconds");
+    QUERY->add_mfun(QUERY,curve_key_time,"float","keyTime");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_mfun(QUERY,curve_key_value,"float","keyValue");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_mfun(QUERY,curve_key_mode,"int","keyMode");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_mfun(QUERY,curve_copy,"int","copyFrom");
+    QUERY->add_arg(QUERY,"KeyframeCurve","sourceCurve");
     return QUERY->end_class(QUERY);
 }
