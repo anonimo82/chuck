@@ -7,6 +7,7 @@
     "keyframe-envelope",
     "keyframe-multicomponent",
     "keyframe-motion-path",
-    "keyframe-sequence"
+    "keyframe-sequence",
+    "keyframe-integration"
   ]
 }
