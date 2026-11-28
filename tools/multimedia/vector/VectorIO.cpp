@@ -678,6 +678,54 @@ bool composeTransform(VectorImageState *p,t_CKINT index,const ShapeMatrix &op) {
     return setTransform(p,index,next);
 }
 }
+CK_DLL_MFUN(vector_image_width) {
+    auto *p=vectorState(SELF,API); RETURN->v_int=p&&p->canvasW?p->canvasW:-1;
+}
+CK_DLL_MFUN(vector_image_height) {
+    auto *p=vectorState(SELF,API); RETURN->v_int=p&&p->canvasH?p->canvasH:-1;
+}
+CK_DLL_MFUN(vector_image_resize_canvas) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        if(p&&p->canvasW&&w>=1&&w<=4096&&h>=1&&h<=4096)
+            RETURN->v_int=p->replaceShapes(w,h,p->shapes);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_copy_from) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto *src=obj?vectorState(obj,API):nullptr;
+        if(!p||!src||!src->handle) return;
+        if(p==src) { RETURN->v_int=1; return; }
+        VectorImageState next;
+        if(!next.setSvg(src->markup)) return;
+        next.shapes=src->shapes;
+        next.canvasW=src->canvasW; next.canvasH=src->canvasH;
+        next.controls=src->controls;
+        *p=std::move(next);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_resize_content) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        if(!p||!p->canvasW||w<1||w>4096||h<1||h>4096) return;
+        const double sx=double(w)/p->canvasW,sy=double(h)/p->canvasH;
+        auto next=p->shapes;
+        for(auto &s:next) {
+            ShapeMatrix m;
+            if(!readTransform(s,m)) return;
+            m[0]*=sx; m[2]*=sx; m[4]*=sx;
+            m[1]*=sy; m[3]*=sy; m[5]*=sy;
+            if(!writeTransform(s,m)) return;
+        }
+        RETURN->v_int=p->replaceShapes(w,h,std::move(next));
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_get_transform) {
     RETURN->v_int=0;
     try {
@@ -1419,6 +1467,16 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float[]","bounds");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_width,"int","width");
+    QUERY->add_mfun(QUERY,vector_image_height,"int","height");
+    QUERY->add_mfun(QUERY,vector_image_resize_canvas,"int","resizeCanvas");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_mfun(QUERY,vector_image_resize_content,"int","resizeContent");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_mfun(QUERY,vector_image_copy_from,"int","copyFrom");
+    QUERY->add_arg(QUERY,"VectorImage","source");
     QUERY->add_mfun(QUERY,vector_image_create,"int","create");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");

@@ -1,10 +1,6 @@
 {
   "version": 1,
   "groups": [
-    "raster-decorative-effects",
-    "raster-mapping-projections",
-    "raster-advanced-remapping",
-    "raster-gap-recovery",
-    "raster-final-consolidation"
+    "vector-document-foundation"
   ]
 }

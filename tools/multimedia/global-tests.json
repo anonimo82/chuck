@@ -157,6 +157,7 @@
     "raster-mapping-projections",
     "raster-advanced-remapping",
     "raster-gap-recovery",
-    "raster-final-consolidation"
+    "raster-final-consolidation",
+    "vector-document-foundation"
   ]
 }
