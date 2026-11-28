@@ -2068,6 +2068,39 @@ CK_DLL_MFUN(raster_image_paint_selection){
 }
 
  // Brush centers are pixel-center coordinates; angle is in radians.
+namespace {
+void paintBrushStamp(RasterPixels &dstImage,const RasterPixels &tip,double cx,double cy,
+                     double sx,double sy,double angle,double opacity,double hardness,
+                     double red,double green,double blue,int mode,int filter,double radius){
+    double ca=std::cos(angle),sa=std::sin(angle);
+    int x0=std::max(0,int(std::floor(cx-radius))),y0=std::max(0,int(std::floor(cy-radius)));
+    int x1=std::min(int(dstImage.width)-1,int(std::ceil(cx+radius))),y1=std::min(int(dstImage.height)-1,int(std::ceil(cy+radius)));
+    for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+        double dx=x-cx,dy=y-cy;
+        double u=(ca*dx+sa*dy)/sx,v=(-sa*dx+ca*dy)/sy;
+        auto q=warpSample(tip,u+(tip.width-1)/2.0,v+(tip.height-1)/2.0,filter,0);
+        double alpha=q[3]/255.0*opacity;
+        if(hardness<1){
+            double r=std::hypot(2*u/tip.width,2*v/tip.height);
+            alpha*=std::clamp((1-r)/(1-hardness),0.0,1.0);
+        }
+        if(alpha==0)continue;
+        auto *dst=dstImage.rgba.data()+4*(size_t(y)*dstImage.width+x);
+        if(mode==15)dst[3]=static_cast<unsigned char>(std::lround(dst[3]*(1-alpha)));
+        else blendPixel(dst,BlendRGB{{q[0]/255.0*red,q[1]/255.0*green,q[2]/255.0*blue}},alpha,mode);
+    }
+}
+uint64_t brushRandom(uint64_t &state){
+    uint64_t z=(state+=UINT64_C(0x9e3779b97f4a7c15));
+    z=(z^(z>>30))*UINT64_C(0xbf58476d1ce4e5b9);
+    z=(z^(z>>27))*UINT64_C(0x94d049bb133111eb);
+    return z^(z>>31);
+}
+double brushSignedRandom(uint64_t &state){
+    return 2.0*double(brushRandom(state)>>11)/9007199254740992.0-1.0;
+}
+}
+
 CK_DLL_MFUN(raster_image_brush_stroke){
     RETURN->v_int=0;
     try{
@@ -2109,19 +2142,52 @@ CK_DLL_MFUN(raster_image_brush_stroke){
         }
         if(stamps.size()*std::pow(2*radius+3,2)>100000000.0)return;
         RasterPixels tip=brush->input; // snapshot also makes self-aliasing safe
-        double ca=std::cos(angle),sa=std::sin(angle);
-        for(auto center:stamps){
-            int x0=std::max(0,int(std::floor(center[0]-radius))),y0=std::max(0,int(std::floor(center[1]-radius)));
-            int x1=std::min(int(p->input.width)-1,int(std::ceil(center[0]+radius))),y1=std::min(int(p->input.height)-1,int(std::ceil(center[1]+radius)));
-            for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
-                double dx=(x-center[0])/scale,dy=(y-center[1])/scale;
-                auto q=warpSample(tip,ca*dx+sa*dy+(tip.width-1)/2.0,-sa*dx+ca*dy+(tip.height-1)/2.0,int(filter),0);
-                double alpha=q[3]/255.0*opacity;
-                if(alpha==0)continue;
-                auto *dst=p->input.rgba.data()+4*(size_t(y)*p->input.width+x);
-                if(mode==15)dst[3]=static_cast<unsigned char>(std::lround(dst[3]*(1-alpha)));
-                else blendPixel(dst,BlendRGB{{q[0]/255.0,q[1]/255.0,q[2]/255.0}},alpha,int(mode));
+        for(auto center:stamps)
+            paintBrushStamp(p->input,tip,center[0],center[1],scale,scale,angle,opacity,1,1,1,1,int(mode),int(filter),radius);
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
+
+// Each record: x,y,scaleX,scaleY,angle,opacity,hardness,force,flow,red,green,blue,scatter.
+CK_DLL_MFUN(raster_image_brush_dynamics){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto arr=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto seed=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS),filter=GET_NEXT_INT(ARGS);
+        auto *brush=obj?imageState(obj,API):nullptr;
+        if(!p||!p->input.loaded()||!brush||!brush->input.loaded()||!arr||mode<0||mode>15||filter<0||filter>1)return;
+        auto n=API->object->array_float_size(arr);
+        if(n<13||n%13||n>13*16384)return;
+        struct Stamp{std::array<double,13> v;double radius;};
+        std::vector<Stamp> stamps;
+        stamps.reserve(n/13);
+        double work=0;
+        uint64_t randomState=static_cast<uint64_t>(seed);
+        for(t_CKINT i=0;i<n;i+=13){
+            Stamp s{};
+            for(int j=0;j<13;++j){
+                s.v[j]=API->object->array_float_get_idx(arr,i+j);
+                if(!std::isfinite(s.v[j]))return;
             }
+            auto &v=s.v;
+            if(std::abs(v[0])>16384||std::abs(v[1])>16384||v[2]<0.01||v[2]>64||v[3]<0.01||v[3]>64||
+               v[12]<0||v[12]>8192)return;
+            for(int j=5;j<12;++j)if(v[j]<0||v[j]>1)return;
+            s.radius=std::hypot(v[2]*(brush->input.width+1),v[3]*(brush->input.height+1))/2;
+            if(s.radius>8192)return;
+            work+=std::pow(2*s.radius+3,2);
+            if(work>100000000.0)return;
+            v[0]+=v[12]*brushSignedRandom(randomState);
+            v[1]+=v[12]*brushSignedRandom(randomState);
+            stamps.push_back(s);
+        }
+        RasterPixels tip=brush->input;
+        for(const auto &s:stamps){
+            const auto &v=s.v;
+            paintBrushStamp(p->input,tip,v[0],v[1],v[2],v[3],v[4],v[5]*v[7]*v[8],v[6],v[9],v[10],v[11],int(mode),int(filter),s.radius);
         }
         RETURN->v_int=1;
     }catch(...){}
@@ -2288,6 +2354,12 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_brush_dynamics,"int","brushDynamics");
+    QUERY->add_arg(QUERY,"RasterImage","brush");
+    QUERY->add_arg(QUERY,"float[]","stamps");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_mfun(QUERY,raster_image_brush_stroke,"int","brushStroke");
     QUERY->add_arg(QUERY,"RasterImage","brush");
     QUERY->add_arg(QUERY,"float[]","coordinates");

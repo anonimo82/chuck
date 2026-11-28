@@ -128,6 +128,7 @@
     "raster-layer-masks",
     "raster-selections",
     "raster-vector-path-bridge",
-    "raster-brush-strokes"
+    "raster-brush-strokes",
+    "raster-brush-dynamics"
   ]
 }
