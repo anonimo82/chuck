@@ -1,6 +1,7 @@
 // Optional offline raster I/O for ChucK; no VM changes.
 #include "chuck_dl.h"
 #include "../media_color.h"
+#include "../media_convolution.h"
 #include "../media_noise.h"
 #include "../file_compat.h"
 #include "../capture/CaptureFrame.h"
@@ -2900,6 +2901,89 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 
 
 
+
+CK_DLL_MFUN(raster_image_convolve){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kw=GET_NEXT_INT(ARGS),kh=GET_NEXT_INT(ARGS),ax=GET_NEXT_INT(ARGS),ay=GET_NEXT_INT(ARGS);
+        auto kernel=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double divisor=GET_NEXT_FLOAT(ARGS),bias=GET_NEXT_FLOAT(ARGS),amount=GET_NEXT_FLOAT(ARGS);
+        auto border=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kw<1||kw>65||kh<1||kh>65||ax<0||ax>=kw||ay<0||ay>=kh||!kernel||
+           API->object->array_float_size(kernel)!=kw*kh||!std::isfinite(divisor)||std::abs(divisor)<1e-12||
+           !std::isfinite(bias)||std::abs(bias)>100||!media_color::unit(amount)||border<0||border>2||output<0||output>1)return;
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(double(n)*kw*kh*3>100000000.0)return;
+        std::vector<double> k(size_t(kw*kh)),coverage;
+        for(size_t j=0;j<k.size();j++){k[j]=API->object->array_float_get_idx(kernel,j);if(!std::isfinite(k[j])||std::abs(k[j])>10000)return;}
+        if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;const auto *o=src.rgba.data()+4*i;
+            if(mix==0||o[3]==0)continue;
+            for(int c=0;c<3;c++){
+                double v=media_convolution::kernelSum(size_t(kw),size_t(kh),[&](size_t kx,size_t ky){
+                    auto q=warpSample(src,double(x)+double(kx)-ax,double(y)+double(ky)-ay,0,int(border));
+                    return q[c]/255.0*q[3]/255.0;
+                },[&](size_t kx,size_t ky){return k[ky*size_t(kw)+kx];})/divisor;
+                if(output==1)v=std::abs(v);
+                v=std::clamp(v/(o[3]/255.0)+bias,0.0,1.0);
+                next.rgba[4*i+c]=static_cast<unsigned char>(std::lround(o[c]*(1-mix)+255*v*mix));
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_morphology){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS),channel=GET_NEXT_INT(ARGS);
+        double threshold=GET_NEXT_FLOAT(ARGS),amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>3||radius<1||radius>128||channel<0||channel>3||
+           !media_color::unit(threshold)||!media_color::unit(amount))return;
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        std::vector<double> coverage;if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        std::vector<double> field(n),tmp(n),out(n);
+        for(size_t i=0;i<n;i++)field[i]=src.rgba[4*i+channel]/255.0;
+        if(kind<=1){
+            selectionWindow(field,tmp,w,h,int(radius),int(kind),false);
+            selectionWindow(tmp,out,w,h,int(radius),int(kind),true);
+        }else if(kind==2){
+            // Exact Manhattan distance to threshold class, capped at radius.
+            for(size_t i=0;i<n;i++)out[i]=field[i]>=threshold?0:double(radius);
+            for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+                size_t i=y*w+x;if(x)out[i]=std::min(out[i],out[i-1]+1);if(y)out[i]=std::min(out[i],out[i-w]+1);
+            }
+            for(size_t y=h;y-->0;)for(size_t x=w;x-->0;){
+                size_t i=y*w+x;if(x+1<w)out[i]=std::min(out[i],out[i+1]+1);if(y+1<h)out[i]=std::min(out[i],out[i+w]+1);
+            }
+            for(auto &v:out)v/=radius;
+        }
+        auto at=[&](int64_t x,int64_t y){x=std::clamp(x,int64_t(0),int64_t(w)-1);y=std::clamp(y,int64_t(0),int64_t(h)-1);return field[size_t(y)*w+size_t(x)];};
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;if(mix==0)continue;
+            if(kind<3){
+                int c=int(channel);next.rgba[4*i+c]=static_cast<unsigned char>(std::lround(src.rgba[4*i+c]*(1-mix)+255*out[i]*mix));
+            }else{
+                double dx=(at(int64_t(x)+1,y)-at(int64_t(x)-1,y))*radius/2;
+                double dy=(at(x,int64_t(y)+1)-at(x,int64_t(y)-1))*radius/2;
+                double len=std::sqrt(dx*dx+dy*dy+1),v[3]={(-dx/len+1)/2,(-dy/len+1)/2,(1/len+1)/2};
+                for(int c=0;c<3;c++)next.rgba[4*i+c]=static_cast<unsigned char>(std::lround(src.rgba[4*i+c]*(1-mix)+255*v[c]*mix));
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_edge_detection){
     RETURN->v_int=0;
     try{
@@ -3595,6 +3679,25 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"int","levels");
+    QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_convolve,"int","convolveRaster");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kernelWidth");
+    QUERY->add_arg(QUERY,"int","kernelHeight");
+    QUERY->add_arg(QUERY,"int","anchorX");
+    QUERY->add_arg(QUERY,"int","anchorY");
+    QUERY->add_arg(QUERY,"float[]","kernel");
+    QUERY->add_arg(QUERY,"float","divisor");
+    QUERY->add_arg(QUERY,"float","bias");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_arg(QUERY,"int","output");
+    QUERY->add_mfun(QUERY,raster_image_morphology,"int","morphologyRaster");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"int","channel");
     QUERY->add_arg(QUERY,"float","threshold");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_edge_detection,"int","detectEdges");
