@@ -860,6 +860,101 @@ CK_DLL_MFUN(vector_image_primitive_to_path) {
     } catch(...) {}
 }
 
+namespace {
+using PathPoint=std::array<double,2>;
+bool sampledPath(const PathSub &sub,int samples,std::vector<PathPoint> &points,std::vector<double> &lengths) {
+    points.push_back({{sub.x,sub.y}}); lengths.push_back(0);
+    auto append=[&](PathPoint q) {
+        double d=std::hypot(q[0]-points.back()[0],q[1]-points.back()[1]);
+        if(d>1e-12) { points.push_back(q); lengths.push_back(lengths.back()+d); }
+    };
+    for(const auto &s:sub.segments) {
+        int degree=segmentArity(s.cmd)/2;
+        int n=degree==1?1:samples;
+        for(int j=1;j<=n;++j) {
+            double t=double(j)/n;
+            PathPoint p[4]={{s.startX,s.startY}};
+            for(int k=1;k<=degree;++k) p[k]={{s.v[2*k-2],s.v[2*k-1]}};
+            for(int level=degree;level>0;--level)
+                for(int k=0;k<level;++k)
+                    for(int a=0;a<2;++a) p[k][a]=(1-t)*p[k][a]+t*p[k+1][a];
+            append(p[0]);
+            if(points.size()>4095) return false;
+        }
+    }
+    if(sub.closed) append({{sub.x,sub.y}});
+    return points.size()>1&&points.size()<=4095;
+}
+PathPoint pointAt(const std::vector<PathPoint> &p,const std::vector<double> &l,double distance) {
+    if(distance<=0) return p.front();
+    if(distance>=l.back()) return p.back();
+    auto k=static_cast<size_t>(std::upper_bound(l.begin(),l.end(),distance)-l.begin());
+    double t=(distance-l[k-1])/(l[k]-l[k-1]);
+    return {{p[k-1][0]+t*(p[k][0]-p[k-1][0]),p[k-1][1]+t*(p[k][1]-p[k-1][1])}};
+}
+void polylineSegment(PathSub &sub,PathPoint p) {
+    PathSegment s{'L',sub.x,sub.y,{}};
+    if(!sub.segments.empty()) { s.startX=sub.segments.back().v[0]; s.startY=sub.segments.back().v[1]; }
+    s.v[0]=p[0]; s.v[1]=p[1]; sub.segments.push_back(s);
+}
+PathSub slicePath(const std::vector<PathPoint> &p,const std::vector<double> &l,double a,double b) {
+    auto start=pointAt(p,l,a); PathSub sub; sub.x=start[0]; sub.y=start[1];
+    for(size_t k=1;k+1<p.size();++k)
+        if(l[k]>a&&l[k]<b) polylineSegment(sub,p[k]);
+    polylineSegment(sub,pointAt(p,l,b)); return sub;
+}
+}
+CK_DLL_MFUN(vector_image_trim_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
+        double start=GET_NEXT_FLOAT(ARGS),end=GET_NEXT_FLOAT(ARGS),offset=GET_NEXT_FLOAT(ARGS);
+        auto samples=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs,result;
+        if(!std::isfinite(start)||!std::isfinite(end)||!std::isfinite(offset)||
+           start<0||end>1||start>=end||samples<2||samples>128||!pathSubs(p,index,subs)) return;
+        if(start==0&&end==1) { RETURN->v_int=1; return; }
+        double a=std::fmod(start+std::fmod(offset,1.0),1.0); if(a<0) a+=1;
+        double b=a+end-start;
+        for(const auto &sub:subs) {
+            std::vector<PathPoint> points; std::vector<double> lengths;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return;
+            double total=lengths.back();
+            result.push_back(slicePath(points,lengths,a*total,std::min(b,1.0)*total));
+            if(b>1) result.push_back(slicePath(points,lengths,0,(b-1)*total));
+        }
+        RETURN->v_int=commitPathSubs(p,index,result);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_zigzag_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
+        double amplitude=GET_NEXT_FLOAT(ARGS); auto teeth=GET_NEXT_INT(ARGS),samples=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs,result;
+        if(!coord(amplitude)||amplitude<0||teeth<1||teeth>1024||samples<2||samples>128||!pathSubs(p,index,subs)) return;
+        for(const auto &sub:subs) {
+            std::vector<PathPoint> points; std::vector<double> lengths;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return;
+            PathSub out; out.x=sub.x; out.y=sub.y; out.closed=sub.closed;
+            double total=lengths.back(),step=total/(2*teeth);
+            for(t_CKINT k=1;k<2*teeth;++k) {
+                double d=k*step;
+                auto q=pointAt(points,lengths,d);
+                auto before=pointAt(points,lengths,d-step*0.01),after=pointAt(points,lengths,d+step*0.01);
+                double dx=after[0]-before[0],dy=after[1]-before[1],n=std::hypot(dx,dy);
+                if(n<=1e-12) return;
+                double sign=k%2?1:-1;
+                q[0]-=sign*amplitude*dy/n; q[1]+=sign*amplitude*dx/n;
+                polylineSegment(out,q);
+            }
+            if(!sub.closed) polylineSegment(out,points.back());
+            result.push_back(std::move(out));
+        }
+        RETURN->v_int=commitPathSubs(p,index,result);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -2429,6 +2524,17 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","alpha");
     QUERY->add_mfun(QUERY,vector_image_primitive_to_path,"int","primitiveToPath");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_trim_path,"int","trimPath");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_arg(QUERY,"float","end");
+    QUERY->add_arg(QUERY,"float","offset");
+    QUERY->add_arg(QUERY,"int","samples");
+    QUERY->add_mfun(QUERY,vector_image_zigzag_path,"int","zigzagPath");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","amplitude");
+    QUERY->add_arg(QUERY,"int","teeth");
+    QUERY->add_arg(QUERY,"int","samples");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_join_paths,"int","joinPaths");
