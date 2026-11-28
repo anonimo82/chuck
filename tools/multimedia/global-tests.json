@@ -151,6 +151,7 @@
     "raster-edge-detection",
     "raster-convolution-morphology",
     "raster-pixel-arithmetic",
-    "raster-artistic-effects"
+    "raster-artistic-effects",
+    "raster-segmentation-stylization"
   ]
 }
