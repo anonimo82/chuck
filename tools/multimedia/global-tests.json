@@ -142,6 +142,7 @@
     "raster-aperture-filters",
     "raster-transform-denoise",
     "raster-procedural-noise",
-    "raster-procedural-patterns"
+    "raster-procedural-patterns",
+    "raster-geometric-distortions"
   ]
 }
