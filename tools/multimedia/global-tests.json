@@ -107,6 +107,7 @@
     "resource-primitives",
     "file-state",
     "state-cache",
-    "structural-validation"
+    "structural-validation",
+    "keyframe-advanced"
   ]
 }
