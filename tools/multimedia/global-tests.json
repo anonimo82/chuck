@@ -176,6 +176,7 @@
     "vector-path-morphing",
     "vector-path-masks",
     "vector-mask-consolidation",
-    "vector-editable-masks"
+    "vector-editable-masks",
+    "vector-layer-foundation"
   ]
 }
