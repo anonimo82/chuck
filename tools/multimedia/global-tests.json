@@ -165,6 +165,7 @@
     "vector-hierarchy-transform",
     "vector-path-segments",
     "vector-bezier-tangents",
-    "vector-primitive-paths"
+    "vector-primitive-paths",
+    "vector-advanced-paint"
   ]
 }
