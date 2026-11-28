@@ -839,7 +839,7 @@ CK_DLL_MFUN(vector_image_primitive_to_path) {
         std::string d;
         if(!canonicalPath(o.str(),d)) return;
         std::string item="<path d=\""+d+"\"";
-        for(const auto *key:{"fill","fill-opacity","stroke","stroke-opacity","stroke-width","opacity","transform"}) {
+        for(const auto *key:{"fill","fill-opacity","stroke","stroke-opacity","stroke-width","opacity","transform","fill-rule","stroke-linecap","stroke-linejoin","stroke-miterlimit"}) {
             std::string val;
             if(shapeAttribute(*s,key,val)) item+=" "+std::string(key)+"=\""+val+"\"";
         }
@@ -1182,6 +1182,53 @@ bool setStyle(VectorImageState *p,t_CKINT i,const ShapePaint &v) {
     return p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
 }
 }
+namespace {
+const char *const fillRules[]={"nonzero","evenodd"};
+const char *const lineCaps[]={"butt","round","square"};
+const char *const lineJoins[]={"miter","round","bevel"};
+int enumAttribute(const std::string &s,const char *key,const char *const *values,int n) {
+    std::string value;
+    if(!shapeAttribute(s,key,value)) return 0;
+    for(int k=0;k<n;++k) if(value==values[k]) return k;
+    return -1;
+}
+bool readAdvancedPaint(const std::string &s,std::array<double,4> &v) {
+    if(shapeTag(s)=="g") return false;
+    v[0]=enumAttribute(s,"fill-rule",fillRules,2);
+    v[1]=enumAttribute(s,"stroke-linecap",lineCaps,3);
+    v[2]=enumAttribute(s,"stroke-linejoin",lineJoins,3);
+    return v[0]>=0&&v[1]>=0&&v[2]>=0&&readNumber(s,"stroke-miterlimit",4,v[3])&&v[3]>=1&&v[3]<=1000000;
+}
+}
+CK_DLL_MFUN(vector_image_get_advanced_paint) {
+    RETURN->v_int=0;
+    try {
+        auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::array<double,4> v;
+        if(!s||!out||API->object->array_float_size(out)!=4||!readAdvancedPaint(*s,v)) return;
+        for(size_t k=0;k<4;++k) API->object->array_float_set_idx(out,k,v[k]);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_advanced_paint) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS);
+        auto rule=GET_NEXT_INT(ARGS),cap=GET_NEXT_INT(ARGS),join=GET_NEXT_INT(ARGS);
+        double limit=GET_NEXT_FLOAT(ARGS);
+        auto *s=shapeAt(p,i);
+        if(!s||shapeTag(*s)=="g"||rule<0||rule>1||cap<0||cap>2||join<0||join>2||
+           !std::isfinite(limit)||limit<1||limit>1000000) return;
+        auto next=p->shapes; auto &item=next[i];
+        if(!putAttribute(item,"fill-rule",fillRules[rule])||
+           !putAttribute(item,"stroke-linecap",lineCaps[cap])||
+           !putAttribute(item,"stroke-linejoin",lineJoins[join])||
+           !putAttribute(item,"stroke-miterlimit",numberAttribute(limit))) return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_get_style) {
     RETURN->v_int=0;
     try {
@@ -1500,7 +1547,7 @@ struct EditableParser {
             size_t before=pos; space();
             if(pos>=source.size()) return false;
             if(source[pos]=='>'||source[pos]=='/') return true;
-            if(before==pos||a.size()>=16) return false;
+            if(before==pos||a.size()>=24) return false;
             std::string key,value;
             if(!name(key)) return false;
             for(const auto &p:a) if(p.first==key) return false;
@@ -1515,7 +1562,8 @@ struct EditableParser {
     }
     static bool allowed(const std::string &tag,const std::string &key) {
         if(key=="fill"||key=="fill-opacity"||key=="stroke"||key=="stroke-opacity"||
-           key=="stroke-width"||key=="opacity"||key=="transform") return true;
+           key=="stroke-width"||key=="opacity"||key=="transform"||key=="fill-rule"||
+           key=="stroke-linecap"||key=="stroke-linejoin"||key=="stroke-miterlimit") return true;
         if(tag=="rect") return key=="x"||key=="y"||key=="width"||key=="height";
         if(tag=="circle") return key=="cx"||key=="cy"||key=="r";
         if(tag=="line") return key=="x1"||key=="y1"||key=="x2"||key=="y2";
@@ -1524,8 +1572,8 @@ struct EditableParser {
         return false;
     }
     static bool leafValid(std::string &s,const std::string &tag) {
-        ShapeMatrix m; ShapePaint v;
-        if(!readTransform(s,m)||!validTransform(m)||!readStyle(s,v)||
+        ShapeMatrix m; ShapePaint v; std::array<double,4> advanced;
+        if(!readAdvancedPaint(s,advanced)||!readTransform(s,m)||!validTransform(m)||!readStyle(s,v)||
            !validPaint(v[0])||!validPaint(v[2])||!validAlpha(v[1])||
            !validAlpha(v[3])||!validAlpha(v[5])||!coord(v[4])||v[4]<=0||
            (tag=="line"&&v[0]!=-1)) return false;
@@ -2134,6 +2182,15 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","scaleY");
     QUERY->add_arg(QUERY,"float","pivotX");
     QUERY->add_arg(QUERY,"float","pivotY");
+    QUERY->add_mfun(QUERY,vector_image_get_advanced_paint,"int","getAdvancedPaint");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,vector_image_set_advanced_paint,"int","setAdvancedPaint");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","fillRule");
+    QUERY->add_arg(QUERY,"int","lineCap");
+    QUERY->add_arg(QUERY,"int","lineJoin");
+    QUERY->add_arg(QUERY,"float","miterLimit");
     QUERY->add_mfun(QUERY,vector_image_get_style,"int","getShapeStyle");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float[]","values");
