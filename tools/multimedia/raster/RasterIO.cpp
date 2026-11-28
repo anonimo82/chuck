@@ -2896,6 +2896,76 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 }
 
 
+
+CK_DLL_MFUN(raster_image_lighting_shadows){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           !params||API->object->array_float_size(params)!=6||kind<0||kind>6||radius<0||radius>32||
+           !std::isfinite(amount)||amount<0||amount>1)return;
+        double a[6];for(int i=0;i<6;i++){a[i]=API->object->array_float_get_idx(params,i);if(!std::isfinite(a[i])||std::abs(a[i])>8192)return;}
+        if(a[2]<0||a[2]>1||a[3]<0||a[3]>1||a[4]<0||a[4]>1||a[5]<0||a[5]>1)return;
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(kind<3&&double(n)*(2*radius+1)*2>100000000.0)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        if(kind<3){
+            std::vector<double> alpha(n),tmp(n),blur(n);
+            const int steps=std::max(1,int(radius));
+            for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+                double v=0;
+                for(int j=1;j<=(kind==2?steps:1);j++){
+                    double t=kind==2?double(j)/steps:1;
+                    v=std::max(v,warpSample(src,double(x)-a[0]*t,double(y)-a[1]*t,1,0)[3]/255.0);
+                }
+                alpha[y*w+x]=kind==1?1-v:v;
+            }
+            selectionWindow(alpha,tmp,w,h,int(radius),0,false);
+            selectionWindow(tmp,blur,w,h,int(radius),0,true);
+            BlendRGB rgb{{a[2],a[3],a[4]}};
+            for(size_t i=0;i<n;i++){
+                double mix=amount*coverage[i]*a[5]*blur[i];
+                if(mix==0)continue;
+                auto *d=next.rgba.data()+4*i;
+                const auto *o=src.rgba.data()+4*i;
+                if(kind==1){
+                    if(o[3]==0)continue;
+                    for(int c=0;c<3;c++)d[c]=static_cast<unsigned char>(std::lround(o[c]*(1-mix)+255*rgb[c]*mix));
+                }else{
+                    std::fill(d,d+4,0);
+                    blendPixel(d,rgb,mix,0);
+                    blendPixel(d,BlendRGB{{o[0]/255.0,o[1]/255.0,o[2]/255.0}},o[3]/255.0,0);
+                }
+            }
+        }else{
+            auto heightAt=[&](double x,double y){auto q=warpSample(src,x,y,0,1);return (0.2126*q[0]+0.7152*q[1]+0.0722*q[2])/255.0*q[3]/255.0;};
+            for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+                size_t i=y*w+x;double mix=amount*coverage[i];if(mix==0)continue;
+                const auto *o=src.rgba.data()+4*i;auto *d=next.rgba.data()+4*i;
+                if(o[3]==0)continue;
+                double gx=(heightAt(double(x)+1,y)-heightAt(double(x)-1,y))*a[5];
+                double gy=(heightAt(x,double(y)+1)-heightAt(x,double(y)-1))*a[5];
+                double lx=a[0],ly=a[1],lz=1,atten=1;
+                if(kind==4){lx-=x;ly-=y;lz=std::max(1,int(radius));atten=1/(1+(lx*lx+ly*ly)/(lz*lz));}
+                double lambert=std::max(0.0,(-gx*lx-gy*ly+lz)/(std::sqrt(1+gx*gx+gy*gy)*std::sqrt(lx*lx+ly*ly+lz*lz)));
+                for(int c=0;c<3;c++){
+                    double target=kind==6?std::clamp(0.5+(gx*lx+gy*ly)/std::max(1.0,std::hypot(lx,ly)),0.0,1.0):
+                        o[c]/255.0*a[c+2]*(kind==5?a[5]:lambert*atten);
+                    d[c]=static_cast<unsigned char>(std::lround(o[c]*(1-mix)+255*std::clamp(target,0.0,1.0)*mix));
+                }
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_aperture_blur){
     RETURN->v_int=0;
     try{
@@ -3338,6 +3408,12 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"int","levels");
     QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_lighting_shadows,"int","lightAndShadow");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_aperture_blur,"int","blurRadiusMap");
     QUERY->add_arg(QUERY,"float[]","coverage");
