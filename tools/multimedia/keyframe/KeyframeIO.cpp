@@ -291,6 +291,91 @@ CK_DLL_SFUN(control_time_transform) {
     if(std::isfinite(v)) RETURN->v_float=v;
 }
 
+
+namespace {
+using ControlArray=Chuck_DL_Api::ArrayFloat;
+struct MultiCurve {
+    std::vector<keyframes::Curve> channels;
+};
+t_CKUINT multiOffset=0;
+MultiCurve *multi(Chuck_Object *self,CK_DL_API API) {
+    return reinterpret_cast<MultiCurve *>(static_cast<uintptr_t>(OBJ_MEMBER_UINT(self,multiOffset)));
+}
+bool channel_index(MultiCurve *c,t_CKINT i) {
+    return c&&i>=0&&static_cast<size_t>(i)<c->channels.size();
+}
+}
+CK_DLL_CTOR(multi_ctor) {
+    OBJ_MEMBER_UINT(SELF,multiOffset)=reinterpret_cast<uintptr_t>(new(std::nothrow) MultiCurve);
+}
+CK_DLL_DTOR(multi_dtor) {
+    delete multi(SELF,API);
+    OBJ_MEMBER_UINT(SELF,multiOffset)=0;
+}
+CK_DLL_MFUN(multi_configure) {
+    RETURN->v_int=0;
+    try {
+        auto *c=multi(SELF,API); auto n=GET_NEXT_INT(ARGS);
+        if(!c||n<1||n>64) return;
+        std::vector<keyframes::Curve> candidate(static_cast<size_t>(n));
+        c->channels.swap(candidate); RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(multi_dimension) {
+    auto *c=multi(SELF,API);
+    RETURN->v_int=c?static_cast<t_CKINT>(c->channels.size()):-1;
+}
+CK_DLL_MFUN(multi_set) {
+    RETURN->v_int=0;
+    try {
+        auto *c=multi(SELF,API); auto i=GET_NEXT_INT(ARGS);
+        auto *source=GET_NEXT_OBJECT(ARGS);
+        if(!channel_index(c,i)||!source) return;
+        auto *p=curve(source,API);
+        if(!p||p->keys.empty()) return;
+        auto candidate=p->keys;
+        c->channels[i].keys.swap(candidate); RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(multi_get) {
+    RETURN->v_int=0;
+    try {
+        auto *c=multi(SELF,API); auto i=GET_NEXT_INT(ARGS);
+        auto *target=GET_NEXT_OBJECT(ARGS);
+        if(!channel_index(c,i)||!target||c->channels[i].keys.empty()) return;
+        auto *p=curve(target,API); if(!p) return;
+        auto candidate=c->channels[i].keys;
+        p->keys.swap(candidate); RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(multi_clear_channel) {
+    RETURN->v_int=0;
+    auto *c=multi(SELF,API); auto i=GET_NEXT_INT(ARGS);
+    if(!channel_index(c,i)) return;
+    c->channels[i].keys.clear(); RETURN->v_int=1;
+}
+CK_DLL_MFUN(multi_sample) {
+    RETURN->v_int=0;
+    try {
+        auto *c=multi(SELF,API); auto t=GET_NEXT_FLOAT(ARGS);
+        auto out=reinterpret_cast<ControlArray>(GET_NEXT_OBJECT(ARGS));
+        if(!c||!out||c->channels.empty()||!std::isfinite(t)||
+           API->object->array_float_size(out)!=static_cast<t_CKINT>(c->channels.size())) return;
+        double values[64];
+        for(size_t i=0;i<c->channels.size();i++)
+            if(!c->channels[i].sample(t,values[i])) return;
+        for(size_t i=0;i<c->channels.size();i++)
+            API->object->array_float_set_idx(out,i,values[i]);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(multi_value) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto *c=multi(SELF,API); auto i=GET_NEXT_INT(ARGS); auto t=GET_NEXT_FLOAT(ARGS);
+    double v;
+    if(channel_index(c,i)&&c->channels[i].sample(t,v)) RETURN->v_float=v;
+}
+
 CK_DLL_QUERY(KeyframeIO) {
     QUERY->setname(QUERY,"KeyframeIO");
     QUERY->begin_class(QUERY,"KeyframeIO","Object");
@@ -402,5 +487,28 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_arg(QUERY,"float","originSeconds");
     QUERY->add_arg(QUERY,"float","playbackRate");
     QUERY->add_arg(QUERY,"float","offsetSeconds");
+    if(!QUERY->end_class(QUERY)) return FALSE;
+    QUERY->begin_class(QUERY,"KeyframeMultiCurve","Object");
+    multiOffset=QUERY->add_mvar(QUERY,"int","@multiNative",FALSE);
+    if(multiOffset==CK_INVALID_OFFSET) return FALSE;
+    QUERY->add_ctor(QUERY,multi_ctor);
+    QUERY->add_dtor(QUERY,multi_dtor);
+    QUERY->add_mfun(QUERY,multi_configure,"int","configure");
+    QUERY->add_arg(QUERY,"int","dimensionCount");
+    QUERY->add_mfun(QUERY,multi_dimension,"int","dimensions");
+    QUERY->add_mfun(QUERY,multi_set,"int","setChannel");
+    QUERY->add_arg(QUERY,"int","channelIndex");
+    QUERY->add_arg(QUERY,"KeyframeCurve","sourceCurve");
+    QUERY->add_mfun(QUERY,multi_get,"int","getChannel");
+    QUERY->add_arg(QUERY,"int","channelIndex");
+    QUERY->add_arg(QUERY,"KeyframeCurve","targetCurve");
+    QUERY->add_mfun(QUERY,multi_clear_channel,"int","clearChannel");
+    QUERY->add_arg(QUERY,"int","channelIndex");
+    QUERY->add_mfun(QUERY,multi_sample,"int","sample");
+    QUERY->add_arg(QUERY,"float","timeSeconds");
+    QUERY->add_arg(QUERY,"float[]","outputValues");
+    QUERY->add_mfun(QUERY,multi_value,"float","channelValueAt");
+    QUERY->add_arg(QUERY,"int","channelIndex");
+    QUERY->add_arg(QUERY,"float","timeSeconds");
     return QUERY->end_class(QUERY);
 }
