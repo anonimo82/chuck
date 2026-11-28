@@ -1029,6 +1029,54 @@ CK_DLL_MFUN(vector_image_edit_node) {
     } catch(...) {}
 }
 
+namespace {
+bool insertHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &parent,size_t d,t_CKINT position,const std::string &node) {
+    if(d==parent.size()) {
+        if(position<0||static_cast<size_t>(position)>items.size()) return false;
+        items.insert(items.begin()+position,node); return true;
+    }
+    auto i=static_cast<size_t>(parent[d]);
+    if(i>=items.size()) return false;
+    std::vector<std::string> children;
+    if(!groupChildren(items[i],children)||!insertHierarchy(children,parent,d+1,position,node)) return false;
+    items[i]=packGroup(children); return true;
+}
+}
+CK_DLL_MFUN(vector_image_transfer_node) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto source=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto dest=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto position=GET_NEXT_INT(ARGS),copy=GET_NEXT_INT(ARGS);
+        std::vector<t_CKINT> src,parent;
+        if(!p||!p->canvasW||!dest||(copy!=0&&copy!=1)||position<0||
+           !hierarchyPath(source,API,src)) return;
+        if(API->object->array_int_size(dest)!=0&&!hierarchyPath(dest,API,parent)) return;
+        if(src.size()<=parent.size()&&std::equal(src.begin(),src.end(),parent.begin())) return;
+        std::string node;
+        if(!nodeAt(p->shapes,src,0,node)) return;
+        size_t count=p->shapes.size();
+        if(!parent.empty()) {
+            std::string target; std::vector<std::string> children;
+            if(!nodeAt(p->shapes,parent,0,target)||!groupChildren(target,children)) return;
+            count=children.size();
+        }
+        if(static_cast<size_t>(position)>count) return;
+        auto next=p->shapes;
+        if(!copy) {
+            // Parent path refers to the original tree; adjust for the removed sibling.
+            size_t depth=src.size()-1;
+            bool shared=parent.size()>=depth&&std::equal(src.begin(),src.begin()+depth,parent.begin());
+            if(shared&&parent.size()==depth&&position>src.back()) --position;
+            if(shared&&parent.size()>depth&&parent[depth]>src.back()) --parent[depth];
+            if(!editHierarchy(next,src,0,0,0)) return;
+        }
+        if(insertHierarchy(next,parent,0,position,node))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_duplicate_shape) {
     RETURN->v_int=-1;
     try {
@@ -1702,6 +1750,11 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_move_shape,"int","moveShape");
     QUERY->add_arg(QUERY,"int","from");
     QUERY->add_arg(QUERY,"int","to");
+    QUERY->add_mfun(QUERY,vector_image_transfer_node,"int","transferNode");
+    QUERY->add_arg(QUERY,"int[]","source");
+    QUERY->add_arg(QUERY,"int[]","parent");
+    QUERY->add_arg(QUERY,"int","position");
+    QUERY->add_arg(QUERY,"int","copy");
     QUERY->add_mfun(QUERY,vector_image_node_type,"string","nodeType");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_mfun(QUERY,vector_image_node_children,"int","nodeChildren");

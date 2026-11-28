@@ -3,6 +3,7 @@
   "groups": [
     "vector-document-foundation",
     "vector-document-properties",
-    "vector-object-hierarchy"
+    "vector-object-hierarchy",
+    "vector-node-transfer"
   ]
 }
