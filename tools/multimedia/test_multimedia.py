@@ -13123,7 +13123,7 @@ check(!img.cloneSelection(src,mask,mat,1.0,0,0,3));
 2.0 => mask[3];
 check(!img.cloneSelection(src,mask,mat,1.0,0,0,0));
 check(img.pixelAt(0,0,3)==64);
-""", 30, pathlib.Path(directory))
+""", 29, pathlib.Path(directory))
 
 
 def raster_gradient_fill():
