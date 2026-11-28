@@ -136,6 +136,7 @@
     "raster-clone-selection",
     "raster-local-retouch",
     "raster-tonal-adjustments",
-    "raster-chromatic-adjustments"
+    "raster-chromatic-adjustments",
+    "raster-auto-tone"
   ]
 }

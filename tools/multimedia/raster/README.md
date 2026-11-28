@@ -189,3 +189,7 @@ Reuse VectorImage's existing editable path commands (`addPath`, `getPath`, `setP
 ### Chromatic adjustments
 
 `adjustChroma(float[] coverage, int kind, float[] parameters)` shares MediaColor conversion mathematics. Kinds: 0 HSV [hueDegreesOffset,saturationFactor], 1 HSL [hueDegreesOffset,saturationFactor], 2 LCH [hueDegreesOffset,chromaFactor], 3 colorize [hueDegrees,saturation,lightnessBias] (0.5 neutral bias), 4 invert HSV value [], 5 replace RGB [sourceR,sourceG,sourceB,targetR,targetG,targetB,tolerance] normalized, maximum channel distance. Factors 0–4, hue offset ±3600, gamut clipped to sRGB, coverage mixes encoded RGB, alpha and controls preserved. Temperature and automatic tonal analysis remain separate work.
+
+### Automatic tone
+
+`adjustAutoTone(float[] coverage, int kind, float amount, float[] parameters)` preserves alpha and controls. Kinds: 0 relative warmth [bias -1..1], opposing red/blue gains in linear light (not Kelvin or chromatic adaptation); 1 gray-world white balance []; 2 weighted luma histogram equalization []; 3 weighted selection luma min/max normalization []; 4 shadows/highlights [shadowLift,highlightReduction] both 0..1. Statistics weight selection and alpha, flat or empty selections are no-ops, white-balance gains limited to 0.25–4. Luma corrections apply a common encoded RGB offset with gamut clipping. Shadows/highlights are global tonal curves applied locally by coverage, not spatially adaptive recovery. Amount 0..1. No ICC or HDR.
