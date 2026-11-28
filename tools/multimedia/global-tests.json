@@ -109,6 +109,7 @@
     "state-cache",
     "structural-validation",
     "keyframe-advanced",
-    "keyframe-bezier"
+    "keyframe-bezier",
+    "keyframe-controls"
   ]
 }
