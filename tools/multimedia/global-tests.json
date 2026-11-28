@@ -141,6 +141,7 @@
     "raster-spatial-filters",
     "raster-aperture-filters",
     "raster-transform-denoise",
-    "raster-procedural-noise"
+    "raster-procedural-noise",
+    "raster-procedural-patterns"
   ]
 }
