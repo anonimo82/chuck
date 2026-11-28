@@ -516,6 +516,104 @@ bool insideRect(RasterImageState *p,t_CKINT x,t_CKINT y,t_CKINT w,t_CKINT h) {
 }
 }
 // Extract one channel or Rec.709 luma from a rectangular region.
+CK_DLL_MFUN(raster_image_extract_channel){
+    RETURN->v_int=0;
+    auto *p=imageState(SELF,API);auto c=GET_NEXT_INT(ARGS);
+    auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    auto controlled=GET_NEXT_INT(ARGS);
+    if(!p||!p->input.loaded()||c<0||c>3||!a||(controlled!=0&&controlled!=1)||
+       API->object->array_int_size(a)!=static_cast<t_CKINT>(p->input.rgba.size()/4))return;
+    for(size_t i=0;i<p->input.rgba.size()/4;++i){
+        double v=p->input.rgba[i*4+c];
+        if(controlled)v=std::lround(std::clamp(v*p->controls[c]+(c<3?255*p->controls[4]:0),0.0,255.0));
+        API->object->array_int_set_idx(a,i,static_cast<t_CKINT>(v));
+    }
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_image_write_channel){
+    RETURN->v_int=0;
+    auto *p=imageState(SELF,API);auto c=GET_NEXT_INT(ARGS);
+    auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    if(!p||!p->input.loaded()||c<0||c>3||!a||
+       API->object->array_int_size(a)!=static_cast<t_CKINT>(p->input.rgba.size()/4))return;
+    for(size_t i=0;i<p->input.rgba.size()/4;++i){
+        auto v=API->object->array_int_get_idx(a,i);if(v<0||v>255)return;
+    }
+    for(size_t i=0;i<p->input.rgba.size()/4;++i)
+        p->input.rgba[i*4+c]=static_cast<unsigned char>(API->object->array_int_get_idx(a,i));
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_image_fill_channel){
+    RETURN->v_int=0;auto *p=imageState(SELF,API);
+    auto c=GET_NEXT_INT(ARGS),v=GET_NEXT_INT(ARGS);
+    if(!p||!p->input.loaded()||c<0||c>3||v<0||v>255)return;
+    for(size_t i=c;i<p->input.rgba.size();i+=4)p->input.rgba[i]=static_cast<unsigned char>(v);
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_image_invert_channel){
+    RETURN->v_int=0;auto *p=imageState(SELF,API);auto c=GET_NEXT_INT(ARGS);
+    if(!p||!p->input.loaded()||c<0||c>3)return;
+    for(size_t i=c;i<p->input.rgba.size();i+=4)p->input.rgba[i]=255-p->input.rgba[i];
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_image_copy_channel){
+    RETURN->v_int=0;auto *p=imageState(SELF,API);auto src=GET_NEXT_INT(ARGS),dst=GET_NEXT_INT(ARGS);
+    if(!p||!p->input.loaded()||src<0||src>3||dst<0||dst>3)return;
+    for(size_t i=0;i<p->input.rgba.size();i+=4)p->input.rgba[i+dst]=p->input.rgba[i+src];
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_image_combine_channels){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        std::array<Chuck_DL_Api::ArrayInt,4> a{};
+        for(auto &v:a)v=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto overwrite=GET_NEXT_INT(ARGS);
+        if(!p||!rasterDimensions(w,h)||(overwrite!=0&&overwrite!=1)||(!overwrite&&p->input.loaded()))return;
+        size_t n=static_cast<size_t>(w)*h;
+        for(auto v:a)if(!v||API->object->array_int_size(v)!=static_cast<t_CKINT>(n))return;
+        RasterPixels next;next.width=w;next.height=h;next.rgba.resize(n*4);
+        for(size_t i=0;i<n;++i)for(int c=0;c<4;++c){
+            auto v=API->object->array_int_get_idx(a[c],i);if(v<0||v>255)return;
+            next.rgba[i*4+c]=static_cast<unsigned char>(v);
+        }
+        p->input=std::move(next);p->reset();RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_opaque){
+    RETURN->v_int=0;auto *p=imageState(SELF,API);
+    auto r=GET_NEXT_INT(ARGS),g=GET_NEXT_INT(ARGS),b=GET_NEXT_INT(ARGS);
+    if(!p||!p->input.loaded()||r<0||r>255||g<0||g>255||b<0||b>255)return;
+    const t_CKINT bg[3]={r,g,b};
+    // Bake controlled appearance before compositing on opaque background.
+    for(size_t i=0;i<p->input.rgba.size();i+=4){
+        double a=std::lround(std::clamp(p->input.rgba[i+3]*p->controls[3],0.0,255.0))/255.0;
+        for(int c=0;c<3;++c){
+            double v=std::lround(std::clamp(p->input.rgba[i+c]*p->controls[c]+255*p->controls[4],0.0,255.0));
+            p->input.rgba[i+c]=static_cast<unsigned char>(std::lround(v*a+bg[c]*(1-a)));
+        }
+        p->input.rgba[i+3]=255;
+    }
+    p->reset();RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_image_color_to_alpha){
+    RETURN->v_int=0;auto *p=imageState(SELF,API);
+    auto r=GET_NEXT_INT(ARGS),g=GET_NEXT_INT(ARGS),b=GET_NEXT_INT(ARGS);
+    if(!p||!p->input.loaded()||r<0||r>255||g<0||g>255||b<0||b>255)return;
+    const double bg[3]={r/255.0,g/255.0,b/255.0};
+    for(size_t i=0;i<p->input.rgba.size();i+=4){
+        double c[3],a=0;
+        for(int k=0;k<3;++k){
+            c[k]=p->input.rgba[i+k]/255.0;
+            double needed=c[k]>bg[k]?(c[k]-bg[k])/(1-bg[k]):c[k]<bg[k]?(bg[k]-c[k])/bg[k]:0;
+            a=std::max(a,needed);
+        }
+        for(int k=0;k<3;++k)p->input.rgba[i+k]=a>0?static_cast<unsigned char>(
+            std::lround(std::clamp(bg[k]+(c[k]-bg[k])/a,0.0,1.0)*255)):0;
+        p->input.rgba[i+3]=static_cast<unsigned char>(std::lround(p->input.rgba[i+3]*a));
+    }
+    RETURN->v_int=1;
+}
 CK_DLL_MFUN(raster_image_analysis_samples) {
     RETURN->v_int=0;
     auto *p=imageState(SELF,API);
@@ -1753,6 +1851,37 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_extract_channel,"int","extractChannel");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_arg(QUERY,"int[]","values");
+    QUERY->add_arg(QUERY,"int","controlled");
+    QUERY->add_mfun(QUERY,raster_image_write_channel,"int","writeChannel");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_arg(QUERY,"int[]","values");
+    QUERY->add_mfun(QUERY,raster_image_fill_channel,"int","fillChannel");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_arg(QUERY,"int","value");
+    QUERY->add_mfun(QUERY,raster_image_invert_channel,"int","invertChannel");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_mfun(QUERY,raster_image_copy_channel,"int","copyChannel");
+    QUERY->add_arg(QUERY,"int","sourceChannel");
+    QUERY->add_arg(QUERY,"int","destinationChannel");
+    QUERY->add_mfun(QUERY,raster_image_combine_channels,"int","combineChannels");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","redValues");
+    QUERY->add_arg(QUERY,"int[]","greenValues");
+    QUERY->add_arg(QUERY,"int[]","blueValues");
+    QUERY->add_arg(QUERY,"int[]","alphaValues");
+    QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_image_opaque,"int","makeOpaque");
+    QUERY->add_arg(QUERY,"int","red");
+    QUERY->add_arg(QUERY,"int","green");
+    QUERY->add_arg(QUERY,"int","blue");
+    QUERY->add_mfun(QUERY,raster_image_color_to_alpha,"int","colorToAlpha");
+    QUERY->add_arg(QUERY,"int","red");
+    QUERY->add_arg(QUERY,"int","green");
+    QUERY->add_arg(QUERY,"int","blue");
     QUERY->add_mfun(QUERY,raster_image_analysis_samples,"int","analysisSamples");
     QUERY->add_arg(QUERY,"int","x");
     QUERY->add_arg(QUERY,"int","y");
