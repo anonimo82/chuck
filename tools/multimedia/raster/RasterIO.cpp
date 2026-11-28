@@ -2305,6 +2305,85 @@ CK_DLL_MFUN(raster_image_pattern_fill){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_gradient_fill){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto stops=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto field=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),repeat=GET_NEXT_INT(ARGS),reverse=GET_NEXT_INT(ARGS),interpolation=GET_NEXT_INT(ARGS);
+        double opacity=GET_NEXT_FLOAT(ARGS);auto mode=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||!stops||!field||
+           kind<0||kind>7||repeat<0||repeat>2||(reverse!=0&&reverse!=1)||interpolation<0||interpolation>2||
+           !std::isfinite(opacity)||opacity<0||opacity>1||mode<0||mode>14)return;
+        auto n=API->object->array_float_size(stops);
+        if(n<10||n>1280||n%5)return;
+        std::vector<std::array<double,5>> colors;
+        for(t_CKINT i=0;i<n;i+=5){
+            std::array<double,5> s{};
+            for(int k=0;k<5;k++){s[k]=API->object->array_float_get_idx(stops,i+k);if(!std::isfinite(s[k])||s[k]<0||s[k]>1)return;}
+            if(!colors.empty()&&s[0]<=colors.back()[0])return;
+            colors.push_back(s);
+        }
+        if(colors.front()[0]!=0||colors.back()[0]!=1)return;
+        std::vector<double> coverage;
+        size_t count=p->input.width*p->input.height;
+        if(!readSelection(mask,count,coverage,API))return;
+        double m[6]={};
+        std::vector<double> custom;
+        if(kind==7){
+            if(API->object->array_float_size(field)!=count)return;
+            custom.resize(count);
+            for(size_t i=0;i<count;i++){
+                custom[i]=API->object->array_float_get_idx(field,i);
+                if(!std::isfinite(custom[i])||std::abs(custom[i])>1000000)return;
+            }
+        }else{
+            if(API->object->array_float_size(field)!=6)return;
+            for(int i=0;i<6;i++){m[i]=API->object->array_float_get_idx(field,i);if(!std::isfinite(m[i])||std::abs(m[i])>1000000)return;}
+        }
+        const double pi=3.14159265358979323846;
+        for(size_t y=0;y<p->input.height;++y)for(size_t x=0;x<p->input.width;++x){
+            size_t i=y*p->input.width+x;if(coverage[i]==0)continue;
+            double u=m[0]*x+m[1]*y+m[2],v=m[3]*x+m[4]*y+m[5],t=0;
+            double theta=std::atan2(v,u);
+            switch(kind){
+                case 0:t=u;break;
+                case 1:t=std::abs(u);break;
+                case 2:t=std::hypot(u,v);break;
+                case 3:t=std::max(std::abs(u),std::abs(v));break;
+                case 4:t=std::abs(theta)/pi;break;
+                case 5:t=theta/(2*pi);t-=std::floor(t);break;
+                case 6:t=std::hypot(u,v)+theta/(2*pi);break;
+                case 7:t=custom[i];break;
+            }
+            if(repeat==1)t-=std::floor(t);
+            else if(repeat==2){t=std::fmod(t,2.0);if(t<0)t+=2;t=1-std::abs(1-t);}
+            else t=std::clamp(t,0.0,1.0);
+            if(reverse)t=1-t;
+            auto hi=std::upper_bound(colors.begin(),colors.end(),t,[](double val,const std::array<double,5>& s){return val<s[0];});
+            if(hi==colors.end())hi=colors.end()-1;
+            if(hi==colors.begin())++hi;
+            const auto &a=*(hi-1),&b=*hi;
+            double f=(t-a[0])/(b[0]-a[0]);
+            if(interpolation==1)f=f*f*(3-2*f);
+            double alpha=a[4]*(1-f)+b[4]*f;
+            BlendRGB rgb{};
+            for(int k=0;k<3;k++){
+                if(interpolation==2){
+                    auto linear=[](double q){return q<=0.04045?q/12.92:std::pow((q+0.055)/1.055,2.4);};
+                    double q=alpha>0?(linear(a[k+1])*a[4]*(1-f)+linear(b[k+1])*b[4]*f)/alpha:0;
+                    rgb[k]=q<=0.0031308?q*12.92:1.055*std::pow(q,1.0/2.4)-0.055;
+                }else rgb[k]=alpha>0?(a[k+1]*a[4]*(1-f)+b[k+1]*b[4]*f)/alpha:0;
+            }
+            blendPixel(p->input.rgba.data()+4*i,rgb,alpha*opacity*coverage[i],int(mode));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2466,6 +2545,16 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_gradient_fill,"int","paintGradient");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"float[]","stops");
+    QUERY->add_arg(QUERY,"float[]","field");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","repeatMode");
+    QUERY->add_arg(QUERY,"int","reverseRamp");
+    QUERY->add_arg(QUERY,"int","interpolation");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","mode");
     QUERY->add_mfun(QUERY,raster_image_pattern_fill,"int","paintPattern");
     QUERY->add_arg(QUERY,"RasterImage","tile");
     QUERY->add_arg(QUERY,"float[]","coverage");
