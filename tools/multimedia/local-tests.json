@@ -1,16 +1,6 @@
 {
   "version": 1,
   "groups": [
-    "raster-canvas-buffer",
-    "raster-trim-thumbnail",
-    "raster-layer-model",
-    "raster-layer-groups",
-    "raster-layer-render",
-    "raster-layer-consolidation",
-    "raster-blend-modes",
-    "raster-layer-blend",
-    "raster-channels",
-    "raster-layer-masks",
-    "raster-selections"
+    "raster-vector-path-bridge"
   ]
 }
