@@ -7,6 +7,9 @@
 #include <filesystem>
 #include <chrono>
 #include <string>
+#include <cstdint>
+#include <new>
+#include <map>
 namespace {
 using Arr=Chuck_DL_Api::ArrayFloat;
 using IntArr=Chuck_DL_Api::ArrayInt;
@@ -439,6 +442,82 @@ CK_DLL_SFUN(media_file_exists){
     }catch(...){}
 }
 
+namespace {
+struct CachedValues{t_CKINT revision;std::vector<double> values;};
+struct MediaCacheState{
+    size_t limit=1048576,used=0;
+    std::map<std::string,CachedValues> entries;
+};
+t_CKUINT cacheOffset=0;
+MediaCacheState *cacheState(Chuck_Object *self,CK_DL_API API){
+    return reinterpret_cast<MediaCacheState*>(static_cast<uintptr_t>(OBJ_MEMBER_UINT(self,cacheOffset)));
+}
+}
+CK_DLL_CTOR(cache_ctor){
+    OBJ_MEMBER_UINT(SELF,cacheOffset)=reinterpret_cast<uintptr_t>(new(std::nothrow) MediaCacheState);
+}
+CK_DLL_DTOR(cache_dtor){
+    delete cacheState(SELF,API);OBJ_MEMBER_UINT(SELF,cacheOffset)=0;
+}
+CK_DLL_MFUN(cache_limit){
+    RETURN->v_int=0;
+    auto *p=cacheState(SELF,API);auto limit=GET_NEXT_INT(ARGS);
+    if(!p||limit<1||limit>4194304||static_cast<size_t>(limit)<p->used)return;
+    p->limit=static_cast<size_t>(limit);RETURN->v_int=1;
+}
+CK_DLL_MFUN(cache_put){
+    RETURN->v_int=0;
+    try{
+        auto *p=cacheState(SELF,API);auto key=GET_NEXT_STRING_SAFE(ARGS);
+        auto revision=GET_NEXT_INT(ARGS);
+        auto values=reinterpret_cast<Arr>(GET_NEXT_OBJECT(ARGS));
+        auto overwrite=GET_NEXT_INT(ARGS);
+        if(!p||key.empty()||key.size()>256||revision<0||(overwrite!=0&&overwrite!=1)||!values)return;
+        auto it=p->entries.find(key);
+        if(it!=p->entries.end()&&!overwrite)return;
+        if(it==p->entries.end()&&p->entries.size()>=4096)return;
+        size_t previous=it==p->entries.end()?0:it->second.values.size();
+        auto n=API->object->array_float_size(values);
+        if(n<1||static_cast<size_t>(n)>p->limit-(p->used-previous))return;
+        std::vector<double> data;
+        if(!readValues(API,values,data))return;
+        p->entries.insert_or_assign(key,CachedValues{revision,std::move(data)});
+        p->used=p->used-previous+static_cast<size_t>(n);RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(cache_size){
+    RETURN->v_int=-1;
+    try{
+        auto *p=cacheState(SELF,API);auto key=GET_NEXT_STRING_SAFE(ARGS);auto revision=GET_NEXT_INT(ARGS);
+        if(!p)return;
+        auto it=p->entries.find(key);
+        if(it!=p->entries.end()&&it->second.revision==revision)RETURN->v_int=static_cast<t_CKINT>(it->second.values.size());
+    }catch(...){}
+}
+CK_DLL_MFUN(cache_get){
+    RETURN->v_int=0;
+    try{
+        auto *p=cacheState(SELF,API);auto key=GET_NEXT_STRING_SAFE(ARGS);auto revision=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<Arr>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!output)return;
+        auto it=p->entries.find(key);
+        if(it==p->entries.end()||it->second.revision!=revision||
+           API->object->array_float_size(output)!=static_cast<t_CKINT>(it->second.values.size()))return;
+        for(size_t i=0;i<it->second.values.size();i++)API->object->array_float_set_idx(output,i,it->second.values[i]);
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(cache_remove){
+    RETURN->v_int=0;
+    try{
+        auto *p=cacheState(SELF,API);auto key=GET_NEXT_STRING_SAFE(ARGS);if(!p)return;
+        auto it=p->entries.find(key);if(it==p->entries.end())return;
+        p->used-=it->second.values.size();p->entries.erase(it);RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(cache_used){auto *p=cacheState(SELF,API);RETURN->v_int=p?static_cast<t_CKINT>(p->used):-1;}
+CK_DLL_MFUN(cache_count){auto *p=cacheState(SELF,API);RETURN->v_int=p?static_cast<t_CKINT>(p->entries.size()):-1;}
+CK_DLL_MFUN(cache_clear){if(auto *p=cacheState(SELF,API)){p->entries.clear();p->used=0;}}
 CK_DLL_QUERY(MediaAnalysis){
     QUERY->setname(QUERY,"MediaAnalysis");
     QUERY->begin_class(QUERY,"MediaAnalysis","Object");
@@ -526,5 +605,30 @@ CK_DLL_QUERY(MediaAnalysis){
     QUERY->add_arg(QUERY,"int","overwrite");
     QUERY->add_sfun(QUERY,media_file_exists,"int","regularFile");
     QUERY->add_arg(QUERY,"string","filePath");
+    if(!QUERY->end_class(QUERY))return FALSE;
+    QUERY->begin_class(QUERY,"MediaValueCache","Object");
+    cacheOffset=QUERY->add_mvar(QUERY,"int","@mediaValueCacheNative",FALSE);
+    if(cacheOffset==CK_INVALID_OFFSET)return FALSE;
+    QUERY->add_ctor(QUERY,cache_ctor);
+    QUERY->add_dtor(QUERY,cache_dtor);
+    QUERY->add_mfun(QUERY,cache_limit,"int","setLimit");
+    QUERY->add_arg(QUERY,"int","sampleLimit");
+    QUERY->add_mfun(QUERY,cache_put,"int","store");
+    QUERY->add_arg(QUERY,"string","cacheKey");
+    QUERY->add_arg(QUERY,"int","revisionId");
+    QUERY->add_arg(QUERY,"float[]","inputValues");
+    QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,cache_size,"int","valueCount");
+    QUERY->add_arg(QUERY,"string","cacheKey");
+    QUERY->add_arg(QUERY,"int","revisionId");
+    QUERY->add_mfun(QUERY,cache_get,"int","retrieve");
+    QUERY->add_arg(QUERY,"string","cacheKey");
+    QUERY->add_arg(QUERY,"int","revisionId");
+    QUERY->add_arg(QUERY,"float[]","outputValues");
+    QUERY->add_mfun(QUERY,cache_remove,"int","invalidate");
+    QUERY->add_arg(QUERY,"string","cacheKey");
+    QUERY->add_mfun(QUERY,cache_used,"int","usedSamples");
+    QUERY->add_mfun(QUERY,cache_count,"int","entryCount");
+    QUERY->add_mfun(QUERY,cache_clear,"void","clear");
     return QUERY->end_class(QUERY);
 }
