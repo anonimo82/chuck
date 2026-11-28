@@ -2725,6 +2725,90 @@ CK_DLL_MFUN(raster_image_auto_tone){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_spatial_filter){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||!params||
+           kind<0||kind>8||radius<1||radius>32||!std::isfinite(amount)||amount<0||amount>1)return;
+        const int counts[]={1,2,1,1,3,3,0,2,1};
+        if(API->object->array_float_size(params)!=counts[kind])return;
+        double a[3]={};
+        for(int j=0;j<counts[kind];j++){a[j]=API->object->array_float_get_idx(params,j);if(!std::isfinite(a[j])||std::abs(a[j])>16384)return;}
+        if((kind==0||kind==1||kind==7||kind==8)&&(a[0]<0.01||a[0]>64))return;
+        if((kind==1||kind==7)&&(a[1]<0.001||a[1]>1))return;
+        if(kind==2&&(a[0]<0||a[0]>1))return;
+        if(kind==4&&(std::abs(a[2])>6.283185307179586))return;
+        if(kind==5&&(a[2]<0||a[2]>1))return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        double cost=kind>=3&&kind<=5?2*radius+1:std::pow(2*radius+1,2);
+        if(n*cost>100000000.0)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        RasterPixels src=p->input;
+        std::array<std::vector<double>,3> samples;
+        if(kind==2)for(auto &s:samples)s.reserve(size_t(cost));
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=amount*coverage[i];if(mix==0)continue;
+            const auto *o=src.rgba.data()+4*i;
+            double sum[3]={},alpha=0,weight=0;
+            if(kind==2)for(auto &s:samples)s.clear();
+            auto add=[&](RGBA q,double v){
+                double qa=q[3]/255.0;
+                if(kind==1||kind==7){
+                    double d=0;for(int k=0;k<3;k++){double e=(int(q[k])-int(o[k]))/255.0;d+=e*e;}
+                    if(kind==1){if(d>a[1]*a[1])return;}
+                    else v*=std::exp(-d/(2*a[1]*a[1]));
+                }
+                weight+=v;alpha+=v*qa;
+                for(int k=0;k<3;k++){sum[k]+=v*qa*q[k]/255.0;if(kind==2&&qa>0)samples[k].push_back(q[k]/255.0);}
+            };
+            if(kind>=3&&kind<=5){
+                for(int j=-int(radius);j<=radius;j++){
+                    double t=double(j)/radius,sx=x,sy=y;
+                    if(kind==3){sx+=j*std::cos(a[0]);sy+=j*std::sin(a[0]);}
+                    else if(kind==4){double ang=t*a[2],dx=double(x)-a[0],dy=double(y)-a[1];sx=a[0]+std::cos(ang)*dx-std::sin(ang)*dy;sy=a[1]+std::sin(ang)*dx+std::cos(ang)*dy;}
+                    else{double scale=1+t*a[2];sx=a[0]+(double(x)-a[0])*scale;sy=a[1]+(double(y)-a[1])*scale;}
+                    add(warpSample(src,sx,sy,1,1),1);
+                }
+            }else if(kind==6){
+                int block=int(radius),bx=int(x)/block*block,by=int(y)/block*block;
+                for(int yy=by;yy<std::min(by+block,int(h));yy++)for(int xx=bx;xx<std::min(bx+block,int(w));xx++)add(warpSample(src,xx,yy,0,1),1);
+            }else{
+                for(int dy=-int(radius);dy<=radius;dy++)for(int dx=-int(radius);dx<=radius;dx++){
+                    double v=kind==2?1:std::exp(-(dx*dx+dy*dy)/(2*a[0]*a[0]));
+                    add(warpSample(src,double(x)+dx,double(y)+dy,0,1),v);
+                }
+            }
+            if(weight<=0)continue;
+            double oldA=o[3]/255.0,newA=alpha/weight;
+            double target[3]={};
+            for(int k=0;k<3;k++){
+                target[k]=alpha>0?sum[k]/alpha:0;
+                if(kind==2){
+                    auto &s=samples[k];if(s.empty())target[k]=o[k]/255.0;
+                    else{auto mid=s.begin()+s.size()/2;std::nth_element(s.begin(),mid,s.end());target[k]=std::abs(o[k]/255.0-*mid)>a[0]?*mid:o[k]/255.0;}
+                }
+                if(kind==8)target[k]=std::clamp(2*o[k]/255.0-target[k],0.0,1.0);
+            }
+            if(kind==2||kind==8)newA=oldA;
+            double outA=oldA*(1-mix)+newA*mix;
+            auto *d=p->input.rgba.data()+4*i;
+            for(int k=0;k<3;k++){
+                double out=outA>0?(o[k]/255.0*oldA*(1-mix)+target[k]*newA*mix)/outA:0;
+                d[k]=static_cast<unsigned char>(std::lround(255*std::clamp(out,0.0,1.0)));
+            }
+            d[3]=static_cast<unsigned char>(std::lround(255*std::clamp(outA,0.0,1.0)));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2889,6 +2973,12 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_spatial_filter,"int","filterSpatial");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_mfun(QUERY,raster_image_auto_tone,"int","adjustAutoTone");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
