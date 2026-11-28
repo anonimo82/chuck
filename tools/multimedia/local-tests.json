@@ -12,6 +12,7 @@
     "vector-advanced-paint",
     "vector-gradient-paint",
     "vector-gradient-resources",
-    "vector-gradient-editing"
+    "vector-gradient-editing",
+    "vector-progressive-repeater"
   ]
 }
