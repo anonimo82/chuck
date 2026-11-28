@@ -101,7 +101,7 @@ struct VectorImageState {
     void resetDocumentProperties() noexcept {
         fps=24.0; duration=0.0; title.clear(); description.clear();
     }
-    std::vector<std::string> shapes, gradients;
+    std::vector<std::string> shapes, gradients, masks;
     std::array<double,6> controls{{0,0,1,1,0,1}};
     void reset() { controls={{0,0,1,1,0,1}}; }
     bool setSvg(const std::string &svg) {
@@ -112,7 +112,7 @@ struct VectorImageState {
         std::string copy=svg;
         handle=std::move(candidate);
         markup=std::move(copy);
-        canvasW=canvasH=0; shapes.clear(); gradients.clear();
+        canvasW=canvasH=0; shapes.clear(); gradients.clear(); masks.clear();
         resetDocumentProperties(); reset();
         return true;
     }
@@ -127,12 +127,16 @@ struct VectorImageState {
         if(!in.read(svg.data(),static_cast<std::streamsize>(n))) return false;
         return setSvg(svg);
     }
-    static std::string document(int w,int h,const std::vector<std::string> &items,const std::vector<std::string> &defs) {
+    static std::string document(int w,int h,const std::vector<std::string> &items,const std::vector<std::string> &defs,const std::vector<std::string> &maskDefs) {
         std::string svg="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+std::to_string(w)+
             "\" height=\""+std::to_string(h)+"\" viewBox=\"0 0 "+std::to_string(w)+" "+std::to_string(h)+"\">\n";
-        if(!defs.empty()) {
+        if(!defs.empty()||!maskDefs.empty()) {
             svg+="<defs>\n";
             for(const auto &def:defs) {
+                if(svg.size()+def.size()+32>16*1024*1024) return {};
+                svg+=def; svg+='\n';
+            }
+            for(const auto &def:maskDefs) {
                 if(svg.size()+def.size()+32>16*1024*1024) return {};
                 svg+=def; svg+='\n';
             }
@@ -145,9 +149,9 @@ struct VectorImageState {
         svg+="</svg>\n"; return svg;
     }
     bool replaceShapes(int w,int h,std::vector<std::string> next) {
-        return replaceDocument(w,h,std::move(next),gradients);
+        return replaceDocument(w,h,std::move(next),gradients,masks);
     }
-    bool replaceDocument(int w,int h,std::vector<std::string> next,std::vector<std::string> defs) {
+    bool replaceDocument(int w,int h,std::vector<std::string> next,std::vector<std::string> defs,std::vector<std::string> maskDefs={}) {
         size_t nodes=0;
         for(const auto &item:next) {
             int depth=0;
@@ -162,12 +166,12 @@ struct VectorImageState {
             }
             if(depth!=0) return false;
         }
-        auto svg=document(w,h,next,defs);
+        auto svg=document(w,h,next,defs,maskDefs);
         if(svg.empty()) return false;
         Handle candidate(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
         if(!candidate) return false;
         handle=std::move(candidate); markup=std::move(svg);
-        canvasW=w; canvasH=h; shapes=std::move(next); gradients=std::move(defs);
+        canvasW=w; canvasH=h; shapes=std::move(next); gradients=std::move(defs); masks=std::move(maskDefs);
         return true;
     }
     bool addShape(std::string shape) {
@@ -272,7 +276,7 @@ CK_DLL_MFUN(vector_image_reset) {
     if(auto *p=vectorState(SELF,API)) p->reset();
 }
 CK_DLL_MFUN(vector_image_clear) {
-    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->gradients.clear(); p->canvasW=p->canvasH=0; p->resetDocumentProperties(); p->reset(); }
+    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->gradients.clear(); p->masks.clear(); p->canvasW=p->canvasH=0; p->resetDocumentProperties(); p->reset(); }
 }
 CK_DLL_MFUN(vector_image_get_x) {
     RETURN->v_float=vectorGet(vectorState(SELF,API),0);
@@ -850,7 +854,7 @@ CK_DLL_MFUN(vector_image_primitive_to_path) {
         std::string d;
         if(!canonicalPath(o.str(),d)) return;
         std::string item="<path d=\""+d+"\"";
-        for(const auto *key:{"fill","fill-opacity","stroke","stroke-opacity","stroke-width","opacity","transform","fill-rule","stroke-linecap","stroke-linejoin","stroke-miterlimit"}) {
+        for(const auto *key:{"fill","fill-opacity","stroke","stroke-opacity","stroke-width","opacity","transform","fill-rule","stroke-linecap","stroke-linejoin","stroke-miterlimit","clip-path","mask"}) {
             std::string val;
             if(shapeAttribute(*s,key,val)) item+=" "+std::string(key)+"=\""+val+"\"";
         }
@@ -1098,6 +1102,62 @@ CK_DLL_MFUN(vector_image_morph_path) {
     } catch(...) {}
 }
 
+namespace {
+bool eraseShapeAttribute(std::string &s,const std::string &key) {
+    auto prefix=" "+key+"=\"";
+    auto begin=s.find(prefix);
+    if(begin==std::string::npos) return true;
+    auto end=s.find('"',begin+prefix.size());
+    if(end==std::string::npos) return false;
+    s.erase(begin,end+1-begin); return true;
+}
+}
+CK_DLL_MFUN(vector_image_set_path_mask) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),kind=GET_NEXT_INT(ARGS);
+        auto raw=GET_NEXT_STRING_SAFE(ARGS);
+        auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
+        auto *s=shapeAt(p,i); std::string d;
+        if(!s||shapeTag(*s)=="g"||kind<0||kind>2||rgb<0||!validPaint(rgb)||
+           !validAlpha(alpha)||!canonicalPath(raw,d)||p->masks.size()>=256) return;
+        std::string id="ckm"+std::to_string(p->masks.size());
+        auto o=svgStream();
+        if(kind==0) {
+            o<<"<clipPath id=\""<<id<<"\" clipPathUnits=\"userSpaceOnUse\"><path d=\""<<d<<"\"/></clipPath>";
+        } else {
+            // White with input alpha is equivalent to an alpha mask under luminance compositing.
+            auto paint=kind==1?"#ffffff":paintAttribute(rgb);
+            o<<"<mask id=\""<<id<<"\" maskUnits=\"objectBoundingBox\" maskContentUnits=\"userSpaceOnUse\""
+             <<" x=\"-0.1\" y=\"-0.1\" width=\"1.2\" height=\"1.2\">"
+             <<"<path d=\""<<d<<"\" fill=\""<<paint<<"\" fill-opacity=\""<<alpha<<"\"/></mask>";
+        }
+        auto next=p->shapes; auto masks=p->masks;
+        if(!eraseShapeAttribute(next[i],"clip-path")||!eraseShapeAttribute(next[i],"mask")||
+           !putAttribute(next[i],kind==0?"clip-path":"mask","url(#"+id+")")) return;
+        masks.push_back(o.str());
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,std::move(next),p->gradients,std::move(masks));
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_clear_path_mask) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS);
+        auto *s=shapeAt(p,i);
+        if(!s||shapeTag(*s)=="g") return;
+        auto next=p->shapes;
+        if(!eraseShapeAttribute(next[i],"clip-path")||!eraseShapeAttribute(next[i],"mask")) return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_has_path_mask) {
+    RETURN->v_int=0;
+    try {
+        auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS)); std::string value;
+        if(s&&shapeTag(*s)!="g") RETURN->v_int=shapeAttribute(*s,"clip-path",value)||shapeAttribute(*s,"mask",value);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -1275,7 +1335,7 @@ CK_DLL_MFUN(vector_image_copy_from) {
         if(p==src) { RETURN->v_int=1; return; }
         VectorImageState next;
         if(!next.setSvg(src->markup)) return;
-        next.shapes=src->shapes; next.gradients=src->gradients;
+        next.shapes=src->shapes; next.gradients=src->gradients; next.masks=src->masks;
         next.canvasW=src->canvasW; next.canvasH=src->canvasH;
         next.controls=src->controls;
         next.fps=src->fps; next.duration=src->duration;
@@ -1490,7 +1550,7 @@ CK_DLL_MFUN(vector_image_gradient) {
         o<<(kind==0?"</linearGradient>":"</radialGradient>");
         auto defs=p->gradients; defs.push_back(o.str()); auto next=p->shapes;
         if(!putAttribute(next[i],target==0?"fill":"stroke","url(#"+id+")")) return;
-        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs));
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs),p->masks);
     } catch(...) {}
 }
 
@@ -1550,7 +1610,7 @@ bool writeGradient(VectorImageState *p,t_CKINT index,t_CKINT target,size_t resou
     o<<(d.kind==0?"</linearGradient>":"</radialGradient>");
     defs[resource]=o.str();
     if(!putAttribute(next[index],target==0?"fill":"stroke","url(#"+id+")")) return false;
-    return p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs));
+    return p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs),p->masks);
 }
 }
 CK_DLL_MFUN(vector_image_gradient_kind) {
@@ -1633,7 +1693,7 @@ CK_DLL_MFUN(vector_image_compact_gradients) {
             }
         }
         auto removed=p->gradients.size()-defs.size();
-        if(p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs))) RETURN->v_int=static_cast<t_CKINT>(removed);
+        if(p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs),p->masks)) RETURN->v_int=static_cast<t_CKINT>(removed);
     } catch(...) {}
 }
 
@@ -2695,6 +2755,16 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","a");
     QUERY->add_arg(QUERY,"int","b");
     QUERY->add_arg(QUERY,"float","t");
+    QUERY->add_mfun(QUERY,vector_image_set_path_mask,"int","setPathMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_clear_path_mask,"int","clearPathMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_has_path_mask,"int","hasPathMask");
+    QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_join_paths,"int","joinPaths");
