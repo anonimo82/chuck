@@ -92,6 +92,12 @@ CK_DLL_SFUN(vector_render) {
 }
 
 namespace {
+bool hasLockedLayer(const std::string &node) {
+    return node.find(" data-ck-locked=\"1\"")!=std::string::npos;
+}
+bool ownLockedLayer(const std::string &node) {
+    return node.find(" data-ck-locked=\"1\"")<node.find('>');
+}
 struct VectorImageState {
     Handle handle{nullptr,g_object_unref};
     std::string markup;
@@ -160,7 +166,7 @@ struct VectorImageState {
                     if(i+1<item.size()&&item[i+1]=='/') --depth;
                     else {
                         if(++nodes>4096) return false;
-                        if(item.compare(i,3,"<g>")==0&&++depth>16) return false;
+                        if((item.compare(i,3,"<g>")==0||item.compare(i,3,"<g ")==0)&&++depth>16) return false;
                     }
                 }
             }
@@ -181,6 +187,7 @@ struct VectorImageState {
     }
     bool removeShape(t_CKINT index) {
         if(!canvasW || index<0 || static_cast<uint64_t>(index)>=shapes.size()) return false;
+        if(hasLockedLayer(shapes[index])) return false;
         auto next=shapes; next.erase(next.begin()+index);
         return replaceShapes(canvasW,canvasH,std::move(next));
     }
@@ -1209,6 +1216,7 @@ CK_DLL_MFUN(vector_image_compact_masks) {
     RETURN->v_int=-1;
     try {
         auto *p=vectorState(SELF,API);
+        if(p&&std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)) return;
         if(!p||!p->canvasW) return;
         auto next=p->shapes; std::vector<std::string> masks;
         for(size_t i=0;i<p->masks.size();++i) {
@@ -1422,10 +1430,11 @@ CK_DLL_MFUN(vector_image_copy_from) {
 namespace {
 bool groupChildren(const std::string &s,std::vector<std::string> &out);
 bool transformSubtree(std::string &s,const ShapeMatrix &op) {
+    if(hasLockedLayer(s)) return false;
     if(shapeTag(s)=="g") {
         std::vector<std::string> children;
         if(!groupChildren(s,children)) return false;
-        std::string next="<g>";
+        std::string next=s.substr(0,s.find('>')+1);
         for(auto &child:children) {
             if(!transformSubtree(child,op)) return false;
             next+=child;
@@ -1714,7 +1723,8 @@ CK_DLL_MFUN(vector_image_get_gradient_data) {
 }
 CK_DLL_MFUN(vector_image_set_gradient_stop) {
     RETURN->v_int=0;
-    try { auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS),stop=GET_NEXT_INT(ARGS);
+    try { auto *p=vectorState(SELF,API);
+        if(p&&std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)) return; auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS),stop=GET_NEXT_INT(ARGS);
         double offset=GET_NEXT_FLOAT(ARGS); auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
         GradientData d; size_t r;
         if(!validAlpha(offset)||rgb<0||!validPaint(rgb)||!validAlpha(alpha)||!readGradient(p,i,t,d,r)||
@@ -1727,7 +1737,8 @@ CK_DLL_MFUN(vector_image_set_gradient_stop) {
 }
 CK_DLL_MFUN(vector_image_set_gradient_geometry) {
     RETURN->v_int=0;
-    try { auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS);
+    try { auto *p=vectorState(SELF,API);
+        if(p&&std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)) return; auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS);
         auto in=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         GradientData d; size_t r;
         if(!in||!readGradient(p,i,t,d,r)||API->object->array_float_size(in)!=static_cast<t_CKINT>(d.geometry.size())) return;
@@ -1749,6 +1760,7 @@ CK_DLL_MFUN(vector_image_compact_gradients) {
     RETURN->v_int=-1;
     try {
         auto *p=vectorState(SELF,API);
+        if(p&&std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)) return;
         if(!p||!p->canvasW) return;
         auto next=p->shapes; std::vector<std::string> defs;
         for(size_t i=0;i<p->gradients.size();++i) {
@@ -1854,18 +1866,23 @@ CK_DLL_MFUN(vector_image_set_shape_opacity) {
 namespace {
 // Only internally generated groups are editable: no arbitrary XML parsing.
 bool groupChildren(const std::string &s,std::vector<std::string> &out) {
-    if(s.size()<7||s.compare(0,3,"<g>")!=0||s.compare(s.size()-4,4,"</g>")!=0) return false;
-    size_t pos=3,end=s.size()-4;
+    if(s.size()<7||shapeTag(s)!="g"||s.compare(s.size()-4,4,"</g>")!=0) return false;
+    auto opening=s.find('>');
+    if(opening==std::string::npos) return false;
+    size_t pos=opening+1,end=s.size()-4;
     while(pos<end) {
         if(s[pos]!='<') return false;
         size_t start=pos;
-        if(s.compare(pos,3,"<g>")==0) {
-            int depth=1; pos+=3;
-            while(pos<end&&depth>0) {
-                if(s.compare(pos,3,"<g>")==0) { ++depth; pos+=3; }
-                else if(s.compare(pos,4,"</g>")==0) { --depth; pos+=4; }
+        if(s.compare(pos,3,"<g>")==0||s.compare(pos,3,"<g ")==0) {
+            int depth=0;
+            do {
+                if(s.compare(pos,3,"<g>")==0||s.compare(pos,3,"<g ")==0) {
+                    ++depth; auto close=s.find('>',pos);
+                    if(close==std::string::npos||close>=end) return false;
+                    pos=close+1;
+                } else if(s.compare(pos,4,"</g>")==0) { --depth; pos+=4; }
                 else ++pos;
-            }
+            } while(pos<end&&depth>0);
             if(depth) return false;
         } else {
             auto close=s.find("/>",pos);
@@ -1874,7 +1891,7 @@ bool groupChildren(const std::string &s,std::vector<std::string> &out) {
         }
         out.push_back(s.substr(start,pos-start));
     }
-    return pos==end&&!out.empty();
+    return pos==end&&(!out.empty()||s.find(" data-ck-layer=\"1\"")<opening);
 }
 }
 namespace {
@@ -1889,8 +1906,8 @@ bool hierarchyPath(Chuck_DL_Api::ArrayInt a,CK_DL_API API,std::vector<t_CKINT> &
     }
     return true;
 }
-std::string packGroup(const std::vector<std::string> &children) {
-    std::string s="<g>"; for(const auto &v:children) s+=v; return s+"</g>";
+std::string packGroup(const std::vector<std::string> &children,const std::string &original) {
+    std::string s=original.substr(0,original.find('>')+1); for(const auto &v:children) s+=v; return s+"</g>";
 }
 bool nodeAt(const std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,std::string &out) {
     auto i=static_cast<size_t>(path[d]);
@@ -1902,12 +1919,13 @@ bool nodeAt(const std::vector<std::string> &items,const std::vector<t_CKINT> &pa
 // Edit a sibling list at the specified parent path; never mutate the live document before validation.
 bool editHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,int op,t_CKINT target) {
     auto i=static_cast<size_t>(path[d]);
-    if(i>=items.size()) return false;
+    if(i>=items.size()||ownLockedLayer(items[i])) return false;
     if(d+1<path.size()) {
         std::vector<std::string> children;
-        if(!groupChildren(items[i],children)||!editHierarchy(children,path,d+1,op,target)||children.empty()) return false;
-        items[i]=packGroup(children); return true;
+        if(!groupChildren(items[i],children)||!editHierarchy(children,path,d+1,op,target)||(children.empty()&&items[i].find(" data-ck-layer=\"1\"")>=items[i].find('>'))) return false;
+        items[i]=packGroup(children,items[i]); return true;
     }
+    if(hasLockedLayer(items[i])) return false;
     if(op==0) items.erase(items.begin()+i);
     else if(op==1) { auto copy=items[i]; items.insert(items.begin()+i+1,std::move(copy)); }
     else if(op==2) {
@@ -1920,11 +1938,11 @@ bool editHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &p
 namespace {
 bool transformAt(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,const ShapeMatrix &op) {
     auto i=static_cast<size_t>(path[d]);
-    if(i>=items.size()) return false;
+    if(i>=items.size()||ownLockedLayer(items[i])) return false;
     if(d+1==path.size()) return transformSubtree(items[i],op);
     std::vector<std::string> children;
     if(!groupChildren(items[i],children)||!transformAt(children,path,d+1,op)) return false;
-    items[i]=packGroup(children); return true;
+    items[i]=packGroup(children,items[i]); return true;
 }
 }
 CK_DLL_MFUN(vector_image_transform_node) {
@@ -1998,10 +2016,10 @@ bool insertHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> 
         items.insert(items.begin()+position,node); return true;
     }
     auto i=static_cast<size_t>(parent[d]);
-    if(i>=items.size()) return false;
+    if(i>=items.size()||ownLockedLayer(items[i])) return false;
     std::vector<std::string> children;
     if(!groupChildren(items[i],children)||!insertHierarchy(children,parent,d+1,position,node)) return false;
-    items[i]=packGroup(children); return true;
+    items[i]=packGroup(children,items[i]); return true;
 }
 }
 CK_DLL_MFUN(vector_image_transfer_node) {
@@ -2035,6 +2053,81 @@ CK_DLL_MFUN(vector_image_transfer_node) {
             if(!editHierarchy(next,src,0,0,0)) return;
         }
         if(insertHierarchy(next,parent,0,position,node))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+
+namespace {
+bool layerNode(const std::string &s) {
+    std::string v;
+    return shapeTag(s)=="g"&&shapeAttribute(s,"data-ck-layer",v)&&v=="1";
+}
+bool changeLayer(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,int mode) {
+    auto i=static_cast<size_t>(path[d]);
+    if(i>=items.size()) return false;
+    auto &node=items[i];
+    std::vector<std::string> children;
+    if(!groupChildren(node,children)) return false;
+    if(d+1<path.size()) {
+        if(ownLockedLayer(node)||!changeLayer(children,path,d+1,mode)) return false;
+        node=packGroup(children,node); return true;
+    }
+    bool layer=layerNode(node);
+    std::string display;
+    bool hidden=shapeAttribute(node,"display",display)&&display=="none";
+    bool locked=ownLockedLayer(node);
+    if(mode==0) {
+        if(hasLockedLayer(node)) return false;
+        if(children.empty()) return false;
+        node="<g>";
+    } else if(mode==1) {
+        if(layer) return true;
+        node="<g data-ck-layer=\"1\">";
+    } else {
+        if(!layer) return false;
+        if(mode==2||mode==3) hidden=mode==2;
+        else locked=mode==4;
+        node="<g data-ck-layer=\"1\"";
+        if(hidden) node+=" display=\"none\"";
+        if(locked) node+=" data-ck-locked=\"1\"";
+        node+=">";
+    }
+    for(const auto &child:children) node+=child;
+    node+="</g>"; return true;
+}
+}
+CK_DLL_MFUN(vector_image_create_layer) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto position=GET_NEXT_INT(ARGS);
+        std::vector<t_CKINT> parent;
+        if(!p||!p->canvasW||!a||(API->object->array_int_size(a)!=0&&!hierarchyPath(a,API,parent))) return;
+        auto next=p->shapes;
+        if(insertHierarchy(next,parent,0,position,"<g data-ck-layer=\"1\"></g>"))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_layer_state) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node,v;
+        if(p&&p->canvasW&&hierarchyPath(a,API,path)&&nodeAt(p->shapes,path,0,node))
+            RETURN->v_int=layerNode(node)?((shapeAttribute(node,"display",v)&&v=="none"?1:2)+(ownLockedLayer(node)?2:0)):0;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_change_layer) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto mode=GET_NEXT_INT(ARGS); std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||mode<0||mode>5||!hierarchyPath(a,API,path)) return;
+        auto next=p->shapes;
+        if(changeLayer(next,path,0,static_cast<int>(mode)))
             RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     } catch(...) {}
 }
@@ -2079,7 +2172,7 @@ CK_DLL_MFUN(vector_image_duplicate_shape) {
     try {
         auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS);
         auto *s=shapeAt(p,i);
-        if(!s||p->shapes.size()>=4096) return;
+        if(!s||hasLockedLayer(*s)||p->shapes.size()>=4096) return;
         auto next=p->shapes; auto copy=*s;
         next.insert(next.begin()+i+1,std::move(copy));
         if(p->replaceShapes(p->canvasW,p->canvasH,std::move(next))) RETURN->v_int=i+1;
@@ -2089,7 +2182,7 @@ CK_DLL_MFUN(vector_image_move_shape) {
     RETURN->v_int=0;
     try {
         auto *p=vectorState(SELF,API); auto from=GET_NEXT_INT(ARGS),to=GET_NEXT_INT(ARGS);
-        if(!shapeAt(p,from)||!shapeAt(p,to)) return;
+        if(!shapeAt(p,from)||!shapeAt(p,to)||hasLockedLayer(p->shapes[from])) return;
         if(from==to) { RETURN->v_int=1; return; }
         auto next=p->shapes; auto item=std::move(next[from]);
         next.erase(next.begin()+from); next.insert(next.begin()+to,std::move(item));
@@ -2102,7 +2195,7 @@ CK_DLL_MFUN(vector_image_group_shapes) {
         auto *p=vectorState(SELF,API); auto first=GET_NEXT_INT(ARGS),count=GET_NEXT_INT(ARGS);
         if(!shapeAt(p,first)||count<2||static_cast<uint64_t>(count)>p->shapes.size()-first) return;
         std::string group="<g>";
-        for(t_CKINT k=0;k<count;++k) group+=p->shapes[first+k];
+        for(t_CKINT k=0;k<count;++k) { if(hasLockedLayer(p->shapes[first+k])) return; group+=p->shapes[first+k]; }
         group+="</g>";
         auto next=p->shapes;
         next.erase(next.begin()+first,next.begin()+first+count);
@@ -2123,7 +2216,7 @@ CK_DLL_MFUN(vector_image_ungroup_shape) {
     try {
         auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS);
         auto *s=shapeAt(p,i); std::vector<std::string> children;
-        if(!s||!groupChildren(*s,children)) return;
+        if(!s||hasLockedLayer(*s)||!groupChildren(*s,children)) return;
         auto next=p->shapes;
         next.erase(next.begin()+i);
         next.insert(next.begin()+i,children.begin(),children.end());
@@ -2313,15 +2406,27 @@ struct EditableParser {
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
         if(tag=="g") {
-            if(depth>=16||!a.empty()||!take(">")) return false;
-            out="<g>"; size_t count=0;
+            if(depth>=16||!take(">")) return false;
+            bool layer=false,hidden=false,locked=false;
+            for(const auto &p:a) {
+                if(p.first=="data-ck-layer"&&p.second=="1") layer=true;
+                else if(p.first=="display"&&p.second=="none") hidden=true;
+                else if(p.first=="data-ck-locked"&&p.second=="1") locked=true;
+                else return false;
+            }
+            if((hidden||locked)&&!layer) return false;
+            out=layer?"<g data-ck-layer=\"1\"":"<g";
+            if(hidden) out+=" display=\"none\"";
+            if(locked) out+=" data-ck-locked=\"1\"";
+            out+=">";
+            size_t count=0;
             while(true) {
                 space(); if(take("</g>")) break;
                 std::string child;
                 if(!item(child,depth+1)) return false;
                 out+=child; ++count;
             }
-            out+="</g>"; return count>0;
+            out+="</g>"; return layer||count>0;
         }
         if(tag!="rect"&&tag!="circle"&&tag!="line"&&tag!="polygon"&&tag!="path") return false;
         if(!take("/>")) return false;
@@ -3010,6 +3115,14 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_move_shape,"int","moveShape");
     QUERY->add_arg(QUERY,"int","from");
     QUERY->add_arg(QUERY,"int","to");
+    QUERY->add_mfun(QUERY,vector_image_create_layer,"int","createLayer");
+    QUERY->add_arg(QUERY,"int[]","parent");
+    QUERY->add_arg(QUERY,"int","position");
+    QUERY->add_mfun(QUERY,vector_image_layer_state,"int","layerState");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_change_layer,"int","changeLayer");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","mode");
     QUERY->add_mfun(QUERY,vector_image_transfer_node,"int","transferNode");
     QUERY->add_arg(QUERY,"int[]","source");
     QUERY->add_arg(QUERY,"int[]","parent");
