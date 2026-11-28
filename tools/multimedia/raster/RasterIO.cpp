@@ -870,7 +870,7 @@ CK_DLL_MFUN(raster_image_warp_matrix) {
         auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
         auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
-        if(!a||API->object->array_float_size(a)!=9)return;
+        if(!a||API->object->array_float_size(a)!=9||border<0||border>1)return;
         double m[9];
         for(int i=0;i<9;i++){m[i]=API->object->array_float_get_idx(a,i);if(!std::isfinite(m[i]))return;}
         if(m[6]==0&&m[7]==0&&m[8]==0)return;
@@ -1183,7 +1183,7 @@ CK_DLL_MFUN(raster_image_warp_displacement) {
         auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
         auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
-        if(!a||!rasterDimensions(w,h))return;
+        if(!a||!rasterDimensions(w,h)||border<0||border>1)return;
         size_t n=static_cast<size_t>(w)*h*2;
         if(API->object->array_float_size(a)!=static_cast<t_CKINT>(n))return;
         for(size_t i=0;i<n;i++)if(!std::isfinite(API->object->array_float_get_idx(a,i)))return;
