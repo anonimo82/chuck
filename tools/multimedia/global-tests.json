@@ -131,6 +131,7 @@
     "raster-brush-strokes",
     "raster-brush-dynamics",
     "raster-smudge-ink",
-    "raster-pattern-fill"
+    "raster-pattern-fill",
+    "raster-gradient-fill"
   ]
 }
