@@ -158,6 +158,7 @@
     "raster-advanced-remapping",
     "raster-gap-recovery",
     "raster-final-consolidation",
-    "vector-document-foundation"
+    "vector-document-foundation",
+    "vector-document-properties"
   ]
 }
