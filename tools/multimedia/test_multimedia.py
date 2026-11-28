@@ -13489,8 +13489,70 @@ check(motion.dimensions()==64);
 """, 52, pathlib.Path(directory))
 
 
+def keyframe_motion_path():
+    with tempfile.TemporaryDirectory() as directory:
+        run("keyframe", """
+KeyframeMotionPath route;
+float xy[2];
+float xyz[3];
+check(route.pointCount()==0);
+check(!route.sample(0.0,0,xy));
+check(!route.setPoints(1,[0.0,1.0]));
+check(!route.setPoints(2,[0.0,1.0]));
+check(!route.setPoints(2,[0.0,0.0,2.0,0.0,4.0]));
+check(route.setPoints(2,[0.0,0.0,2.0,0.0,2.0,6.0]));
+check(route.pointCount()==3);
+check(route.length()==8.0);
+check(route.sample(0.5,0,xy));
+check(xy[0]==2.0);
+check(xy[1]==0.0);
+check(route.sample(0.5,1,xy));
+check(xy[0]==2.0);
+check(xy[1]==2.0);
+check(route.sample(0.125,1,xy));
+check(xy[0]==1.0);
+check(xy[1]==0.0);
+check(route.sample(-1.0,1,xy));
+check(xy[0]==0.0);
+check(xy[1]==0.0);
+check(route.sample(2.0,0,xy));
+check(xy[0]==2.0);
+check(xy[1]==6.0);
+check(!route.sample(0.5,2,xy));
+check(!route.sample(0.5,1,xyz));
+check(xy[1]==6.0);
+check(!route.setPoints(4,[0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0]));
+check(route.length()==8.0);
+check(route.setPoints(2,[1.0,1.0,1.0,1.0,3.0,1.0,3.0,1.0]));
+check(route.length()==2.0);
+check(route.sample(0.5,1,xy));
+check(xy[0]==2.0);
+check(xy[1]==1.0);
+check(route.setPoints(2,[5.0,7.0,5.0,7.0]));
+check(route.length()==0.0);
+check(route.sample(0.7,1,xy));
+check(xy[0]==5.0);
+check(xy[1]==7.0);
+check(route.setPoints(3,[0.0,0.0,0.0,0.0,0.0,4.0,3.0,0.0,4.0]));
+check(route.length()==7.0);
+check(route.sample(0.5,0,xyz));
+check(xyz[0]==0.0);
+check(xyz[2]==4.0);
+check(route.sample(0.5,1,xyz));
+check(Math.fabs(xyz[2]-3.5)<0.000001);
+check(!route.sample(0.5,0,xy));
+KeyframeCurve progress;
+check(progress.add(0.0,0.0,"linear"));
+check(progress.add(2.0,1.0,"linear"));
+check(route.sample(progress.valueAt(1.0),1,xyz));
+check(Math.fabs(xyz[2]-3.5)<0.000001);
+check(route.sample(MediaControl.adsrAt(0.5,1.0,1.0,0.5,1.0,3.0),1,xyz));
+check(Math.fabs(xyz[2]-3.5)<0.000001);
+""", 52, pathlib.Path(directory))
+
+
 if __name__ == "__main__":
-    groups = {"legacy": legacy, "text-core": text_core, "text-recent": text_recent, "text-page-breaks": text_page_breaks, "text-page-furniture": text_page_furniture, "text-page-numbers": text_page_numbers, "text-split-paragraphs": text_split_paragraphs, "text-split-tables": text_split_tables, "text-frame-foundation": text_frame_foundation, "text-frame-flow": text_frame_flow, "text-frame-mixed": text_frame_mixed, "text-frame-render": text_frame_render, "text-frame-native": text_frame_native, "text-accessibility": text_accessibility, "text-flow-txt": text_flow_txt, "text-flow-interop": text_flow_interop, "text-flow-performance": text_flow_performance, "text-flow-consolidation": text_flow_consolidation, "text-flow-hit-test": text_flow_hit_test, "text-flow-selection": text_flow_selection, "text-flow-edit": text_flow_edit, "text-flow-styled-edit": text_flow_styled_edit, "text-flow-edit-consolidation": text_flow_edit_consolidation, "vector-shape-edit": vector_shape_edit, "vector-shape-transform": vector_shape_transform, "vector-shape-style": vector_shape_style, "vector-shape-group": vector_shape_group, "vector-editable-svg": vector_editable_svg, "midi-capture-events": midi_capture_events, "midi-capture-save": midi_capture_save, "midi-capture-session": midi_capture_session, "text-capture-unicode": text_capture_unicode, "text-capture-integration": text_capture_integration, "raster-capture-foundation": raster_capture_foundation, "raster-camera-capture": raster_camera_capture, "raster-screen-capture": raster_screen_capture, "raster-capture-image": raster_capture_image, "raster-capture-consolidation": raster_capture_consolidation, "video-camera-session": video_camera_session, "video-screen-recording": video_screen_recording, "video-audio-capture": video_audio_capture, "video-av-recording": video_av_recording, "video-capture-consolidation": video_capture_consolidation, "video-opengl-framebuffer": video_opengl_framebuffer, "video-chugl-texture": video_chugl_texture, "video-offscreen-render": video_offscreen_render, "video-indexed-av": video_indexed_av, "video-graphics-consolidation": video_graphics_consolidation, "transport-framing": transport_framing, "transport-loopback": transport_loopback, "transport-session": transport_session, "transport-endpoints": transport_endpoints, "transport-consolidation": transport_consolidation, "transport-pcm": transport_pcm, "transport-pcm-stream": transport_pcm_stream, "transport-pcm-buffer": transport_pcm_buffer, "transport-midi": transport_midi, "transport-audio-midi": transport_audio_midi, "transport-raster": transport_raster, "transport-raster-stream": transport_raster_stream, "transport-vector": transport_vector, "transport-model": transport_model, "transport-graphics": transport_graphics, "transport-video-frame": transport_video_frame, "transport-video-stream": transport_video_stream, "transport-video-buffer": transport_video_buffer, "transport-audio-video": transport_audio_video, "transport-av-consolidation": transport_av_consolidation, "transport-text": transport_text, "transport-text-fragments": transport_text_fragments, "transport-text-buffer": transport_text_buffer, "transport-heterogeneous": transport_heterogeneous, "transport-raster-lossless": transport_raster_lossless, "transport-raster-png": transport_raster_png, "transport-raster-photo": transport_raster_photo, "transport-raster-compressed-fragments": transport_raster_compressed_fragments, "transport-raster-auto": transport_raster_auto, "transport-video-auto-fragments": transport_video_auto_fragments, "transport-video-high-resolution": transport_video_high_resolution, "transport-video-intraframe": transport_video_intraframe, "transport-video-interframe": transport_video_interframe, "transport-video-consolidation": transport_video_consolidation, "transport-mesh-attributes": transport_mesh_attributes, "transport-model-materials": transport_model_materials, "transport-scene-nodes": transport_scene_nodes, "transport-model-animation": transport_model_animation, "transport-model-fragments": transport_model_fragments, "transport-final-consolidation": transport_final_consolidation, "geometry-guides": geometry_guides, "geometry-transforms": geometry_transforms, "geometry-deformation": geometry_deformation, "geometry-raster-warp": geometry_raster_warp, "geometry-projection": geometry_projection, "geometry-vector-paths": geometry_vector_paths, "geometry-path-operations": geometry_path_operations, "geometry-selection-paths": geometry_selection_paths, "analysis-numeric": analysis_numeric, "analysis-raster": analysis_raster, "color-conversions": color_conversions, "color-indexed": color_indexed, "value-curves": value_curves, "resource-primitives": resource_primitives, "file-state": file_state, "state-cache": state_cache, "structural-validation": structural_validation, "keyframe-advanced": keyframe_advanced, "keyframe-bezier": keyframe_bezier, "keyframe-controls": keyframe_controls, "keyframe-envelope": keyframe_envelope, "keyframe-multicomponent": keyframe_multicomponent}
+    groups = {"legacy": legacy, "text-core": text_core, "text-recent": text_recent, "text-page-breaks": text_page_breaks, "text-page-furniture": text_page_furniture, "text-page-numbers": text_page_numbers, "text-split-paragraphs": text_split_paragraphs, "text-split-tables": text_split_tables, "text-frame-foundation": text_frame_foundation, "text-frame-flow": text_frame_flow, "text-frame-mixed": text_frame_mixed, "text-frame-render": text_frame_render, "text-frame-native": text_frame_native, "text-accessibility": text_accessibility, "text-flow-txt": text_flow_txt, "text-flow-interop": text_flow_interop, "text-flow-performance": text_flow_performance, "text-flow-consolidation": text_flow_consolidation, "text-flow-hit-test": text_flow_hit_test, "text-flow-selection": text_flow_selection, "text-flow-edit": text_flow_edit, "text-flow-styled-edit": text_flow_styled_edit, "text-flow-edit-consolidation": text_flow_edit_consolidation, "vector-shape-edit": vector_shape_edit, "vector-shape-transform": vector_shape_transform, "vector-shape-style": vector_shape_style, "vector-shape-group": vector_shape_group, "vector-editable-svg": vector_editable_svg, "midi-capture-events": midi_capture_events, "midi-capture-save": midi_capture_save, "midi-capture-session": midi_capture_session, "text-capture-unicode": text_capture_unicode, "text-capture-integration": text_capture_integration, "raster-capture-foundation": raster_capture_foundation, "raster-camera-capture": raster_camera_capture, "raster-screen-capture": raster_screen_capture, "raster-capture-image": raster_capture_image, "raster-capture-consolidation": raster_capture_consolidation, "video-camera-session": video_camera_session, "video-screen-recording": video_screen_recording, "video-audio-capture": video_audio_capture, "video-av-recording": video_av_recording, "video-capture-consolidation": video_capture_consolidation, "video-opengl-framebuffer": video_opengl_framebuffer, "video-chugl-texture": video_chugl_texture, "video-offscreen-render": video_offscreen_render, "video-indexed-av": video_indexed_av, "video-graphics-consolidation": video_graphics_consolidation, "transport-framing": transport_framing, "transport-loopback": transport_loopback, "transport-session": transport_session, "transport-endpoints": transport_endpoints, "transport-consolidation": transport_consolidation, "transport-pcm": transport_pcm, "transport-pcm-stream": transport_pcm_stream, "transport-pcm-buffer": transport_pcm_buffer, "transport-midi": transport_midi, "transport-audio-midi": transport_audio_midi, "transport-raster": transport_raster, "transport-raster-stream": transport_raster_stream, "transport-vector": transport_vector, "transport-model": transport_model, "transport-graphics": transport_graphics, "transport-video-frame": transport_video_frame, "transport-video-stream": transport_video_stream, "transport-video-buffer": transport_video_buffer, "transport-audio-video": transport_audio_video, "transport-av-consolidation": transport_av_consolidation, "transport-text": transport_text, "transport-text-fragments": transport_text_fragments, "transport-text-buffer": transport_text_buffer, "transport-heterogeneous": transport_heterogeneous, "transport-raster-lossless": transport_raster_lossless, "transport-raster-png": transport_raster_png, "transport-raster-photo": transport_raster_photo, "transport-raster-compressed-fragments": transport_raster_compressed_fragments, "transport-raster-auto": transport_raster_auto, "transport-video-auto-fragments": transport_video_auto_fragments, "transport-video-high-resolution": transport_video_high_resolution, "transport-video-intraframe": transport_video_intraframe, "transport-video-interframe": transport_video_interframe, "transport-video-consolidation": transport_video_consolidation, "transport-mesh-attributes": transport_mesh_attributes, "transport-model-materials": transport_model_materials, "transport-scene-nodes": transport_scene_nodes, "transport-model-animation": transport_model_animation, "transport-model-fragments": transport_model_fragments, "transport-final-consolidation": transport_final_consolidation, "geometry-guides": geometry_guides, "geometry-transforms": geometry_transforms, "geometry-deformation": geometry_deformation, "geometry-raster-warp": geometry_raster_warp, "geometry-projection": geometry_projection, "geometry-vector-paths": geometry_vector_paths, "geometry-path-operations": geometry_path_operations, "geometry-selection-paths": geometry_selection_paths, "analysis-numeric": analysis_numeric, "analysis-raster": analysis_raster, "color-conversions": color_conversions, "color-indexed": color_indexed, "value-curves": value_curves, "resource-primitives": resource_primitives, "file-state": file_state, "state-cache": state_cache, "structural-validation": structural_validation, "keyframe-advanced": keyframe_advanced, "keyframe-bezier": keyframe_bezier, "keyframe-controls": keyframe_controls, "keyframe-envelope": keyframe_envelope, "keyframe-multicomponent": keyframe_multicomponent, "keyframe-motion-path": keyframe_motion_path}
     selected = os.environ.get("MULTIMEDIA_TEST_GROUPS", ",".join(groups)).split(",")
     if not selected or len(set(selected)) != len(selected) or any(g not in groups for g in selected):
         raise SystemExit("Invalid multimedia test groups")
