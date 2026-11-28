@@ -2903,6 +2903,73 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 
 
 
+
+CK_DLL_MFUN(raster_image_artistic_effect){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>7||radius<1||radius>32||!params||API->object->array_float_size(params)!=3||
+           !media_color::unit(amount))return;
+        double a[3];for(int c=0;c<3;c++){a[c]=API->object->array_float_get_idx(params,c);if(!media_color::unit(a[c]))return;}
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(kind==4&&double(n)*(2*radius+1)*(2*radius+1)>50000000.0)return;
+        std::vector<double> coverage;if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        const double pi=std::acos(-1.0);
+        auto lum=[](RGBA q){return (0.2126*q[0]+0.7152*q[1]+0.0722*q[2])/255.0*q[3]/255.0;};
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;
+            const auto *o=src.rgba.data()+4*i;if(mix==0||o[3]==0)continue;
+            double rgb[3]={o[0]/255.0,o[1]/255.0,o[2]/255.0},v[3]={rgb[0],rgb[1],rgb[2]};
+            auto sample=[&](double xx,double yy){return warpSample(src,xx,yy,1,1);};
+            double xx=double(x),yy=double(y);
+            double u=xx/radius,t=yy/radius,sx=std::sin(2*pi*u),sy=std::sin(2*pi*t);
+            if(kind==0||kind==6||kind==7){
+                double f=kind==0?(sx+sy)/2:kind==6?0.7*sx+0.3*sy:
+                    ((int64_t(std::floor(u))+int64_t(std::floor(t)))%2==0?sx:sy);
+                for(int c=0;c<3;c++)v[c]=rgb[c]*(1+a[0]*f);
+            }else if(kind==1||kind==5){
+                double edge=std::hypot(lum(sample(xx+1,yy))-lum(sample(xx-1,yy)),
+                                       lum(sample(xx,yy+1))-lum(sample(xx,yy-1)));
+                double l=0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
+                int levels=2+int(a[1]*14);
+                for(int c=0;c<3;c++)v[c]=kind==1?(edge>a[0]?0:std::round(rgb[c]*(levels-1))/(levels-1)):
+                    (l-a[1]*edge>=a[0]?1:0);
+            }else if(kind==2||kind==3){
+                double bx=std::floor(u),by=std::floor(t),cx=(bx+0.5)*radius,cy=(by+0.5)*radius;
+                uint64_t state=media_noise::hash(int64_t(bx),int64_t(by),0,uint64_t(seed));
+                double angle=brushSignedRandom(state)*pi*a[1],dx=xx-cx,dy=yy-cy;
+                if(kind==2){
+                    double rx=std::cos(angle)*dx-std::sin(angle)*dy,ry=std::sin(angle)*dx+std::cos(angle)*dy;
+                    auto q=sample(cx,cy);bool grout=std::max(std::abs(rx),std::abs(ry))>radius*(0.5-0.45*a[0]);
+                    for(int c=0;c<3;c++)v[c]=grout?a[2]:q[c]/255.0;
+                }else{
+                    auto q=sample(xx+dx*a[0]+radius*a[1]*sx/2,yy+dy*a[0]+radius*a[1]*sy/2);
+                    if(q[3])for(int c=0;c<3;c++)v[c]=q[c]/255.0;
+                }
+            }else{
+                double bins[16]={},sums[16][3]={};int count=2+int(a[0]*14);
+                for(int dy=-int(radius);dy<=int(radius);dy++)for(int dx=-int(radius);dx<=int(radius);dx++){
+                    if(dx*dx+dy*dy>radius*radius)continue;
+                    auto q=sample(xx+dx,yy+dy);double weight=q[3]/255.0;if(weight==0)continue;
+                    int b=std::min(count-1,int(lum(q)*count));bins[b]+=weight;
+                    for(int c=0;c<3;c++)sums[b][c]+=q[c]/255.0*weight;
+                }
+                int best=int(std::max_element(bins,bins+count)-bins);
+                if(bins[best]>0)for(int c=0;c<3;c++)v[c]=sums[best][c]/bins[best];
+            }
+            for(int c=0;c<3;c++)next.rgba[4*i+c]=static_cast<unsigned char>(std::lround(255*std::clamp(rgb[c]*(1-mix)+v[c]*mix,0.0,1.0)));
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_pixel_arithmetic){
     RETURN->v_int=0;
     try{
@@ -3747,6 +3814,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"int","levels");
     QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_artistic_effect,"int","artisticEffect");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_pixel_arithmetic,"int","pixelArithmetic");
     QUERY->add_arg(QUERY,"RasterImage","source");
