@@ -588,6 +588,52 @@ CK_DLL_MFUN(raster_image_circle) {
     }
     RETURN->v_int=1;
 }
+// Canvas operations preserve raw RGBA and non-destructive controls.
+CK_DLL_MFUN(raster_image_canvas) {
+    RETURN->v_int=0;
+    try {
+        auto *p=imageState(SELF,API);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto ox=GET_NEXT_INT(ARGS),oy=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!rasterDimensions(w,h))return;
+        if(ox < -8192 || ox > 8192 || oy < -8192 || oy > 8192)return;
+        RasterPixels next; next.width=w; next.height=h;
+        next.rgba.resize(static_cast<size_t>(w)*h*4,0);
+        for(size_t y=0;y<p->input.height;++y) {
+            auto dy=static_cast<int64_t>(y)+oy;
+            if(dy<0||dy>=h)continue;
+            for(size_t x=0;x<p->input.width;++x) {
+                auto dx=static_cast<int64_t>(x)+ox;
+                if(dx<0||dx>=w)continue;
+                std::copy_n(p->input.rgba.begin()+(y*p->input.width+x)*4,4,
+                    next.rgba.begin()+(static_cast<size_t>(dy)*w+static_cast<size_t>(dx))*4);
+            }
+        }
+        p->input=std::move(next); RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_trim_alpha) {
+    RETURN->v_int=0;
+    try {
+        auto *p=imageState(SELF,API);
+        auto threshold=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||threshold<0||threshold>255)return;
+        size_t x0=p->input.width,y0=p->input.height,x1=0,y1=0;
+        bool found=false;
+        for(size_t y=0;y<p->input.height;++y)for(size_t x=0;x<p->input.width;++x)
+            if(p->input.rgba[(y*p->input.width+x)*4+3]>threshold){
+                found=true;x0=std::min(x0,x);y0=std::min(y0,y);
+                x1=std::max(x1,x);y1=std::max(y1,y);
+            }
+        if(!found)return;
+        RasterPixels next;next.width=x1-x0+1;next.height=y1-y0+1;
+        next.rgba.resize(next.width*next.height*4);
+        for(size_t y=0;y<next.height;++y)
+            std::copy_n(p->input.rgba.begin()+((y+y0)*p->input.width+x0)*4,
+                next.width*4,next.rgba.begin()+y*next.width*4);
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(raster_image_crop) {
     RETURN->v_int=0;
     try {
@@ -1136,6 +1182,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","green");
     QUERY->add_arg(QUERY,"int","blue");
     QUERY->add_arg(QUERY,"int","alpha");
+    QUERY->add_mfun(QUERY,raster_image_canvas,"int","resizeCanvas");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","offsetX");
+    QUERY->add_arg(QUERY,"int","offsetY");
+    QUERY->add_mfun(QUERY,raster_image_trim_alpha,"int","trimAlpha");
+    QUERY->add_arg(QUERY,"int","threshold");
     QUERY->add_mfun(QUERY,raster_image_crop,"int","crop");
     QUERY->add_arg(QUERY,"int","x");
     QUERY->add_arg(QUERY,"int","y");
