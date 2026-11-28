@@ -795,8 +795,15 @@ RGBA warpSample(const RasterPixels &p,double x,double y,int filter,int border) {
     if(!std::isfinite(x)||!std::isfinite(y))return {};
     const double maxX=p.width-1,maxY=p.height-1;
     if(border==1){x=std::clamp(x,0.0,maxX);y=std::clamp(y,0.0,maxY);}
-    if(x< -1 || y< -1 || x>maxX+1 || y>maxY+1)return {};
+    if(border==2){
+        x=std::fmod(x,double(p.width));y=std::fmod(y,double(p.height));
+        if(x<0)x+=p.width;if(y<0)y+=p.height;
+    }else if(x< -1 || y< -1 || x>maxX+1 || y>maxY+1)return {};
     auto pixel=[&](int64_t i,int64_t j)->RGBA{
+        if(border==2){
+            const int64_t w=p.width,h=p.height;
+            i=(i%w+w)%w;j=(j%h+h)%h;
+        }
         if(i<0||j<0||i>=static_cast<int64_t>(p.width)||j>=static_cast<int64_t>(p.height))return {};
         size_t n=(static_cast<size_t>(j)*p.width+static_cast<size_t>(i))*4;
         return {p.rgba[n],p.rgba[n+1],p.rgba[n+2],p.rgba[n+3]};
@@ -2263,6 +2270,41 @@ CK_DLL_MFUN(raster_image_ink_tip){
     }catch(...){}
 }
 
+
+ // Periodic sampling extends the existing warp sampler with a wrap border.
+CK_DLL_MFUN(raster_image_pattern_fill){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto matrix=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double opacity=GET_NEXT_FLOAT(ARGS);
+        auto mode=GET_NEXT_INT(ARGS),filter=GET_NEXT_INT(ARGS);
+        auto *tile=obj?imageState(obj,API):nullptr;
+        if(!p||!p->input.loaded()||!tile||!tile->input.loaded()||
+           !selectionArray(mask,p->input.width,p->input.height,API)||!matrix||
+           API->object->array_float_size(matrix)!=6||
+           !std::isfinite(opacity)||opacity<0||opacity>1||mode<0||mode>14||filter<0||filter>1)return;
+        double m[6];
+        for(int i=0;i<6;i++){
+            m[i]=API->object->array_float_get_idx(matrix,i);
+            if(!std::isfinite(m[i])||std::abs(m[i])>1000000)return;
+        }
+        if(std::abs(m[0]*m[4]-m[1]*m[3])<1e-12)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,p->input.width*p->input.height,coverage,API))return;
+        RasterPixels source=tile->input;
+        for(size_t y=0;y<p->input.height;++y)for(size_t x=0;x<p->input.width;++x){
+            size_t i=y*p->input.width+x;
+            if(coverage[i]==0)continue;
+            auto q=warpSample(source,m[0]*x+m[1]*y+m[2],m[3]*x+m[4]*y+m[5],int(filter),2);
+            blendPixel(p->input.rgba.data()+4*i,BlendRGB{{q[0]/255.0,q[1]/255.0,q[2]/255.0}},q[3]/255.0*opacity*coverage[i],int(mode));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2424,6 +2466,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_pattern_fill,"int","paintPattern");
+    QUERY->add_arg(QUERY,"RasterImage","tile");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_mfun(QUERY,raster_image_smudge,"int","smudgeStroke");
     QUERY->add_arg(QUERY,"float[]","coordinates");
     QUERY->add_arg(QUERY,"float","radius");
