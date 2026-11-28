@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "raster-vector-path-bridge"
+    "raster-vector-path-bridge",
+    "raster-brush-strokes"
   ]
 }
