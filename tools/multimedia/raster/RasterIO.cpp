@@ -969,6 +969,61 @@ CK_DLL_MFUN(raster_image_geometric_distortion) {
 
 
 
+
+CK_DLL_MFUN(raster_image_recursive_composite){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS),iterations=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double opacity=GET_NEXT_FLOAT(ARGS);
+        auto filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!rasterDimensions(w,h)||iterations<1||iterations>32||
+           !params||API->object->array_float_size(params)!=6||!media_color::unit(opacity)||
+           filter<0||filter>1||border<0||border>2||double(w)*h*iterations>50000000.0)return;
+        double a[6];for(int i=0;i<6;i++){a[i]=API->object->array_float_get_idx(params,i);if(!std::isfinite(a[i])||std::abs(a[i])>8192)return;}
+        const RasterPixels &src=p->input;
+        RasterPixels next;next.width=w;next.height=h;next.rgba.assign(size_t(w)*h*4,0);
+        for(size_t y=0;y<next.height;y++)for(size_t x=0;x<next.width;x++){
+            double u=(x+0.5)/w,v=(y+0.5)/h;
+            auto *d=next.rgba.data()+4*(y*next.width+x);
+            for(int j=0;j<iterations;j++){
+                double uu=a[0]*u+a[1]*v+a[2],vv=a[3]*u+a[4]*v+a[5];
+                if(!std::isfinite(uu)||!std::isfinite(vv)||std::abs(uu)>1e9||std::abs(vv)>1e9)break;
+                u=uu;v=vv;
+                auto q=warpSample(src,u*src.width-0.5,v*src.height-0.5,int(filter),int(border));
+                blendPixel(d,BlendRGB{{q[0]/255.0,q[1]/255.0,q[2]/255.0}},q[3]/255.0*opacity,0);
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_paper_composite){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto tile=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
+        double shift=GET_NEXT_FLOAT(ARGS),opacity=GET_NEXT_FLOAT(ARGS);
+        auto filter=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||tile<1||tile>1024||!media_color::unit(shift)||
+           !media_color::unit(opacity)||filter<0||filter>1)return;
+        const RasterPixels &src=p->input;size_t w=src.width,h=src.height;
+        if(double(w)*h>5000000.0)return;
+        RasterPixels next;next.width=w;next.height=h;next.rgba.assign(w*h*4,0);
+        for(size_t by=0;by<h;by+=tile)for(size_t bx=0;bx<w;bx+=tile){
+            uint64_t state=media_noise::hash(int64_t(bx/tile),int64_t(by/tile),0,uint64_t(seed));
+            int64_t dx=std::llround(brushSignedRandom(state)*tile*shift),dy=std::llround(brushSignedRandom(state)*tile*shift);
+            for(size_t y=by;y<std::min(h,by+size_t(tile));y++)for(size_t x=bx;x<std::min(w,bx+size_t(tile));x++){
+                int64_t xx=int64_t(x)+dx,yy=int64_t(y)+dy;
+                if(xx<0||yy<0||xx>=int64_t(w)||yy>=int64_t(h))continue;
+                auto q=warpSample(src,x,y,int(filter),1);
+                blendPixel(next.rgba.data()+4*(size_t(yy)*w+size_t(xx)),BlendRGB{{q[0]/255.0,q[1]/255.0,q[2]/255.0}},q[3]/255.0*opacity,0);
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_advanced_remap){
     RETURN->v_int=0;
     try{
@@ -989,9 +1044,9 @@ CK_DLL_MFUN(raster_image_advanced_remap){
         if(kind==4){
             RasterPixels next;next.width=w;next.height=h;next.rgba.resize(size_t(w)*h*4);
             auto mixSample=[&](double u,double v){
-                double f=a[0],tx=f>0?std::clamp((f-std::min(u,1-u))/(2*f),0.0,0.5):0;
-                double ty=f>0?std::clamp((f-std::min(v,1-v))/(2*f),0.0,0.5):0;
-                double uu=u<0.5?u+1-f:u-1+f,vv=v<0.5?v+1-f:v-1+f;
+                double f=a[0],tx=f>0?std::clamp((f-std::max(0.0,std::min(u,1-u)-0.5/w))/(2*f),0.0,0.5):0;
+                double ty=f>0?std::clamp((f-std::max(0.0,std::min(v,1-v)-0.5/h))/(2*f),0.0,0.5):0;
+                double uu=1-u,vv=1-v;
                 double alpha=0,rgb[3]={};
                 for(int j=0;j<2;j++)for(int i=0;i<2;i++){
                     double sx=i?uu:u,sy=j?vv:v;sx-=std::floor(sx);sy-=std::floor(sy);
@@ -4501,6 +4556,20 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_recursive_composite,"int","recursiveComposite");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","iterations");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_paper_composite,"int","paperComposite");
+    QUERY->add_arg(QUERY,"int","tile");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"float","shift");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_mfun(QUERY,raster_image_advanced_remap,"int","advancedRemap");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
