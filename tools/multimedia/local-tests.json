@@ -4,6 +4,7 @@
     "raster-tonal-adjustments",
     "raster-chromatic-adjustments",
     "raster-auto-tone",
-    "raster-spatial-filters"
+    "raster-spatial-filters",
+    "raster-aperture-filters"
   ]
 }
