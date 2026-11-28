@@ -6,6 +6,7 @@
     "raster-brush-dynamics",
     "raster-smudge-ink",
     "raster-pattern-fill",
-    "raster-gradient-fill"
+    "raster-gradient-fill",
+    "raster-clone-selection"
   ]
 }

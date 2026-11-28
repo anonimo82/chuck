@@ -2384,6 +2384,46 @@ CK_DLL_MFUN(raster_image_gradient_fill){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_clone_selection){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto matrix=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double opacity=GET_NEXT_FLOAT(ARGS);
+        auto mode=GET_NEXT_INT(ARGS),filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
+        auto *src=obj?imageState(obj,API):nullptr;
+        if(!p||!p->input.loaded()||!src||!src->input.loaded()||
+           !selectionArray(mask,p->input.width,p->input.height,API)||!matrix||
+           API->object->array_float_size(matrix)!=9||!std::isfinite(opacity)||opacity<0||opacity>1||
+           mode<0||mode>14||filter<0||filter>1||border<0||border>2)return;
+        double m[9],maxCoeff=0;
+        for(int i=0;i<9;i++){
+            m[i]=API->object->array_float_get_idx(matrix,i);
+            if(!std::isfinite(m[i]))return;
+            maxCoeff=std::max(maxCoeff,std::abs(m[i]));
+        }
+        if(maxCoeff==0)return;
+        for(auto &v:m)v/=maxCoeff;
+        double det=m[0]*(m[4]*m[8]-m[5]*m[7])-m[1]*(m[3]*m[8]-m[5]*m[6])+m[2]*(m[3]*m[7]-m[4]*m[6]);
+        if(std::abs(det)<1e-15)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,p->input.width*p->input.height,coverage,API))return;
+        RasterPixels snapshot=src->input;
+        for(size_t y=0;y<p->input.height;++y)for(size_t x=0;x<p->input.width;++x){
+            size_t i=y*p->input.width+x;if(coverage[i]==0)continue;
+            double z=m[6]*x+m[7]*y+m[8];
+            if(std::abs(z)<1e-15)continue;
+            double u=(m[0]*x+m[1]*y+m[2])/z,v=(m[3]*x+m[4]*y+m[5])/z;
+            auto q=warpSample(snapshot,u,v,int(filter),int(border));
+            blendPixel(p->input.rgba.data()+4*i,BlendRGB{{q[0]/255.0,q[1]/255.0,q[2]/255.0}},q[3]/255.0*coverage[i]*opacity,int(mode));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2545,6 +2585,14 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_clone_selection,"int","cloneSelection");
+    QUERY->add_arg(QUERY,"RasterImage","source");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","border");
     QUERY->add_mfun(QUERY,raster_image_gradient_fill,"int","paintGradient");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","stops");
