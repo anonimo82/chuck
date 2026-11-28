@@ -20,6 +20,7 @@
     "vector-path-masks",
     "vector-mask-consolidation",
     "vector-editable-masks",
-    "vector-layer-foundation"
+    "vector-layer-foundation",
+    "vector-compositions"
   ]
 }
