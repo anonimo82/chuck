@@ -747,6 +747,108 @@ CK_DLL_MFUN(vector_image_remove_path_tangent) {
     } catch(...) {}
 }
 
+namespace {
+constexpr double bezierCircleK=0.5522847498307936;
+std::string ellipsePath(double x,double y,double rx,double ry) {
+    auto o=svgStream(); double kx=rx*bezierCircleK,ky=ry*bezierCircleK;
+    o<<"M "<<x+rx<<' '<<y
+     <<" C "<<x+rx<<' '<<y+ky<<' '<<x+kx<<' '<<y+ry<<' '<<x<<' '<<y+ry
+     <<" C "<<x-kx<<' '<<y+ry<<' '<<x-rx<<' '<<y+ky<<' '<<x-rx<<' '<<y
+     <<" C "<<x-rx<<' '<<y-ky<<' '<<x-kx<<' '<<y-ry<<' '<<x<<' '<<y-ry
+     <<" C "<<x+kx<<' '<<y-ry<<' '<<x+rx<<' '<<y-ky<<' '<<x+rx<<' '<<y<<" Z";
+    return o.str();
+}
+bool addPrimitivePath(VectorImageState *p,const std::string &raw,t_CKINT rgb,double alpha) {
+    std::string d;
+    return p&&color(rgb,alpha)&&canonicalPath(raw,d)&&p->addShape("<path d=\""+d+"\""+style(rgb,alpha,false)+"/>");
+}
+}
+CK_DLL_MFUN(vector_image_ellipse) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),
+            rx=GET_NEXT_FLOAT(ARGS),ry=GET_NEXT_FLOAT(ARGS);
+        auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
+        if(!coord(x)||!coord(y)||!coord(rx)||!coord(ry)||rx<=0||ry<=0) return;
+        RETURN->v_int=addPrimitivePath(p,ellipsePath(x,y,rx,ry),rgb,alpha);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_rounded_rect) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),
+            w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS),rx=GET_NEXT_FLOAT(ARGS),ry=GET_NEXT_FLOAT(ARGS);
+        auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
+        if(!coord(x)||!coord(y)||!coord(w)||!coord(h)||!coord(rx)||!coord(ry)||
+           w<=0||h<=0||rx<0||ry<0||rx>w/2||ry>h/2||((rx==0)!=(ry==0))) return;
+        auto o=svgStream();
+        double r=x+w,b=y+h,kx=rx*bezierCircleK,ky=ry*bezierCircleK;
+        o<<"M "<<x+rx<<' '<<y<<" L "<<r-rx<<' '<<y;
+        if(rx>0) o<<" C "<<r-rx+kx<<' '<<y<<' '<<r<<' '<<y+ry-ky<<' '<<r<<' '<<y+ry;
+        o<<" L "<<r<<' '<<b-ry;
+        if(rx>0) o<<" C "<<r<<' '<<b-ry+ky<<' '<<r-rx+kx<<' '<<b<<' '<<r-rx<<' '<<b;
+        o<<" L "<<x+rx<<' '<<b;
+        if(rx>0) o<<" C "<<x+rx-kx<<' '<<b<<' '<<x<<' '<<b-ry+ky<<' '<<x<<' '<<b-ry;
+        o<<" L "<<x<<' '<<y+ry;
+        if(rx>0) o<<" C "<<x<<' '<<y+ry-ky<<' '<<x+rx-kx<<' '<<y<<' '<<x+rx<<' '<<y;
+        o<<" Z";
+        RETURN->v_int=addPrimitivePath(p,o.str(),rgb,alpha);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_radial_polygon) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),
+            outer=GET_NEXT_FLOAT(ARGS),inner=GET_NEXT_FLOAT(ARGS);
+        auto vertices=GET_NEXT_INT(ARGS); double degrees=GET_NEXT_FLOAT(ARGS);
+        auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
+        if(!coord(x)||!coord(y)||!coord(outer)||!coord(inner)||!coord(degrees)||
+           outer<=0||inner<=0||inner>outer||vertices<3||vertices>1024||!p||!color(rgb,alpha)) return;
+        int count=static_cast<int>(vertices)*(inner<outer?2:1);
+        auto o=svgStream(); o<<"<polygon points=\"";
+        for(int i=0;i<count;++i) {
+            double a=(degrees+360.0*i/count)*3.14159265358979323846/180.0;
+            double r=i%2&&inner<outer?inner:outer;
+            double px=x+r*std::cos(a),py=y+r*std::sin(a);
+            if(!coord(px)||!coord(py)) return;
+            o<<px<<','<<py<<' ';
+        }
+        o<<"\""<<style(rgb,alpha,false)<<"/>";
+        RETURN->v_int=p->addShape(o.str());
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_primitive_to_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS);
+        auto *s=shapeAt(p,i); std::vector<double> g;
+        if(!s) return;
+        auto tag=shapeTag(*s);
+        if(tag=="path") { RETURN->v_int=1; return; }
+        if(!parseGeometry(*s,g)) return;
+        auto o=svgStream();
+        if(tag=="rect") {
+            o<<"M "<<g[0]<<' '<<g[1]<<" L "<<g[0]+g[2]<<' '<<g[1]
+             <<" L "<<g[0]+g[2]<<' '<<g[1]+g[3]<<" L "<<g[0]<<' '<<g[1]+g[3]<<" Z";
+        } else if(tag=="circle") o<<ellipsePath(g[0],g[1],g[2],g[2]);
+        else if(tag=="line") o<<"M "<<g[0]<<' '<<g[1]<<" L "<<g[2]<<' '<<g[3];
+        else if(tag=="polygon") {
+            for(size_t k=0;k<g.size();k+=2) o<<(k?" L ":"M ")<<g[k]<<' '<<g[k+1];
+            o<<" Z";
+        } else return;
+        std::string d;
+        if(!canonicalPath(o.str(),d)) return;
+        std::string item="<path d=\""+d+"\"";
+        for(const auto *key:{"fill","fill-opacity","stroke","stroke-opacity","stroke-width","opacity","transform"}) {
+            std::string val;
+            if(shapeAttribute(*s,key,val)) item+=" "+std::string(key)+"=\""+val+"\"";
+        }
+        item+="/>";
+        auto next=p->shapes; next[i]=std::move(item);
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -1964,6 +2066,33 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","subpath");
     QUERY->add_arg(QUERY,"int","node");
     QUERY->add_arg(QUERY,"int","side");
+    QUERY->add_mfun(QUERY,vector_image_ellipse,"int","addEllipse");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","rx");
+    QUERY->add_arg(QUERY,"float","ry");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_rounded_rect,"int","addRoundedRect");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_arg(QUERY,"float","rx");
+    QUERY->add_arg(QUERY,"float","ry");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_radial_polygon,"int","addRadialPolygon");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","outer");
+    QUERY->add_arg(QUERY,"float","inner");
+    QUERY->add_arg(QUERY,"int","vertices");
+    QUERY->add_arg(QUERY,"float","degrees");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_primitive_to_path,"int","primitiveToPath");
+    QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_join_paths,"int","joinPaths");

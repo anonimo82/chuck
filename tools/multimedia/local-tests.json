@@ -7,6 +7,7 @@
     "vector-node-transfer",
     "vector-hierarchy-transform",
     "vector-path-segments",
-    "vector-bezier-tangents"
+    "vector-bezier-tangents",
+    "vector-primitive-paths"
   ]
 }
