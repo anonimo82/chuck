@@ -137,6 +137,7 @@
     "raster-local-retouch",
     "raster-tonal-adjustments",
     "raster-chromatic-adjustments",
-    "raster-auto-tone"
+    "raster-auto-tone",
+    "raster-spatial-filters"
   ]
 }
