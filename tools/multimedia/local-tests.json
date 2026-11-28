@@ -4,6 +4,7 @@
     "raster-vector-path-bridge",
     "raster-brush-strokes",
     "raster-brush-dynamics",
-    "raster-smudge-ink"
+    "raster-smudge-ink",
+    "raster-pattern-fill"
   ]
 }
