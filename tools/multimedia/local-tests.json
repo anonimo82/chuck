@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "raster-tonal-adjustments"
+    "raster-tonal-adjustments",
+    "raster-chromatic-adjustments"
   ]
 }

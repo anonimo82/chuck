@@ -1,5 +1,6 @@
 // Optional offline raster I/O for ChucK; no VM changes.
 #include "chuck_dl.h"
+#include "../media_color.h"
 #include "../file_compat.h"
 #include "../capture/CaptureFrame.h"
 #include "../capture/CameraCapture.h"
@@ -2606,6 +2607,52 @@ CK_DLL_MFUN(raster_image_tonal){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_chromatic){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||!params||kind<0||kind>5)return;
+        const int counts[]={2,2,2,3,0,7};
+        if(API->object->array_float_size(params)!=counts[kind])return;
+        double a[7]={};
+        for(int j=0;j<counts[kind];j++){
+            a[j]=API->object->array_float_get_idx(params,j);if(!std::isfinite(a[j]))return;
+        }
+        if(kind<=2&&(std::abs(a[0])>3600||a[1]<0||a[1]>4))return;
+        if(kind==3&&(std::abs(a[0])>3600||a[1]<0||a[1]>1||a[2]<0||a[2]>1))return;
+        if(kind==5)for(int j=0;j<7;j++)if(a[j]<0||a[j]>1)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,p->input.width*p->input.height,coverage,API))return;
+        for(size_t i=0;i<coverage.size();i++){
+            double w=coverage[i];if(w==0)continue;
+            auto *d=p->input.rgba.data()+4*i;
+            double rgb[3]={d[0]/255.0,d[1]/255.0,d[2]/255.0},out[3]={rgb[0],rgb[1],rgb[2]},c[3]={};
+            if(kind<=2||kind==4){
+                int space=kind==2?5:kind==1?3:2;
+                if(!media_color::colorConvert(0,space,rgb,c))continue;
+                if(kind==2){c[2]+=a[0];c[1]*=a[1];}
+                else if(kind==4)c[2]=1-c[2];
+                else{c[0]+=a[0];c[1]=std::clamp(c[1]*a[1],0.0,1.0);}
+                if(!media_color::colorConvert(space,0,c,out))continue;
+            }else if(kind==3){
+                double l=0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
+                c[0]=a[0];c[1]=a[1];c[2]=std::clamp(l+a[2]-0.5,0.0,1.0);
+                if(!media_color::colorConvert(3,0,c,out))continue;
+            }else{
+                double dist=std::max({std::abs(rgb[0]-a[0]),std::abs(rgb[1]-a[1]),std::abs(rgb[2]-a[2])});
+                if(dist>a[6])continue;
+                for(int k=0;k<3;k++)out[k]=a[k+3];
+            }
+            for(int k=0;k<3;k++)d[k]=static_cast<unsigned char>(std::lround(255*std::clamp(rgb[k]*(1-w)+out[k]*w,0.0,1.0)));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2770,6 +2817,10 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_chromatic,"int","adjustChroma");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_mfun(QUERY,raster_image_tonal,"int","adjustTone");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
