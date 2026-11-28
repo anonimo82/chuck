@@ -3,6 +3,7 @@
   "groups": [
     "raster-vector-path-bridge",
     "raster-brush-strokes",
-    "raster-brush-dynamics"
+    "raster-brush-dynamics",
+    "raster-smudge-ink"
   ]
 }
