@@ -2193,6 +2193,76 @@ CK_DLL_MFUN(raster_image_brush_dynamics){
     }catch(...){}
 }
 
+
+// Drag a sampled color reservoir along explicitly spaced brush centers.
+// Sampling is from the evolving destination before each stamp.
+CK_DLL_MFUN(raster_image_smudge){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto points=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double radius=GET_NEXT_FLOAT(ARGS),strength=GET_NEXT_FLOAT(ARGS),pickup=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!points||!std::isfinite(radius)||radius<0.5||radius>256||
+           !std::isfinite(strength)||strength<0||strength>1||!std::isfinite(pickup)||pickup<0||pickup>1)return;
+        auto n=API->object->array_float_size(points);
+        if(n<2||n%2||n>32768||double(n/2)*std::pow(2*radius+3,2)>100000000)return;
+        std::vector<std::array<double,2>> centers;
+        for(t_CKINT i=0;i<n;i+=2){
+            double x=API->object->array_float_get_idx(points,i),y=API->object->array_float_get_idx(points,i+1);
+            if(!std::isfinite(x)||!std::isfinite(y)||x<0||y<0||x>p->input.width-1||y>p->input.height-1)return;
+            centers.push_back({x,y});
+        }
+        auto initial=warpSample(p->input,centers[0][0],centers[0][1],1,1);
+        std::array<double,4> reservoir{};
+        reservoir[3]=initial[3]/255.0;
+        for(int k=0;k<3;k++)reservoir[k]=initial[k]/255.0*reservoir[3];
+        for(size_t i=1;i<centers.size();++i){
+            double cx=centers[i][0],cy=centers[i][1];
+            auto sample=warpSample(p->input,cx,cy,1,1);
+            int x0=std::max(0,int(std::floor(cx-radius))),y0=std::max(0,int(std::floor(cy-radius)));
+            int x1=std::min(int(p->input.width)-1,int(std::ceil(cx+radius))),y1=std::min(int(p->input.height)-1,int(std::ceil(cy+radius)));
+            for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+                double w=strength*std::clamp(1-std::hypot(x-cx,y-cy)/radius,0.0,1.0);
+                if(w==0)continue;
+                auto *d=p->input.rgba.data()+4*(size_t(y)*p->input.width+x);
+                double oldA=d[3]/255.0,newA=oldA*(1-w)+reservoir[3]*w;
+                for(int k=0;k<3;k++){
+                    double v=d[k]/255.0*oldA*(1-w)+reservoir[k]*w;
+                    d[k]=newA>0?static_cast<unsigned char>(std::lround(std::clamp(v/newA,0.0,1.0)*255)):0;
+                }
+                d[3]=static_cast<unsigned char>(std::lround(std::clamp(newA,0.0,1.0)*255));
+            }
+            double a=sample[3]/255.0;
+            for(int k=0;k<3;k++)reservoir[k]=reservoir[k]*(1-pickup)+sample[k]/255.0*a*pickup;
+            reservoir[3]=reservoir[3]*(1-pickup)+a*pickup;
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+// Generate an antialiased elliptical ink tip; reusable with brushDynamics.
+CK_DLL_MFUN(raster_image_ink_tip){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS),red=GET_NEXT_INT(ARGS),green=GET_NEXT_INT(ARGS),blue=GET_NEXT_INT(ARGS);
+        auto overwrite=GET_NEXT_INT(ARGS);
+        if(!p||!rasterDimensions(w,h)||w>1024||h>1024||red<0||red>255||green<0||green>255||blue<0||blue>255||
+           (overwrite!=0&&overwrite!=1)||(!overwrite&&p->input.loaded()))return;
+        RasterPixels tip;tip.width=w;tip.height=h;tip.rgba.resize(size_t(w)*h*4);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int hits=0;
+            for(int j=0;j<4;j++)for(int i=0;i<4;i++){
+                double u=2*(x+(i+0.5)/4)/w-1,v=2*(y+(j+0.5)/4)/h-1;
+                if(u*u+v*v<=1)hits++;
+            }
+            size_t k=4*(size_t(y)*w+x);
+            tip.rgba[k]=red;tip.rgba[k+1]=green;tip.rgba[k+2]=blue;
+            tip.rgba[k+3]=static_cast<unsigned char>(std::lround(hits*255.0/16));
+        }
+        p->input=std::move(tip);p->reset();RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2354,6 +2424,18 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_smudge,"int","smudgeStroke");
+    QUERY->add_arg(QUERY,"float[]","coordinates");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"float","strength");
+    QUERY->add_arg(QUERY,"float","pickup");
+    QUERY->add_mfun(QUERY,raster_image_ink_tip,"int","createInkTip");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","red");
+    QUERY->add_arg(QUERY,"int","green");
+    QUERY->add_arg(QUERY,"int","blue");
+    QUERY->add_arg(QUERY,"int","overwrite");
     QUERY->add_mfun(QUERY,raster_image_brush_dynamics,"int","brushDynamics");
     QUERY->add_arg(QUERY,"RasterImage","brush");
     QUERY->add_arg(QUERY,"float[]","stamps");
