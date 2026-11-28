@@ -561,6 +561,121 @@ bool reversePath(const std::string &raw,std::string &out) {
     return canonicalPath(o.str(),out);
 }
 }
+namespace {
+int segmentArity(char cmd) { return cmd=='L'?2:cmd=='Q'?4:6; }
+bool readPathSubs(const std::string &raw,std::vector<PathSub> &subs) {
+    std::string canonical;
+    if(!canonicalPath(raw,canonical)) return false;
+    std::istringstream in(canonical); in.imbue(std::locale::classic());
+    double x=0,y=0; char cmd;
+    while(in>>cmd) {
+        if(cmd=='M') { in>>x>>y; subs.push_back(PathSub{}); subs.back().x=x; subs.back().y=y; }
+        else if(cmd=='Z') subs.back().closed=true;
+        else {
+            PathSegment s{cmd,x,y,{}};
+            int n=segmentArity(cmd);
+            for(int i=0;i<n;++i) in>>s.v[i];
+            x=s.v[n-2]; y=s.v[n-1]; subs.back().segments.push_back(s);
+        }
+    }
+    return !subs.empty();
+}
+bool pathSubs(VectorImageState *p,t_CKINT i,std::vector<PathSub> &subs) {
+    auto *s=shapeAt(p,i); std::string raw;
+    return s&&shapeTag(*s)=="path"&&shapeAttribute(*s,"d",raw)&&readPathSubs(raw,subs);
+}
+bool commitPathSubs(VectorImageState *p,t_CKINT i,const std::vector<PathSub> &subs) {
+    auto o=svgStream();
+    for(const auto &sub:subs) {
+        if(o.tellp()>0) o<<' ';
+        o<<"M "<<sub.x<<' '<<sub.y;
+        for(const auto &s:sub.segments) {
+            o<<' '<<s.cmd;
+            for(int k=0;k<segmentArity(s.cmd);++k) o<<' '<<s.v[k];
+        }
+        if(sub.closed) o<<" Z";
+    }
+    std::string d;
+    if(!canonicalPath(o.str(),d)) return false;
+    auto next=p->shapes;
+    return replaceAttribute(next[i],"d",d)&&p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+}
+bool subIndex(const std::vector<PathSub> &subs,t_CKINT sub) {
+    return sub>=0&&static_cast<size_t>(sub)<subs.size();
+}
+bool segIndex(const PathSub &sub,t_CKINT seg) {
+    return seg>=0&&static_cast<size_t>(seg)<sub.segments.size();
+}
+}
+CK_DLL_MFUN(vector_image_subpath_count) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs;
+        if(pathSubs(p,i,subs)) RETURN->v_int=static_cast<t_CKINT>(subs.size());
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_segment_count) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs;
+        if(pathSubs(p,i,subs)&&subIndex(subs,sub)) RETURN->v_int=static_cast<t_CKINT>(subs[sub].segments.size());
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_move_path_node) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);
+        std::vector<PathSub> subs;
+        if(!coord(x)||!coord(y)||!pathSubs(p,i,subs)||!subIndex(subs,sub)||node<0||
+           static_cast<size_t>(node)>subs[sub].segments.size()) return;
+        auto &s=subs[sub];
+        if(node==0) { s.x=x; s.y=y; }
+        else { auto &seg=s.segments[node-1]; int n=segmentArity(seg.cmd); seg.v[n-2]=x; seg.v[n-1]=y; }
+        RETURN->v_int=commitPathSubs(p,i,subs);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_split_path_segment) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),seg=GET_NEXT_INT(ARGS);
+        double t=GET_NEXT_FLOAT(ARGS);
+        std::vector<PathSub> subs;
+        if(!std::isfinite(t)||t<=0||t>=1||!pathSubs(p,i,subs)||!subIndex(subs,sub)||!segIndex(subs[sub],seg)) return;
+        auto &segments=subs[sub].segments; auto s=segments[seg],a=s,b=s;
+        int degree=segmentArity(s.cmd)/2;
+        std::array<std::array<double,2>,4> points{};
+        points[0]={{s.startX,s.startY}};
+        for(int k=1;k<=degree;++k) points[k]={{s.v[2*k-2],s.v[2*k-1]}};
+        for(int level=1;level<=degree;++level) {
+            for(int k=0;k<=degree-level;++k)
+                for(int axis=0;axis<2;++axis) points[k][axis]=(1-t)*points[k][axis]+t*points[k+1][axis];
+            a.v[2*level-2]=points[0][0]; a.v[2*level-1]=points[0][1];
+            if(level<degree) {
+                b.v[2*(degree-level)-2]=points[degree-level][0];
+                b.v[2*(degree-level)-1]=points[degree-level][1];
+            }
+        }
+        segments[seg]=a; segments.insert(segments.begin()+seg+1,b);
+        RETURN->v_int=commitPathSubs(p,i,subs);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_remove_path_node) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs;
+        if(!pathSubs(p,i,subs)||!subIndex(subs,sub)||node<=0||
+           static_cast<size_t>(node)>subs[sub].segments.size()) return;
+        auto &s=subs[sub];
+        if(s.segments.size()<=1) return;
+        s.segments.erase(s.segments.begin()+node-1);
+        RETURN->v_int=commitPathSubs(p,i,subs);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -1741,6 +1856,26 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_set_path,"int","setPath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"string","commands");
+    QUERY->add_mfun(QUERY,vector_image_subpath_count,"int","pathSubpaths");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_segment_count,"int","pathSegments");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_mfun(QUERY,vector_image_move_path_node,"int","movePathNode");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","node");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_mfun(QUERY,vector_image_split_path_segment,"int","splitPathSegment");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","segment");
+    QUERY->add_arg(QUERY,"float","t");
+    QUERY->add_mfun(QUERY,vector_image_remove_path_node,"int","removePathNode");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","node");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_join_paths,"int","joinPaths");

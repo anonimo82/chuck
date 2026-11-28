@@ -5,6 +5,7 @@
     "vector-document-properties",
     "vector-object-hierarchy",
     "vector-node-transfer",
-    "vector-hierarchy-transform"
+    "vector-hierarchy-transform",
+    "vector-path-segments"
   ]
 }
