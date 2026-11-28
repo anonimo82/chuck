@@ -2021,9 +2021,64 @@ CK_DLL_SFUN(raster_selection_copy){
         writeSelection(out,v,API);RETURN->v_int=1;
     }catch(...){}
 }
+CK_DLL_SFUN(raster_selection_to_bytes){
+    RETURN->v_int=0;
+    auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+    auto src=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    auto dst=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    if(!selectionArray(src,w,h,API)||!dst||API->object->array_int_size(dst)!=w*h)return;
+    for(t_CKINT i=0;i<w*h;++i){
+        double v=API->object->array_float_get_idx(src,i);
+        if(!std::isfinite(v)||v<0||v>1)return;
+    }
+    for(t_CKINT i=0;i<w*h;++i)
+        API->object->array_int_set_idx(dst,i,static_cast<t_CKINT>(std::lround(API->object->array_float_get_idx(src,i)*255)));
+    RETURN->v_int=1;
+}
+CK_DLL_SFUN(raster_selection_from_bytes){
+    RETURN->v_int=0;
+    auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+    auto src=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    auto dst=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    if(!selectionArray(dst,w,h,API)||!src||API->object->array_int_size(src)!=w*h)return;
+    for(t_CKINT i=0;i<w*h;++i){
+        auto v=API->object->array_int_get_idx(src,i);if(v<0||v>255)return;
+    }
+    for(t_CKINT i=0;i<w*h;++i)
+        API->object->array_float_set_idx(dst,i,API->object->array_int_get_idx(src,i)/255.0);
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_image_paint_selection){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto r=GET_NEXT_INT(ARGS),g=GET_NEXT_INT(ARGS),b=GET_NEXT_INT(ARGS);
+        auto opacity=GET_NEXT_FLOAT(ARGS);auto mode=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           r<0||r>255||g<0||g>255||b<0||b>255||!std::isfinite(opacity)||opacity<0||opacity>1||
+           mode<0||mode>14)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,p->input.width*p->input.height,coverage,API))return;
+        BlendRGB color{{r/255.0,g/255.0,b/255.0}};
+        for(size_t i=0;i<coverage.size();++i)
+            blendPixel(p->input.rgba.data()+4*i,color,coverage[i]*opacity,static_cast<int>(mode));
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
+    QUERY->add_sfun(QUERY,raster_selection_to_bytes,"int","selectionToBytes");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float[]","source");
+    QUERY->add_arg(QUERY,"int[]","destination");
+    QUERY->add_sfun(QUERY,raster_selection_from_bytes,"int","selectionFromBytes");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","source");
+    QUERY->add_arg(QUERY,"float[]","destination");
     QUERY->add_sfun(QUERY,raster_selection_filter,"int","filterSelection");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
@@ -2172,6 +2227,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_paint_selection,"int","paintSelection");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","red");
+    QUERY->add_arg(QUERY,"int","green");
+    QUERY->add_arg(QUERY,"int","blue");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","mode");
     QUERY->add_mfun(QUERY,raster_image_select_color,"int","selectColor");
     QUERY->add_arg(QUERY,"int","red");
     QUERY->add_arg(QUERY,"int","green");
