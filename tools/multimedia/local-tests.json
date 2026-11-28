@@ -3,6 +3,7 @@
   "groups": [
     "raster-decorative-effects",
     "raster-mapping-projections",
-    "raster-advanced-remapping"
+    "raster-advanced-remapping",
+    "raster-gap-recovery"
   ]
 }
