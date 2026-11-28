@@ -968,6 +968,95 @@ CK_DLL_MFUN(raster_image_geometric_distortion) {
 }
 
 
+
+CK_DLL_MFUN(raster_image_advanced_remap){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS),kind=GET_NEXT_INT(ARGS),iterations=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!rasterDimensions(w,h)||kind<0||kind>6||iterations<1||iterations>32||
+           !params||API->object->array_float_size(params)!=6||filter<0||filter>1||border<0||border>2)return;
+        double a[6];for(int i=0;i<6;i++){a[i]=API->object->array_float_get_idx(params,i);if(!std::isfinite(a[i])||std::abs(a[i])>8192)return;}
+        if((kind==1&&(a[0]<1||a[0]>64||a[0]!=std::floor(a[0])))||
+           (kind==3&&(a[0]<1||a[0]>1024||a[1]<0||a[1]>1))||
+           (kind==4&&(a[0]<0||a[0]>0.5))||
+           (kind==5&&(a[0]<1||a[0]>64||a[1]<1||a[1]>64||a[0]!=std::floor(a[0])||a[1]!=std::floor(a[1])))||
+           (kind==6&&(a[0]<0||a[0]>5||a[0]!=std::floor(a[0]))))return;
+        if(double(w)*h*(kind==0||kind==2?iterations:1)>100000000.0)return;
+        const double sw=p->input.width,sh=p->input.height,pi=std::acos(-1.0);
+        if(kind==4){
+            RasterPixels next;next.width=w;next.height=h;next.rgba.resize(size_t(w)*h*4);
+            auto mixSample=[&](double u,double v){
+                double f=a[0],tx=f>0?std::clamp((f-std::min(u,1-u))/(2*f),0.0,0.5):0;
+                double ty=f>0?std::clamp((f-std::min(v,1-v))/(2*f),0.0,0.5):0;
+                double uu=u<0.5?u+1-f:u-1+f,vv=v<0.5?v+1-f:v-1+f;
+                double alpha=0,rgb[3]={};
+                for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+                    double sx=i?uu:u,sy=j?vv:v;sx-=std::floor(sx);sy-=std::floor(sy);
+                    auto q=warpSample(p->input,sx*sw-0.5,sy*sh-0.5,int(filter),2);
+                    double weight=(i?tx:1-tx)*(j?ty:1-ty)*q[3];
+                    alpha+=weight;for(int c=0;c<3;c++)rgb[c]+=weight*q[c];
+                }
+                RGBA q{};q[3]=static_cast<unsigned char>(std::lround(std::clamp(alpha,0.0,255.0)));
+                if(q[3])for(int c=0;c<3;c++)q[c]=static_cast<unsigned char>(std::lround(std::clamp(rgb[c]/alpha,0.0,255.0)));
+                return q;
+            };
+            for(size_t y=0;y<next.height;y++)for(size_t x=0;x<next.width;x++){
+                auto q=mixSample((x+0.5)/w,(y+0.5)/h);
+                std::copy(q.begin(),q.end(),next.rgba.begin()+4*(y*next.width+x));
+            }
+            p->input=std::move(next);RETURN->v_int=1;return;
+        }
+        RETURN->v_int=warpRaster(p,w,h,filter,border,[&](double x,double y,double &sx,double &sy){
+            double u=(x+0.5)/w,v=(y+0.5)/h;
+            if(kind==0){
+                double zx=(u-0.5)*2,zy=(v-0.5)*2;
+                for(int j=0;j<iterations;j++){
+                    double xx=zx*zx-zy*zy+a[0],yy=2*zx*zy+a[1];
+                    if(!std::isfinite(xx)||!std::isfinite(yy)||std::abs(xx)>1e6||std::abs(yy)>1e6)break;
+                    zx=xx;zy=yy;
+                }
+                u=0.5+0.5*zx;v=0.5+0.5*zy;
+            }else if(kind==1){
+                double dx=u-0.5,dy=v-0.5,r=std::hypot(dx,dy),angle=std::atan2(dy,dx);
+                double sector=2*pi/a[0];angle=std::fmod(angle+2*pi,sector);
+                angle=std::min(angle,sector-angle)+a[1];
+                u=0.5+r*std::cos(angle);v=0.5+r*std::sin(angle);
+            }else if(kind==2){
+                for(int j=0;j<iterations;j++){
+                    double xx=a[0]*u+a[1]*v+a[2],yy=a[3]*u+a[4]*v+a[5];
+                    if(!std::isfinite(xx)||!std::isfinite(yy)||std::abs(xx)>1e9||std::abs(yy)>1e9)return false;
+                    u=xx;v=yy;
+                }
+            }else if(kind==3){
+                double tile=a[0],px=x+0.5,py=y+0.5,bx=std::floor(px/tile),by=std::floor(py/tile);
+                uint64_t state=media_noise::hash(int64_t(bx),int64_t(by),0,uint64_t(seed));
+                double dx=brushSignedRandom(state)*tile*a[1],dy=brushSignedRandom(state)*tile*a[1];
+                double lx=px-bx*tile-dx,ly=py-by*tile-dy;
+                if(lx<0||ly<0||lx>=tile||ly>=tile)return false;
+                u=(bx*tile+lx)/w;v=(by*tile+ly)/h;
+            }else if(kind==5){
+                u*=a[0];v*=a[1];u-=std::floor(u);v-=std::floor(v);
+            }else if(kind==6){
+                double px=2*u-1,py=2*v-1,dx=0,dy=0,dz=0;
+                switch(int(a[0])){
+                    case 0:dx=1;dy=-py;dz=-px;break;
+                    case 1:dx=-1;dy=-py;dz=px;break;
+                    case 2:dx=px;dy=1;dz=py;break;
+                    case 3:dx=px;dy=-1;dz=-py;break;
+                    case 4:dx=px;dy=-py;dz=1;break;
+                    default:dx=-px;dy=-py;dz=-1;break;
+                }
+                u=0.5+std::atan2(dx,dz)/(2*pi);
+                v=0.5-std::asin(dy/std::sqrt(dx*dx+dy*dy+dz*dz))/pi;
+            }
+            sx=u*sw-0.5;sy=v*sh-0.5;return std::isfinite(sx)&&std::isfinite(sy);
+        });
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_coordinate_map){
     RETURN->v_int=0;
     try{
@@ -4409,6 +4498,15 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","border");
     QUERY->add_mfun(QUERY,raster_image_geometric_distortion,"int","distortGeometry");
     QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","parameters");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_advanced_remap,"int","advancedRemap");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","iterations");
+    QUERY->add_arg(QUERY,"int","seed");
     QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_arg(QUERY,"int","border");
