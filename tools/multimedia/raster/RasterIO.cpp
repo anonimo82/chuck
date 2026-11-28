@@ -793,6 +793,84 @@ CK_DLL_MFUN(raster_image_warp_displacement) {
     }catch(...){}
 }
 
+namespace {
+using BlendRGB=std::array<double,3>;
+double blendLum(const BlendRGB &c){return 0.3*c[0]+0.59*c[1]+0.11*c[2];}
+double blendSat(const BlendRGB &c){return *std::max_element(c.begin(),c.end())-*std::min_element(c.begin(),c.end());}
+BlendRGB blendSetLum(BlendRGB c,double l){
+    double d=l-blendLum(c);for(auto &v:c)v+=d;
+    double n=*std::min_element(c.begin(),c.end()),x=*std::max_element(c.begin(),c.end());
+    if(n<0)for(auto &v:c)v=l+(v-l)*l/(l-n);
+    if(x>1)for(auto &v:c)v=l+(v-l)*(1-l)/(x-l);
+    for(auto &v:c)v=std::clamp(v,0.0,1.0);
+    return c;
+}
+BlendRGB blendSetSat(BlendRGB c,double sat){
+    std::array<int,3> order{{0,1,2}};
+    std::sort(order.begin(),order.end(),[&](int a,int b){return c[a]<c[b];});
+    double lo=c[order[0]],hi=c[order[2]];
+    if(hi>lo){c[order[1]]=(c[order[1]]-lo)*sat/(hi-lo);c[order[2]]=sat;}
+    else c[order[1]]=c[order[2]]=0;
+    c[order[0]]=0;return c;
+}
+double blendChannel(double b,double s,int mode){
+    switch(mode){
+    case 1:return b*s;
+    case 2:return b+s-b*s;
+    case 3:return b<=0.5?2*b*s:1-2*(1-b)*(1-s);
+    case 4:{double d=b<=0.25?((16*b-12)*b+4)*b:std::sqrt(b);
+        return s<=0.5?b-(1-2*s)*b*(1-b):b+(2*s-1)*(d-b);}
+    case 5:return s<=0.5?2*b*s:1-2*(1-b)*(1-s);
+    case 6:return std::abs(b-s);
+    case 7:return std::min(1.0,b+s);
+    case 8:return std::max(0.0,b-s);
+    case 9:return std::max(b,s);
+    case 10:return std::min(b,s);
+    default:return s;
+    }
+}
+BlendRGB blendColor(const BlendRGB &b,const BlendRGB &s,int mode){
+    switch(mode){
+    case 11:return blendSetLum(blendSetSat(s,blendSat(b)),blendLum(b));
+    case 12:return blendSetLum(blendSetSat(b,blendSat(s)),blendLum(b));
+    case 13:return blendSetLum(b,blendLum(s));
+    case 14:return blendSetLum(s,blendLum(b));
+    default:{BlendRGB c{};for(int i=0;i<3;++i)c[i]=blendChannel(b[i],s[i],mode);return c;}
+    }
+}
+void blendPixel(unsigned char *dst,const BlendRGB &src,double as,int mode){
+    if(as<=0)return;
+    double ab=dst[3]/255.0,a=as+ab*(1-as);
+    BlendRGB b{{dst[0]/255.0,dst[1]/255.0,dst[2]/255.0}};
+    auto blended=blendColor(b,src,mode);
+    for(int c=0;c<3;++c){
+        double value=(as*(1-ab)*src[c]+as*ab*blended[c]+(1-as)*ab*b[c])/a;
+        dst[c]=static_cast<unsigned char>(std::lround(std::clamp(value,0.0,1.0)*255));
+    }
+    dst[3]=static_cast<unsigned char>(std::lround(std::clamp(a,0.0,1.0)*255));
+}
+}
+CK_DLL_MFUN(raster_image_composite_mode){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto x=GET_NEXT_INT(ARGS),y=GET_NEXT_INT(ARGS),w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto arr=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto opacity=GET_NEXT_FLOAT(ARGS);auto mode=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!arr||!rasterDimensions(w,h)||x< -8192||x>8192||
+           y< -8192||y>8192||!std::isfinite(opacity)||opacity<0||opacity>1||
+           mode<0||mode>14||API->object->array_int_size(arr)!=w*h*4)return;
+        for(t_CKINT i=0;i<w*h*4;++i){auto v=API->object->array_int_get_idx(arr,i);if(v<0||v>255)return;}
+        for(t_CKINT j=std::max<t_CKINT>(0,-y);j<h&&y+j<static_cast<t_CKINT>(p->input.height);++j)
+            for(t_CKINT i=std::max<t_CKINT>(0,-x);i<w&&x+i<static_cast<t_CKINT>(p->input.width);++i){
+                size_t q=(static_cast<size_t>(j)*w+i)*4;
+                size_t d=(static_cast<size_t>(y+j)*p->input.width+x+i)*4;
+                BlendRGB c{};for(int k=0;k<3;++k)c[k]=API->object->array_int_get_idx(arr,q+k)/255.0;
+                blendPixel(p->input.rgba.data()+d,c,API->object->array_int_get_idx(arr,q+3)/255.0*opacity,static_cast<int>(mode));
+            }
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(raster_image_composite) {
     RETURN->v_int=0;
     try {
@@ -1704,6 +1782,14 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"float[]","displacements");
     QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_composite_mode,"int","compositeMode");
+    QUERY->add_arg(QUERY,"int","x");
+    QUERY->add_arg(QUERY,"int","y");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","mode");
     QUERY->add_mfun(QUERY,raster_image_composite,"int","composite");
     QUERY->add_arg(QUERY,"int","x");
     QUERY->add_arg(QUERY,"int","y");
