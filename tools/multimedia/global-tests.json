@@ -126,6 +126,7 @@
     "raster-layer-blend",
     "raster-channels",
     "raster-layer-masks",
-    "raster-selections"
+    "raster-selections",
+    "raster-vector-path-bridge"
   ]
 }
