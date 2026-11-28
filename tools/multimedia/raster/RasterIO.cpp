@@ -2902,6 +2902,73 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 
 
 
+
+CK_DLL_MFUN(raster_image_pixel_arithmetic){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto *src=obj?imageState(obj,API):nullptr;
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),zero=GET_NEXT_INT(ARGS),channels=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!src||!p->input.loaded()||!src->input.loaded()||
+           p->input.width!=src->input.width||p->input.height!=src->input.height||
+           !selectionArray(mask,p->input.width,p->input.height,API)||kind<0||kind>4||
+           zero<0||zero>2||channels<1||channels>15||!media_color::unit(amount))return;
+        const size_t n=p->input.width*p->input.height;
+        std::vector<double> coverage;if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels next=p->input;
+        for(size_t i=0;i<n;i++){
+            double mix=amount*coverage[i];if(mix==0)continue;
+            for(int c=0;c<4;c++){
+                if(!(channels&(1<<c)))continue;
+                double a=p->input.rgba[4*i+c]/255.0,b=src->input.rgba[4*i+c]/255.0,v=a;
+                if(kind==0)v=std::abs(a-b);
+                else if(kind==1)v=a+b;
+                else if(kind==2)v=a-b;
+                else if(kind==3)v=a*b;
+                else if(b>0)v=a/b;
+                else if(zero==0)v=0;
+                else if(zero==1)v=1;
+                else continue;
+                next.rgba[4*i+c]=static_cast<unsigned char>(std::lround(255*(a*(1-mix)+std::clamp(v,0.0,1.0)*mix)));
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_propagate_values){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS),channel=GET_NEXT_INT(ARGS);
+        double threshold=GET_NEXT_FLOAT(ARGS),amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>1||radius<1||radius>32||channel<0||channel>3||
+           !media_color::unit(threshold)||!media_color::unit(amount))return;
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(double(n)*(2*radius+1)*(2*radius+1)>50000000.0)return;
+        std::vector<double> coverage;if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels next=p->input;
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x,best=i;double mix=coverage[i]*amount;if(mix==0)continue;
+            int base=p->input.rgba[4*i+channel],value=base;
+            for(int dy=-int(radius);dy<=int(radius);dy++)for(int dx=-int(radius);dx<=int(radius);dx++){
+                if(std::abs(dx)+std::abs(dy)>radius)continue;
+                int64_t xx=int64_t(x)+dx,yy=int64_t(y)+dy;
+                if(xx<0||yy<0||xx>=int64_t(w)||yy>=int64_t(h))continue;
+                size_t j=size_t(yy)*w+size_t(xx);int v=p->input.rgba[4*j+channel];
+                if((kind==0?v>value:v<value)&&std::abs(v-base)/255.0>=threshold){best=j;value=v;}
+            }
+            for(int c=0;c<3;c++)next.rgba[4*i+c]=static_cast<unsigned char>(std::lround(p->input.rgba[4*i+c]*(1-mix)+p->input.rgba[4*best+c]*mix));
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_convolve){
     RETURN->v_int=0;
     try{
@@ -3679,6 +3746,20 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"int","levels");
+    QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_pixel_arithmetic,"int","pixelArithmetic");
+    QUERY->add_arg(QUERY,"RasterImage","source");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","zeroPolicy");
+    QUERY->add_arg(QUERY,"int","channels");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_propagate_values,"int","propagateValues");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"int","channel");
     QUERY->add_arg(QUERY,"float","threshold");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_convolve,"int","convolveRaster");
