@@ -1957,9 +1957,85 @@ CK_DLL_MFUN(raster_image_select_contiguous){
         RETURN->v_int=1;
     }catch(...){}
 }
+namespace {
+// Separable square-window morphology and box feather; outside canvas is zero.
+void selectionWindow(const std::vector<double> &in,std::vector<double> &out,size_t w,size_t h,int radius,int mode,bool vertical){
+    size_t lines=vertical?w:h,length=vertical?h:w;
+    auto index=[&](size_t line,size_t pos){return vertical?pos*w+line:line*w+pos;};
+    if(mode==2){
+        for(size_t line=0;line<lines;++line){
+            double sum=0;
+            for(int j=0;j<=radius&&static_cast<size_t>(j)<length;++j)sum+=in[index(line,j)];
+            for(size_t pos=0;pos<length;++pos){
+                out[index(line,pos)]=std::clamp(sum/(2*radius+1),0.0,1.0);
+                if(pos>=static_cast<size_t>(radius))sum-=in[index(line,pos-radius)];
+                if(pos+radius+1<length)sum+=in[index(line,pos+radius+1)];
+            }
+        }
+    }else{
+        // Monotone queue of in-range positions. Zero padding only affects erosion.
+        std::vector<size_t> queue(length);
+        for(size_t line=0;line<lines;++line){
+            size_t head=0,tail=0,next=0;
+            for(size_t pos=0;pos<length;++pos){
+                size_t lo=pos>=static_cast<size_t>(radius)?pos-radius:0;
+                size_t hi=std::min(length-1,pos+static_cast<size_t>(radius));
+                while(head<tail&&queue[head]<lo)++head;
+                while(next<=hi){
+                    double value=in[index(line,next)];
+                    while(head<tail&&(mode==0?in[index(line,queue[tail-1])]<=value:in[index(line,queue[tail-1])]>=value))--tail;
+                    queue[tail++]=next++;
+                }
+                out[index(line,pos)]=(mode==1&&(pos<static_cast<size_t>(radius)||pos+radius>=length))?0:in[index(line,queue[head])];
+            }
+        }
+    }
+}
+}
+CK_DLL_SFUN(raster_selection_filter){
+    RETURN->v_int=0;
+    try{
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto radius=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS);
+        if(!selectionArray(a,w,h,API)||!selectionArray(out,w,h,API)||radius<0||radius>8192||mode<0||mode>3)return;
+        size_t n=static_cast<size_t>(w)*h;
+        std::vector<double> av,tmp(n),result(n);
+        if(!readSelection(a,n,av,API))return;
+        int filter=mode==3?1:static_cast<int>(mode);
+        selectionWindow(av,tmp,w,h,static_cast<int>(radius),filter,false);
+        selectionWindow(tmp,result,w,h,static_cast<int>(radius),filter,true);
+        if(mode==3)for(size_t i=0;i<n;++i)result[i]=std::max(0.0,av[i]-result[i]);
+        writeSelection(out,result,API);RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_SFUN(raster_selection_copy){
+    RETURN->v_int=0;
+    try{
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!selectionArray(a,w,h,API)||!selectionArray(out,w,h,API))return;
+        std::vector<double> v;if(!readSelection(a,static_cast<size_t>(w)*h,v,API))return;
+        writeSelection(out,v,API);RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
+    QUERY->add_sfun(QUERY,raster_selection_filter,"int","filterSelection");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float[]","source");
+    QUERY->add_arg(QUERY,"float[]","destination");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_sfun(QUERY,raster_selection_copy,"int","copySelection");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float[]","source");
+    QUERY->add_arg(QUERY,"float[]","destination");
     QUERY->add_sfun(QUERY,raster_selection_shape,"int","selectShape");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
