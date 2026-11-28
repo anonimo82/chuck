@@ -165,3 +165,7 @@ Reuse VectorImage's existing editable path commands (`addPath`, `getPath`, `setP
 ### Smudge and ink
 
 `RasterImage.smudgeStroke(float[] coordinates, float radius, float strength, float pickup)` initializes a premultiplied color reservoir at the first center, then drags it along subsequent explicit centers with radial falloff. Pickup mixes the pre-stamp center color into the reservoir for the next stamp. Centers must be inside the image; radius 0.5–256, strength/pickup 0–1. `createInkTip(int width, int height, int red, int green, int blue, int overwrite)` creates a 4x4 supersampled elliptical RGBA tip, up to 1024 per axis, for brushStroke/brushDynamics. This is a procedural nib rather than a physical ink simulator. Path sampling remains caller-driven.
+
+### Pattern painting
+
+`RasterImage.paintPattern(RasterImage tile, float[] coverage, float[] matrix, float opacity, int mode, int filter)` repeats a snapshot of the raw RGBA tile over the destination. Coverage is a normalized full-image selection. The six coefficients map destination pixel centers to tile coordinates: u=m0*x+m1*y+m2, v=m3*x+m4*y+m5. Identity is [1,0,0,0,1,0]. Negative coordinates wrap, including bilinear interpolation across seams. Filter 0 nearest or 1 premultiplied bilinear; existing blends 0–14. Finite nonsingular transforms required. Destination controls preserved. Uniform/color/contiguous fills use existing fillSelection/selectColor/selectContiguous and paintSelection; tiles can be created with existing image APIs.
