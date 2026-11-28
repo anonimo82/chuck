@@ -2136,7 +2136,7 @@ namespace {
 struct EditableParser {
     const std::string &source;
     size_t pos=0,nodes=0;
-    std::vector<std::string> defs;
+    std::vector<std::string> defs,maskDefs;
     void space() { while(pos<source.size()&&(source[pos]==' '||source[pos]=='\n'||source[pos]=='\r'||source[pos]=='\t')) ++pos; }
     bool take(const std::string &s) {
         if(source.compare(pos,s.size(),s)!=0) return false;
@@ -2171,7 +2171,7 @@ struct EditableParser {
     static bool allowed(const std::string &tag,const std::string &key) {
         if(key=="fill"||key=="fill-opacity"||key=="stroke"||key=="stroke-opacity"||
            key=="stroke-width"||key=="opacity"||key=="transform"||key=="fill-rule"||
-           key=="stroke-linecap"||key=="stroke-linejoin"||key=="stroke-miterlimit") return true;
+           key=="stroke-linecap"||key=="stroke-linejoin"||key=="stroke-miterlimit"||key=="clip-path"||key=="mask") return true;
         if(tag=="rect") return key=="x"||key=="y"||key=="width"||key=="height";
         if(tag=="circle") return key=="cx"||key=="cy"||key=="r";
         if(tag=="line") return key=="x1"||key=="y1"||key=="x2"||key=="y2";
@@ -2187,12 +2187,71 @@ struct EditableParser {
             if(v=="url(#ckg"+std::to_string(i)+")") return true;
         return false;
     }
+    bool maskDefinition(const std::string &tag,const Attrs &a) {
+        if(maskDefs.size()>=256) return false;
+        bool clip=tag=="clipPath";
+        std::string id="ckm"+std::to_string(maskDefs.size());
+        auto get=[](const Attrs &attrs,const std::string &key,const std::string &value) {
+            for(const auto &p:attrs) if(p.first==key) return p.second==value;
+            return false;
+        };
+        if(!get(a,"id",id)) return false;
+        auto o=svgStream();
+        if(clip) {
+            if(a.size()!=2||!get(a,"clipPathUnits","userSpaceOnUse")) return false;
+            o<<"<clipPath id=\""<<id<<"\" clipPathUnits=\"userSpaceOnUse\">";
+        } else {
+            if(a.size()!=7||!get(a,"maskUnits","objectBoundingBox")||!get(a,"maskContentUnits","userSpaceOnUse")||
+               !get(a,"x","-0.1")||!get(a,"y","-0.1")||!get(a,"width","1.2")||!get(a,"height","1.2")) return false;
+            o<<"<mask id=\""<<id<<"\" maskUnits=\"objectBoundingBox\" maskContentUnits=\"userSpaceOnUse\""
+             <<" x=\"-0.1\" y=\"-0.1\" width=\"1.2\" height=\"1.2\">";
+        }
+        space(); bool inverse=false;
+        if(!clip&&take("<rect")) {
+            Attrs b;
+            if(!attrs(b)||!take("/>")||b.size()!=5||!get(b,"x","-1000000")||!get(b,"y","-1000000")||
+               !get(b,"width","2000000")||!get(b,"height","2000000")||!get(b,"fill","#ffffff")) return false;
+            o<<"<rect x=\"-1000000\" y=\"-1000000\" width=\"2000000\" height=\"2000000\" fill=\"#ffffff\"/>";
+            inverse=true; space();
+        }
+        if(!take("<path")) return false;
+        Attrs b;
+        if(!attrs(b)||!take("/>")||b.size()!=(clip?1u:3u)) return false;
+        std::string path="<path";
+        for(const auto &p:b) path+=" "+p.first+"=\""+p.second+"\"";
+        path+="/>";
+        std::string d,canonical;
+        if(!shapeAttribute(path,"d",d)||!canonicalPath(d,canonical)) return false;
+        o<<"<path d=\""<<canonical<<"\"";
+        if(!clip) {
+            double rgb,alpha;
+            if(!readPaint(path,"fill",-1,rgb)||!validPaint(rgb)||rgb<0||(inverse&&rgb!=0)||
+               !readNumber(path,"fill-opacity",-1,alpha)||!validAlpha(alpha)) return false;
+            o<<" fill=\""<<paintAttribute(static_cast<t_CKINT>(rgb))<<"\" fill-opacity=\""<<alpha<<"\"";
+        }
+        o<<"/>";
+        space(); if(!take("</"+tag+">")) return false;
+        o<<"</"<<tag<<">"; maskDefs.push_back(o.str()); return true;
+    }
+    bool maskReferences(const std::string &s) {
+        std::string clip,mask;
+        bool c=shapeAttribute(s,"clip-path",clip),m=shapeAttribute(s,"mask",mask);
+        if(c&&m) return false;
+        if(!c&&!m) return true;
+        const auto &ref=c?clip:mask;
+        for(size_t i=0;i<maskDefs.size();++i)
+            if(ref=="url(#ckm"+std::to_string(i)+")")
+                return c?maskDefs[i].compare(0,9,"<clipPath")==0:maskDefs[i].compare(0,5,"<mask")==0;
+        return false;
+    }
     bool gradientDefinitions() {
         while(true) {
             space(); if(take("</defs>")) return true;
-            if(defs.size()>=256||!take("<")) return false;
+            if(!take("<")) return false;
             std::string tag; Attrs a;
             if(!name(tag)||!attrs(a)||!take(">")) return false;
+            if(tag=="mask"||tag=="clipPath") { if(!maskDefinition(tag,a)) return false; continue; }
+            if(defs.size()>=256) return false;
             bool linear=tag=="linearGradient";
             if(!linear&&tag!="radialGradient") return false;
             std::vector<std::string> keys=linear?std::vector<std::string>{"x1","y1","x2","y2"}:
@@ -2233,7 +2292,7 @@ struct EditableParser {
     }
     bool leafValid(std::string &s,const std::string &tag) {
         ShapeMatrix m; ShapePaint v; std::array<double,4> advanced;
-        if(!readAdvancedPaint(s,advanced)||!readTransform(s,m)||!validTransform(m)||!readStyle(s,v)||
+        if(!maskReferences(s)||!readAdvancedPaint(s,advanced)||!readTransform(s,m)||!validTransform(m)||!readStyle(s,v)||
            !gradientReference(s,"fill",v[0])||!gradientReference(s,"stroke",v[2])||!validAlpha(v[1])||
            !validAlpha(v[3])||!validAlpha(v[5])||!coord(v[4])||v[4]<=0||
            (tag=="line"&&v[0]!=-1)) return false;
@@ -2306,7 +2365,7 @@ bool adoptEditable(VectorImageState *p,const std::string &svg) {
     if(!p) return false;
     EditableParser parser{svg}; int w=0,h=0; std::vector<std::string> items;
     if(!parser.parse(w,h,items)) return false;
-    if(!p->replaceDocument(w,h,std::move(items),std::move(parser.defs))) return false;
+    if(!p->replaceDocument(w,h,std::move(items),std::move(parser.defs),std::move(parser.maskDefs))) return false;
     p->resetDocumentProperties(); p->reset(); return true;
 }
 }
