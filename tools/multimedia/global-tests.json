@@ -122,6 +122,7 @@
     "raster-layer-groups",
     "raster-layer-render",
     "raster-layer-consolidation",
-    "raster-blend-modes"
+    "raster-blend-modes",
+    "raster-layer-blend"
   ]
 }

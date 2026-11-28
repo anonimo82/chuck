@@ -838,6 +838,17 @@ BlendRGB blendColor(const BlendRGB &b,const BlendRGB &s,int mode){
     default:{BlendRGB c{};for(int i=0;i<3;++i)c[i]=blendChannel(b[i],s[i],mode);return c;}
     }
 }
+// Coordinate-local deterministic dissolve; unsigned arithmetic is portable.
+double dissolveAlpha(double alpha,int64_t x,int64_t y,uint64_t seed){
+    if(alpha<=0)return 0;
+    if(alpha>=1)return 1;
+    uint64_t v=seed^(static_cast<uint64_t>(x)*0x9e3779b97f4a7c15ULL)^(static_cast<uint64_t>(y)*0xd6e8feb86659fd93ULL);
+    v+=0x9e3779b97f4a7c15ULL;
+    v=(v^(v>>30))*0xbf58476d1ce4e5b9ULL;
+    v=(v^(v>>27))*0x94d049bb133111ebULL;
+    v^=v>>31;
+    return static_cast<double>(v>>11)*(1.0/9007199254740992.0)<alpha?1.0:0.0;
+}
 void blendPixel(unsigned char *dst,const BlendRGB &src,double as,int mode){
     if(as<=0)return;
     double ab=dst[3]/255.0,a=as+ab*(1-as);
@@ -849,6 +860,28 @@ void blendPixel(unsigned char *dst,const BlendRGB &src,double as,int mode){
     }
     dst[3]=static_cast<unsigned char>(std::lround(std::clamp(a,0.0,1.0)*255));
 }
+}
+CK_DLL_MFUN(raster_image_dissolve){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto x=GET_NEXT_INT(ARGS),y=GET_NEXT_INT(ARGS),w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto arr=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto opacity=GET_NEXT_FLOAT(ARGS);auto seed=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!arr||!rasterDimensions(w,h)||x< -8192||x>8192||
+           y< -8192||y>8192||!std::isfinite(opacity)||opacity<0||opacity>1||
+           API->object->array_int_size(arr)!=w*h*4)return;
+        for(t_CKINT i=0;i<w*h*4;++i){auto v=API->object->array_int_get_idx(arr,i);if(v<0||v>255)return;}
+        for(t_CKINT j=std::max<t_CKINT>(0,-y);j<h&&y+j<static_cast<t_CKINT>(p->input.height);++j)
+            for(t_CKINT i=std::max<t_CKINT>(0,-x);i<w&&x+i<static_cast<t_CKINT>(p->input.width);++i){
+                size_t q=(static_cast<size_t>(j)*w+i)*4;
+                size_t d=(static_cast<size_t>(y+j)*p->input.width+x+i)*4;
+                BlendRGB c{};for(int k=0;k<3;++k)c[k]=API->object->array_int_get_idx(arr,q+k)/255.0;
+                double a=dissolveAlpha(API->object->array_int_get_idx(arr,q+3)/255.0*opacity,i,j,static_cast<uint64_t>(seed));
+                blendPixel(p->input.rgba.data()+d,c,a,0);
+            }
+        RETURN->v_int=1;
+    }catch(...){}
 }
 CK_DLL_MFUN(raster_image_composite_mode){
     RETURN->v_int=0;
@@ -1155,6 +1188,9 @@ struct RasterLayerEntry {
     t_CKINT x=0,y=0;
     bool visible=true,locked=false,group=false;
     uint64_t id=0,parentId=0;
+    int blendMode=0;
+    double layerOpacity=1.0;
+    t_CKINT dissolveSeed=0;
 };
 struct RasterLayerState {
     uint64_t nextId=1;
@@ -1414,21 +1450,19 @@ bool renderLayerLeaves(const RasterLayerState &p,const std::vector<LayerPlacemen
     RasterImageState next;next.input.width=w;next.input.height=h;
     next.input.rgba.resize(static_cast<size_t>(w)*h*4,0);
     for(const auto &l:leaves){
-        const auto &im=p.layers[l.index].image;
+        const auto &entry=p.layers[l.index];const auto &im=entry.image;
         int64_t dx=l.x-ox,dy=l.y-oy;
         int64_t sx0=std::max<int64_t>(0,-dx),sy0=std::max<int64_t>(0,-dy);
         int64_t sx1=std::min<int64_t>(im.input.width,w-dx),sy1=std::min<int64_t>(im.input.height,h-dy);
         for(int64_t y=sy0;y<sy1;++y)for(int64_t x=sx0;x<sx1;++x){
             size_t i=(static_cast<size_t>(y)*im.input.width+x)*4;
             size_t j=(static_cast<size_t>(y+dy)*w+x+dx)*4;
-            double a=layerByte(im.input.rgba[i+3]*im.controls[3])/255.0;
+            double a=layerByte(im.input.rgba[i+3]*im.controls[3])/255.0*entry.layerOpacity;
+            if(entry.blendMode==15)a=dissolveAlpha(a,x,y,static_cast<uint64_t>(entry.dissolveSeed));
             if(a==0)continue;
-            double b=next.input.rgba[j+3]/255.0*(1-a),alpha=a+b;
-            for(int c=0;c<3;++c){
-                double v=layerByte(im.input.rgba[i+c]*im.controls[c]+255*im.controls[4]);
-                next.input.rgba[j+c]=layerByte((v*a+next.input.rgba[j+c]*b)/alpha);
-            }
-            next.input.rgba[j+3]=layerByte(alpha*255);
+            BlendRGB src{};
+            for(int c=0;c<3;++c)src[c]=layerByte(im.input.rgba[i+c]*im.controls[c]+255*im.controls[4])/255.0;
+            blendPixel(next.input.rgba.data()+j,src,a,entry.blendMode==15?0:entry.blendMode);
         }
     }
     out=std::move(next);return true;
@@ -1494,6 +1528,7 @@ CK_DLL_MFUN(raster_layers_merge_group){
             removedBytes+=p->layers[j].image.input.rgba.size();
         }
         std::vector<LayerPlacement> leaves;collectLayerLeaves(*p,id,0,0,leaves,true);
+        for(const auto &l:leaves)if(p->layers[l.index].blendMode>0&&p->layers[l.index].blendMode<15)return;
         LayerBounds b;if(!layerBounds(*p,leaves,b)||!rasterDimensions(b.w,b.h))return;
         auto nx=p->layers[i].x+b.x,ny=p->layers[i].y+b.y;
         if(!layerPosition(nx)||!layerPosition(ny)||static_cast<size_t>(b.w*b.h*4)>layerByteLimit-p->bytes()+removedBytes)return;
@@ -1577,6 +1612,33 @@ CK_DLL_MFUN(raster_layers_merge_visible){
         next.push_back(std::move(merged));
         p->layers.swap(next);++p->nextId;RETURN->v_int=1;
     }catch(...){}
+}
+CK_DLL_MFUN(raster_layers_blend_mode){
+    auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    RETURN->v_int=layerIndex(p,i)&&!p->layers[i].group?p->layers[i].blendMode:-1;
+}
+CK_DLL_MFUN(raster_layers_set_blend_mode){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS);
+    if(layerEffectiveLocked(p,i)||p->layers[i].group||mode<0||mode>15)return;
+    p->layers[i].blendMode=static_cast<int>(mode);RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_layers_opacity){
+    auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    RETURN->v_float=layerIndex(p,i)&&!p->layers[i].group?p->layers[i].layerOpacity:-1.0;
+}
+CK_DLL_MFUN(raster_layers_set_opacity){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto v=GET_NEXT_FLOAT(ARGS);
+    if(layerEffectiveLocked(p,i)||p->layers[i].group||!std::isfinite(v)||v<0||v>1)return;
+    p->layers[i].layerOpacity=v;RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_layers_seed){
+    auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    RETURN->v_int=layerIndex(p,i)&&!p->layers[i].group?p->layers[i].dissolveSeed:0;
+}
+CK_DLL_MFUN(raster_layers_set_seed){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
+    if(layerEffectiveLocked(p,i)||p->layers[i].group)return;
+    p->layers[i].dissolveSeed=seed;RETURN->v_int=1;
 }
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
@@ -1782,6 +1844,14 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"float[]","displacements");
     QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_dissolve,"int","compositeDissolve");
+    QUERY->add_arg(QUERY,"int","x");
+    QUERY->add_arg(QUERY,"int","y");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","seed");
     QUERY->add_mfun(QUERY,raster_image_composite_mode,"int","compositeMode");
     QUERY->add_arg(QUERY,"int","x");
     QUERY->add_arg(QUERY,"int","y");
@@ -1891,5 +1961,20 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,raster_layers_merge_visible,"int","mergeVisible");
     QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_layers_blend_mode,"int","layerBlendMode");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_set_blend_mode,"int","setLayerBlendMode");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_mfun(QUERY,raster_layers_opacity,"float","layerOpacity");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_set_opacity,"int","setLayerOpacity");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_mfun(QUERY,raster_layers_seed,"int","layerDissolveSeed");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_set_seed,"int","setLayerDissolveSeed");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","seed");
     return QUERY->end_class(QUERY);
 }
