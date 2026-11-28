@@ -462,6 +462,91 @@ CK_DLL_MFUN(path_sample) {
     RETURN->v_int=1;
 }
 
+
+namespace {
+struct AnimationClip {
+    double start,duration,offset,rate;
+};
+struct AnimationSequence {
+    std::vector<AnimationClip> clips;
+};
+t_CKUINT sequenceOffset=0;
+AnimationSequence *sequence(Chuck_Object *self,CK_DL_API API) {
+    return reinterpret_cast<AnimationSequence *>(static_cast<uintptr_t>(OBJ_MEMBER_UINT(self,sequenceOffset)));
+}
+bool valid_clip(const AnimationClip &c) {
+    return std::isfinite(c.start)&&c.start>=0&&std::isfinite(c.duration)&&c.duration>0&&
+        std::isfinite(c.offset)&&std::isfinite(c.rate)&&std::isfinite(c.start+c.duration)&&
+        c.start+c.duration>c.start&&std::isfinite(std::fma(c.duration,c.rate,c.offset));
+}
+bool clip_index(AnimationSequence *s,t_CKINT i){
+    return s&&i>=0&&static_cast<size_t>(i)<s->clips.size();
+}
+bool clip_active(const AnimationClip &c,double t){
+    return std::isfinite(t)&&t>=c.start&&t<c.start+c.duration;
+}
+}
+CK_DLL_CTOR(sequence_ctor){
+    OBJ_MEMBER_UINT(SELF,sequenceOffset)=reinterpret_cast<uintptr_t>(new(std::nothrow) AnimationSequence);
+}
+CK_DLL_DTOR(sequence_dtor){
+    delete sequence(SELF,API); OBJ_MEMBER_UINT(SELF,sequenceOffset)=0;
+}
+CK_DLL_MFUN(sequence_add){
+    RETURN->v_int=-1;
+    try{
+        auto *s=sequence(SELF,API);
+        AnimationClip c{GET_NEXT_FLOAT(ARGS),GET_NEXT_FLOAT(ARGS),GET_NEXT_FLOAT(ARGS),GET_NEXT_FLOAT(ARGS)};
+        if(!s||s->clips.size()>=100000||!valid_clip(c))return;
+        s->clips.push_back(c);RETURN->v_int=s->clips.size()-1;
+    }catch(...){}
+}
+CK_DLL_MFUN(sequence_set){
+    RETURN->v_int=0;
+    auto *s=sequence(SELF,API); auto i=GET_NEXT_INT(ARGS);
+    AnimationClip c{GET_NEXT_FLOAT(ARGS),GET_NEXT_FLOAT(ARGS),GET_NEXT_FLOAT(ARGS),GET_NEXT_FLOAT(ARGS)};
+    if(!clip_index(s,i)||!valid_clip(c))return;
+    s->clips[i]=c;RETURN->v_int=1;
+}
+CK_DLL_MFUN(sequence_duplicate){
+    RETURN->v_int=-1;
+    try{
+        auto *s=sequence(SELF,API); auto i=GET_NEXT_INT(ARGS); auto start=GET_NEXT_FLOAT(ARGS);
+        if(!clip_index(s,i)||s->clips.size()>=100000)return;
+        auto c=s->clips[i];c.start=start;
+        if(!valid_clip(c))return;
+        s->clips.push_back(c);RETURN->v_int=s->clips.size()-1;
+    }catch(...){}
+}
+CK_DLL_MFUN(sequence_remove){
+    RETURN->v_int=0;auto *s=sequence(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    if(!clip_index(s,i))return;
+    s->clips.erase(s->clips.begin()+i);RETURN->v_int=1;
+}
+CK_DLL_MFUN(sequence_count){
+    auto *s=sequence(SELF,API);RETURN->v_int=s?static_cast<t_CKINT>(s->clips.size()):-1;
+}
+CK_DLL_MFUN(sequence_active){
+    RETURN->v_int=0;auto *s=sequence(SELF,API);auto i=GET_NEXT_INT(ARGS);auto t=GET_NEXT_FLOAT(ARGS);
+    if(clip_index(s,i))RETURN->v_int=clip_active(s->clips[i],t);
+}
+CK_DLL_MFUN(sequence_time){
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto *s=sequence(SELF,API);auto i=GET_NEXT_INT(ARGS);auto t=GET_NEXT_FLOAT(ARGS);
+    if(!clip_index(s,i)||!clip_active(s->clips[i],t))return;
+    const auto &c=s->clips[i];double v=std::fma(t-c.start,c.rate,c.offset);
+    if(std::isfinite(v))RETURN->v_float=v;
+}
+CK_DLL_MFUN(sequence_duration){
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto *s=sequence(SELF,API);if(!s)return;
+    double end=0;for(const auto &c:s->clips)end=std::max(end,c.start+c.duration);
+    RETURN->v_float=end;
+}
+CK_DLL_MFUN(sequence_clear){
+    if(auto *s=sequence(SELF,API))s->clips.clear();
+}
+
 CK_DLL_QUERY(KeyframeIO) {
     QUERY->setname(QUERY,"KeyframeIO");
     QUERY->begin_class(QUERY,"KeyframeIO","Object");
@@ -611,5 +696,36 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_arg(QUERY,"float","progress");
     QUERY->add_arg(QUERY,"int","distanceMode");
     QUERY->add_arg(QUERY,"float[]","outputValues");
+    if(!QUERY->end_class(QUERY)) return FALSE;
+    QUERY->begin_class(QUERY,"KeyframeSequence","Object");
+    sequenceOffset=QUERY->add_mvar(QUERY,"int","@sequenceNative",FALSE);
+    if(sequenceOffset==CK_INVALID_OFFSET)return FALSE;
+    QUERY->add_ctor(QUERY,sequence_ctor);
+    QUERY->add_dtor(QUERY,sequence_dtor);
+    QUERY->add_mfun(QUERY,sequence_add,"int","add");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_arg(QUERY,"float","duration");
+    QUERY->add_arg(QUERY,"float","offset");
+    QUERY->add_arg(QUERY,"float","rate");
+    QUERY->add_mfun(QUERY,sequence_set,"int","set");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_arg(QUERY,"float","duration");
+    QUERY->add_arg(QUERY,"float","offset");
+    QUERY->add_arg(QUERY,"float","rate");
+    QUERY->add_mfun(QUERY,sequence_duplicate,"int","duplicate");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_mfun(QUERY,sequence_remove,"int","remove");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,sequence_count,"int","count");
+    QUERY->add_mfun(QUERY,sequence_active,"int","active");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","time");
+    QUERY->add_mfun(QUERY,sequence_time,"float","localTime");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","time");
+    QUERY->add_mfun(QUERY,sequence_duration,"float","duration");
+    QUERY->add_mfun(QUERY,sequence_clear,"void","clear");
     return QUERY->end_class(QUERY);
 }
