@@ -111,6 +111,7 @@
     "keyframe-advanced",
     "keyframe-bezier",
     "keyframe-controls",
-    "keyframe-envelope"
+    "keyframe-envelope",
+    "keyframe-multicomponent"
   ]
 }
