@@ -32,7 +32,31 @@ inline bool interpolate(double a,double b,double u,Mode m,double &result) {
     result=t==0?a:t==1?b:(1-t)*a+t*b;
     return std::isfinite(result);
 }
-struct Key { double time=0,value=0; Mode outgoing=Mode::Linear; };
+// Cubic temporal easing with independent normalized endpoint handles.
+// Time controls must be in [0,1]; value controls may overshoot.
+struct Handle { double x=0,y=0; bool active=false; };
+inline bool validHandle(double x,double y) {
+    return std::isfinite(x)&&x>=0&&x<=1&&std::isfinite(y)&&std::abs(y)<=1e6;
+}
+inline double cubic(double t,double a,double b) {
+    double q=1-t;
+    return 3*q*q*t*a+3*q*t*t*b+t*t*t;
+}
+inline bool bezier(double a,double b,double u,double x1,double y1,double x2,double y2,double &result) {
+    if(!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(u)||
+       !validHandle(x1,y1)||!validHandle(x2,y2)) return false;
+    if(u<=0){result=a;return true;}
+    if(u>=1){result=b;return true;}
+    double low=0,high=1;
+    for(int i=0;i<56;i++){
+        double mid=(low+high)*0.5;
+        if(cubic(mid,x1,x2)<u) low=mid; else high=mid;
+    }
+    double w=cubic((low+high)*0.5,y1,y2);
+    result=(1-w)*a+w*b;
+    return std::isfinite(result);
+}
+struct Key { double time=0,value=0; Mode outgoing=Mode::Linear; Handle enter{},exit{}; };
 struct Curve {
     std::vector<Key> keys;
     bool append(double time,double value,Mode outgoing) {
@@ -48,7 +72,13 @@ struct Curve {
         auto b=std::upper_bound(keys.begin(),keys.end(),time,
             [](double t,const Key &k){return t<k.time;});
         auto a=b-1;
-        return interpolate(a->value,b->value,(time-a->time)/(b->time-a->time),a->outgoing,result);
+        double u=(time-a->time)/(b->time-a->time);
+        if(a->exit.active||b->enter.active) {
+            auto h=a->exit.active?a->exit:Handle{1.0/3,1.0/3,true};
+            auto k=b->enter.active?b->enter:Handle{2.0/3,2.0/3,true};
+            return bezier(a->value,b->value,u,h.x,h.y,k.x,k.y,result);
+        }
+        return interpolate(a->value,b->value,u,a->outgoing,result);
     }
 };
 inline bool load(const std::string &path,Curve &curve) {
