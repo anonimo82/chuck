@@ -634,6 +634,34 @@ CK_DLL_MFUN(raster_image_trim_alpha) {
         p->input=std::move(next);RETURN->v_int=1;
     }catch(...){}
 }
+CK_DLL_MFUN(raster_image_trim_color) {
+    RETURN->v_int=0;
+    try {
+        auto *p=imageState(SELF,API);
+        auto red=GET_NEXT_INT(ARGS),green=GET_NEXT_INT(ARGS),blue=GET_NEXT_INT(ARGS);
+        auto alpha=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded())return;
+        t_CKINT target[4]={red,green,blue,alpha};
+        for(auto v:target)if(v<0||v>255)return;
+        if(tolerance<0||tolerance>255)return;
+        size_t x0=p->input.width,y0=p->input.height,x1=0,y1=0;
+        bool found=false;
+        for(size_t y=0;y<p->input.height;++y)for(size_t x=0;x<p->input.width;++x){
+            size_t i=(y*p->input.width+x)*4;
+            bool different=false;
+            for(int c=0;c<4;++c)
+                if(std::abs(static_cast<int>(p->input.rgba[i+c])-static_cast<int>(target[c]))>tolerance)different=true;
+            if(different){found=true;x0=std::min(x0,x);y0=std::min(y0,y);x1=std::max(x1,x);y1=std::max(y1,y);}
+        }
+        if(!found)return;
+        RasterPixels next;next.width=x1-x0+1;next.height=y1-y0+1;
+        next.rgba.resize(next.width*next.height*4);
+        for(size_t y=0;y<next.height;++y)
+            std::copy_n(p->input.rgba.begin()+((y+y0)*p->input.width+x0)*4,
+                next.width*4,next.rgba.begin()+y*next.width*4);
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(raster_image_crop) {
     RETURN->v_int=0;
     try {
@@ -700,6 +728,31 @@ bool warpRaster(RasterImageState *p,t_CKINT w,t_CKINT h,t_CKINT filter,t_CKINT b
     }
     p->input=std::move(next);return true;
 }
+}
+CK_DLL_MFUN(raster_image_thumbnail) {
+    RETURN->v_int=0;
+    try {
+        auto *src=imageState(SELF,API);
+        auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto mw=GET_NEXT_INT(ARGS),mh=GET_NEXT_INT(ARGS);
+        auto filter=GET_NEXT_INT(ARGS),overwrite=GET_NEXT_INT(ARGS);
+        if(!src||!obj||!src->input.loaded()||!rasterDimensions(mw,mh)||
+           filter<0||filter>1||(overwrite!=0&&overwrite!=1))return;
+        auto *dst=imageState(obj,API);
+        if(!dst||dst==src||(!overwrite&&dst->input.loaded()))return;
+        double scale=std::min({1.0,static_cast<double>(mw)/src->input.width,static_cast<double>(mh)/src->input.height});
+        size_t w=std::max<size_t>(1,static_cast<size_t>(std::lround(src->input.width*scale)));
+        size_t h=std::max<size_t>(1,static_cast<size_t>(std::lround(src->input.height*scale)));
+        RasterImageState next;next.controls=src->controls;
+        next.input.width=w;next.input.height=h;next.input.rgba.resize(w*h*4);
+        for(size_t y=0;y<h;++y)for(size_t x=0;x<w;++x){
+            double sx=(x+0.5)*src->input.width/w-0.5;
+            double sy=(y+0.5)*src->input.height/h-0.5;
+            auto q=warpSample(src->input,sx,sy,static_cast<int>(filter),1);
+            std::copy(q.begin(),q.end(),next.input.rgba.begin()+(y*w+x)*4);
+        }
+        *dst=std::move(next);RETURN->v_int=1;
+    }catch(...){}
 }
 CK_DLL_MFUN(raster_image_warp_matrix) {
     RETURN->v_int=0;
@@ -1189,6 +1242,18 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","offsetY");
     QUERY->add_mfun(QUERY,raster_image_trim_alpha,"int","trimAlpha");
     QUERY->add_arg(QUERY,"int","threshold");
+    QUERY->add_mfun(QUERY,raster_image_trim_color,"int","trimColor");
+    QUERY->add_arg(QUERY,"int","red");
+    QUERY->add_arg(QUERY,"int","green");
+    QUERY->add_arg(QUERY,"int","blue");
+    QUERY->add_arg(QUERY,"int","alpha");
+    QUERY->add_arg(QUERY,"int","tolerance");
+    QUERY->add_mfun(QUERY,raster_image_thumbnail,"int","thumbnail");
+    QUERY->add_arg(QUERY,"RasterImage","destination");
+    QUERY->add_arg(QUERY,"int","maxWidth");
+    QUERY->add_arg(QUERY,"int","maxHeight");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","overwrite");
     QUERY->add_mfun(QUERY,raster_image_crop,"int","crop");
     QUERY->add_arg(QUERY,"int","x");
     QUERY->add_arg(QUERY,"int","y");
