@@ -9,6 +9,7 @@
     "vector-path-segments",
     "vector-bezier-tangents",
     "vector-primitive-paths",
-    "vector-advanced-paint"
+    "vector-advanced-paint",
+    "vector-gradient-paint"
   ]
 }
