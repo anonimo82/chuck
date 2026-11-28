@@ -6,6 +6,7 @@
     "keyframe-controls",
     "keyframe-envelope",
     "keyframe-multicomponent",
-    "keyframe-motion-path"
+    "keyframe-motion-path",
+    "keyframe-sequence"
   ]
 }
