@@ -8,6 +8,7 @@
     "raster-layer-render",
     "raster-layer-consolidation",
     "raster-blend-modes",
-    "raster-layer-blend"
+    "raster-layer-blend",
+    "raster-channels"
   ]
 }
