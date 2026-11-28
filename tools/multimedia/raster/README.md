@@ -185,3 +185,7 @@ Reuse VectorImage's existing editable path commands (`addPath`, `getPath`, `setP
 ### Tonal adjustments
 
 `adjustTone(float[] coverage, int kind, float[] parameters)` operates on raw RGBA8, preserving alpha and controls. Kinds and parameter order: 0 brightness [offset]; 1 contrast [factor]; 2 exposure [EV] in linear light; 3 gamma [gamma], exponent 1/gamma; 4 levels [inputBlack,inputWhite,gamma,outputBlack,outputWhite]; 5 grayscale []; 6 invert []; 7 posterize [levels]; 8 threshold [threshold]; 9 RGB offsets [R,G,B]; 10 channel mixer [row-major 3x3]. Grayscale/threshold use weighted encoded RGB. `applyColorLUT(float[] coverage,float[] table)` accepts 256 shared or 768 channel-major normalized values; compatible with curves sampled by MediaCurve. Both interpolate through selection coverage and validate all parameters before editing. HSV/LCH and histogram adjustments remain separate work.
+
+### Chromatic adjustments
+
+`adjustChroma(float[] coverage, int kind, float[] parameters)` shares MediaColor conversion mathematics. Kinds: 0 HSV [hueDegreesOffset,saturationFactor], 1 HSL [hueDegreesOffset,saturationFactor], 2 LCH [hueDegreesOffset,chromaFactor], 3 colorize [hueDegrees,saturation,lightnessBias] (0.5 neutral bias), 4 invert HSV value [], 5 replace RGB [sourceR,sourceG,sourceB,targetR,targetG,targetB,tolerance] normalized, maximum channel distance. Factors 0–4, hue offset ±3600, gamut clipped to sRGB, coverage mixes encoded RGB, alpha and controls preserved. Temperature and automatic tonal analysis remain separate work.
