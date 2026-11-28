@@ -1666,6 +1666,41 @@ CK_DLL_MFUN(vector_image_transfer_node) {
     } catch(...) {}
 }
 
+// GLX-13: materialize progressive copies in document coordinates.
+CK_DLL_MFUN(vector_image_repeat_shape) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS),copies=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto *s=shapeAt(p,index);
+        if(!s||copies<1||copies>4095||!params||API->object->array_float_size(params)!=7||
+           static_cast<size_t>(copies)>4096-p->shapes.size()) return;
+        double v[7];
+        for(int k=0;k<7;++k) {
+            v[k]=API->object->array_float_get_idx(params,k);
+            if(!coord(v[k])) return;
+        }
+        // dx,dy,rotation degrees,scale ratios x/y,anchor x/y.
+        if(v[3]==0||v[4]==0) return;
+        auto next=p->shapes;
+        std::vector<std::string> generated;
+        for(t_CKINT k=1;k<=copies;++k) {
+            double sx=std::pow(v[3],static_cast<double>(k)),sy=std::pow(v[4],static_cast<double>(k));
+            double angle=std::remainder(v[2]*k,360.0)*3.14159265358979323846/180.0;
+            double co=std::cos(angle),si=std::sin(angle);
+            ShapeMatrix m{{co*sx,si*sx,-si*sy,co*sy,0,0}};
+            m[4]=v[5]+k*v[0]-m[0]*v[5]-m[2]*v[6];
+            m[5]=v[6]+k*v[1]-m[1]*v[5]-m[3]*v[6];
+            if(!validTransform(m)) return;
+            auto item=*s;
+            if(!transformSubtree(item,m)) return;
+            generated.push_back(std::move(item));
+        }
+        next.insert(next.begin()+index+1,generated.begin(),generated.end());
+        if(p->replaceShapes(p->canvasW,p->canvasH,std::move(next))) RETURN->v_int=copies;
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_duplicate_shape) {
     RETURN->v_int=-1;
     try {
@@ -2492,6 +2527,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_set_shape_opacity,"int","setShapeOpacity");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_repeat_shape,"int","repeatShape");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","copies");
+    QUERY->add_arg(QUERY,"float[]","params");
     QUERY->add_mfun(QUERY,vector_image_duplicate_shape,"int","duplicateShape");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_move_shape,"int","moveShape");
