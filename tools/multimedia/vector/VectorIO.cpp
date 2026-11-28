@@ -1054,6 +1054,50 @@ CK_DLL_MFUN(vector_image_inflate_path) {
     } catch(...) {}
 }
 
+namespace {
+bool compatiblePaths(const std::vector<PathSub> &a,const std::vector<PathSub> &b) {
+    if(a.size()!=b.size()) return false;
+    for(size_t i=0;i<a.size();++i) {
+        if(a[i].closed!=b[i].closed||a[i].segments.size()!=b[i].segments.size()) return false;
+        for(size_t j=0;j<a[i].segments.size();++j)
+            if(a[i].segments[j].cmd!=b[i].segments[j].cmd) return false;
+    }
+    return true;
+}
+}
+CK_DLL_MFUN(vector_image_paths_compatible) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto a=GET_NEXT_INT(ARGS),b=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> x,y;
+        RETURN->v_int=pathSubs(p,a,x)&&pathSubs(p,b,y)&&compatiblePaths(x,y);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_morph_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto dst=GET_NEXT_INT(ARGS),a=GET_NEXT_INT(ARGS),b=GET_NEXT_INT(ARGS);
+        double t=GET_NEXT_FLOAT(ARGS);
+        std::vector<PathSub> x,y,original;
+        if(!std::isfinite(t)||t<0||t>1||!pathSubs(p,dst,original)||
+           !pathSubs(p,a,x)||!pathSubs(p,b,y)||!compatiblePaths(x,y)) return;
+        auto mix=[t](double u,double v) { return t==0?u:t==1?v:(1-t)*u+t*v; };
+        for(size_t i=0;i<x.size();++i) {
+            auto &s=x[i]; const auto &r=y[i];
+            s.x=mix(s.x,r.x); s.y=mix(s.y,r.y);
+            double px=s.x,py=s.y;
+            for(size_t j=0;j<s.segments.size();++j) {
+                auto &seg=s.segments[j]; const auto &other=r.segments[j];
+                seg.startX=px; seg.startY=py;
+                int n=segmentArity(seg.cmd);
+                for(int k=0;k<n;++k) seg.v[k]=mix(seg.v[k],other.v[k]);
+                px=seg.v[n-2]; py=seg.v[n-1];
+            }
+        }
+        RETURN->v_int=commitPathSubs(p,dst,x);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -2643,6 +2687,14 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_arg(QUERY,"int","samples");
+    QUERY->add_mfun(QUERY,vector_image_paths_compatible,"int","pathsCompatible");
+    QUERY->add_arg(QUERY,"int","a");
+    QUERY->add_arg(QUERY,"int","b");
+    QUERY->add_mfun(QUERY,vector_image_morph_path,"int","morphPath");
+    QUERY->add_arg(QUERY,"int","destination");
+    QUERY->add_arg(QUERY,"int","a");
+    QUERY->add_arg(QUERY,"int","b");
+    QUERY->add_arg(QUERY,"float","t");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_join_paths,"int","joinPaths");
