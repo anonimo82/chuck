@@ -145,6 +145,7 @@
     "raster-procedural-patterns",
     "raster-geometric-distortions",
     "raster-optical-distortions",
-    "raster-lighting-shadows"
+    "raster-lighting-shadows",
+    "raster-luminous-effects"
   ]
 }
