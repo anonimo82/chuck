@@ -124,6 +124,7 @@
     "raster-layer-consolidation",
     "raster-blend-modes",
     "raster-layer-blend",
-    "raster-channels"
+    "raster-channels",
+    "raster-layer-masks"
   ]
 }
