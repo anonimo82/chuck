@@ -2526,6 +2526,86 @@ CK_DLL_MFUN(raster_image_heal){
     }catch(...){}
 }
 
+
+ // Normalized channel LUT: three 256-entry tables, shared or independent.
+CK_DLL_MFUN(raster_image_apply_lut){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto lut=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||!lut)return;
+        auto n=API->object->array_float_size(lut);
+        if(n!=256&&n!=768)return;
+        std::vector<double> table(n),coverage;
+        for(t_CKINT i=0;i<n;i++){
+            table[i]=API->object->array_float_get_idx(lut,i);
+            if(!std::isfinite(table[i])||table[i]<0||table[i]>1)return;
+        }
+        if(!readSelection(mask,p->input.width*p->input.height,coverage,API))return;
+        for(size_t i=0;i<coverage.size();i++)for(int k=0;k<3;k++){
+            auto &v=p->input.rgba[4*i+k];
+            v=static_cast<unsigned char>(std::lround(v*(1-coverage[i])+255*table[(n==256?0:256*k)+v]*coverage[i]));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_tonal){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||!params||kind<0||kind>10)return;
+        const int counts[]={1,1,1,1,5,0,0,1,1,3,9};
+        if(API->object->array_float_size(params)!=counts[kind])return;
+        double a[9]={};
+        for(int j=0;j<counts[kind];j++){
+            a[j]=API->object->array_float_get_idx(params,j);if(!std::isfinite(a[j]))return;
+        }
+        switch(kind){
+            case 0:if(a[0]< -1||a[0]>1)return;break;
+            case 1:if(a[0]<0||a[0]>8)return;break;
+            case 2:if(a[0]< -16||a[0]>16)return;break;
+            case 3:if(a[0]<0.01||a[0]>16)return;break;
+            case 4:if(a[0]<0||a[1]>1||a[0]>=a[1]||a[2]<0.01||a[2]>16||a[3]<0||a[4]>1||a[3]>a[4])return;break;
+            case 7:if(a[0]<2||a[0]>256||std::floor(a[0])!=a[0])return;break;
+            case 8:if(a[0]<0||a[0]>1)return;break;
+            case 9:for(int j=0;j<3;j++)if(a[j]< -1||a[j]>1)return;break;
+            case 10:for(int j=0;j<9;j++)if(std::abs(a[j])>8)return;break;
+        }
+        std::vector<double> coverage;
+        if(!readSelection(mask,p->input.width*p->input.height,coverage,API))return;
+        auto linear=[](double v){return v<=0.04045?v/12.92:std::pow((v+0.055)/1.055,2.4);};
+        auto encoded=[](double v){return v<=0.0031308?12.92*v:1.055*std::pow(v,1.0/2.4)-0.055;};
+        for(size_t i=0;i<coverage.size();i++){
+            double w=coverage[i];if(w==0)continue;
+            auto *d=p->input.rgba.data()+4*i;
+            double rgb[3]={d[0]/255.0,d[1]/255.0,d[2]/255.0};
+            double lum=0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
+            for(int k=0;k<3;k++){
+                double v=rgb[k],out=v;
+                switch(kind){
+                    case 0:out=v+a[0];break;
+                    case 1:out=(v-0.5)*a[0]+0.5;break;
+                    case 2:out=encoded(std::clamp(linear(v)*std::exp2(a[0]),0.0,1.0));break;
+                    case 3:out=std::pow(v,1/a[0]);break;
+                    case 4:out=a[3]+(a[4]-a[3])*std::pow(std::clamp((v-a[0])/(a[1]-a[0]),0.0,1.0),1/a[2]);break;
+                    case 5:out=lum;break;
+                    case 6:out=1-v;break;
+                    case 7:out=std::round(v*(a[0]-1))/(a[0]-1);break;
+                    case 8:out=lum>=a[0]?1:0;break;
+                    case 9:out=v+a[k];break;
+                    case 10:out=a[3*k]*rgb[0]+a[3*k+1]*rgb[1]+a[3*k+2]*rgb[2];break;
+                }
+                d[k]=static_cast<unsigned char>(std::lround(255*(v*(1-w)+std::clamp(out,0.0,1.0)*w)));
+            }
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2687,6 +2767,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_tonal,"int","adjustTone");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_mfun(QUERY,raster_image_retouch,"int","retouchSelection");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
