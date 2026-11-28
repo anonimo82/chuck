@@ -22,6 +22,7 @@
     "vector-editable-masks",
     "vector-layer-foundation",
     "vector-compositions",
-    "vector-composition-consolidation"
+    "vector-composition-consolidation",
+    "vector-temporal-sampling"
   ]
 }
