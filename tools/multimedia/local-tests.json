@@ -11,6 +11,7 @@
     "vector-primitive-paths",
     "vector-advanced-paint",
     "vector-gradient-paint",
-    "vector-gradient-resources"
+    "vector-gradient-resources",
+    "vector-gradient-editing"
   ]
 }
