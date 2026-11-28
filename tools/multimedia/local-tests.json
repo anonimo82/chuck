@@ -1,15 +1,6 @@
 {
   "version": 1,
   "groups": [
-    "raster-geometric-distortions",
-    "raster-optical-distortions",
-    "raster-lighting-shadows",
-    "raster-luminous-effects",
-    "raster-noise-disturbances",
-    "raster-edge-detection",
-    "raster-convolution-morphology",
-    "raster-pixel-arithmetic",
-    "raster-artistic-effects",
-    "raster-segmentation-stylization"
+    "raster-decorative-effects"
   ]
 }
