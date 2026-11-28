@@ -119,6 +119,7 @@
     "raster-canvas-buffer",
     "raster-trim-thumbnail",
     "raster-layer-model",
-    "raster-layer-groups"
+    "raster-layer-groups",
+    "raster-layer-render"
   ]
 }
