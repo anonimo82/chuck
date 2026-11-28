@@ -747,6 +747,27 @@ CK_DLL_MFUN(vector_image_copy_from) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+namespace {
+bool groupChildren(const std::string &s,std::vector<std::string> &out);
+bool transformSubtree(std::string &s,const ShapeMatrix &op) {
+    if(shapeTag(s)=="g") {
+        std::vector<std::string> children;
+        if(!groupChildren(s,children)) return false;
+        std::string next="<g>";
+        for(auto &child:children) {
+            if(!transformSubtree(child,op)) return false;
+            next+=child;
+        }
+        s=next+"</g>"; return true;
+    }
+    ShapeMatrix m;
+    if(!readTransform(s,m)) return false;
+    ShapeMatrix next{{op[0]*m[0]+op[2]*m[1],op[1]*m[0]+op[3]*m[1],
+        op[0]*m[2]+op[2]*m[3],op[1]*m[2]+op[3]*m[3],
+        op[0]*m[4]+op[2]*m[5]+op[4],op[1]*m[4]+op[3]*m[5]+op[5]}};
+    return writeTransform(s,next);
+}
+}
 CK_DLL_MFUN(vector_image_resize_content) {
     RETURN->v_int=0;
     try {
@@ -754,13 +775,8 @@ CK_DLL_MFUN(vector_image_resize_content) {
         if(!p||!p->canvasW||w<1||w>4096||h<1||h>4096) return;
         const double sx=double(w)/p->canvasW,sy=double(h)/p->canvasH;
         auto next=p->shapes;
-        for(auto &s:next) {
-            ShapeMatrix m;
-            if(!readTransform(s,m)) return;
-            m[0]*=sx; m[2]*=sx; m[4]*=sx;
-            m[1]*=sy; m[3]*=sy; m[5]*=sy;
-            if(!writeTransform(s,m)) return;
-        }
+        ShapeMatrix op{{sx,0,0,sy,0,0}};
+        for(auto &s:next) if(!transformSubtree(s,op)) return;
         RETURN->v_int=p->replaceShapes(w,h,std::move(next));
     } catch(...) {}
 }
@@ -993,6 +1009,45 @@ bool editHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &p
     } else return false;
     return true;
 }
+}
+namespace {
+bool transformAt(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,const ShapeMatrix &op) {
+    auto i=static_cast<size_t>(path[d]);
+    if(i>=items.size()) return false;
+    if(d+1==path.size()) return transformSubtree(items[i],op);
+    std::vector<std::string> children;
+    if(!groupChildren(items[i],children)||!transformAt(children,path,d+1,op)) return false;
+    items[i]=packGroup(children); return true;
+}
+}
+CK_DLL_MFUN(vector_image_transform_node) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto matrix=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||!matrix||API->object->array_float_size(matrix)!=6) return;
+        ShapeMatrix op;
+        for(size_t k=0;k<6;++k) op[k]=API->object->array_float_get_idx(matrix,k);
+        if(!validTransform(op)) return;
+        auto next=p->shapes;
+        if(transformAt(next,path,0,op))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_node_transform) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node; ShapeMatrix m;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||!out||API->object->array_float_size(out)!=6||
+           !nodeAt(p->shapes,path,0,node)||!readTransform(node,m)) return;
+        for(size_t k=0;k<6;++k) API->object->array_float_set_idx(out,k,m[k]);
+        RETURN->v_int=1;
+    } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_node_type) {
     std::string result;
@@ -1755,6 +1810,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","parent");
     QUERY->add_arg(QUERY,"int","position");
     QUERY->add_arg(QUERY,"int","copy");
+    QUERY->add_mfun(QUERY,vector_image_transform_node,"int","transformNode");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_mfun(QUERY,vector_image_node_transform,"int","getNodeTransform");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"float[]","matrix");
     QUERY->add_mfun(QUERY,vector_image_node_type,"string","nodeType");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_mfun(QUERY,vector_image_node_children,"int","nodeChildren");

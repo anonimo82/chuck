@@ -161,6 +161,7 @@
     "vector-document-foundation",
     "vector-document-properties",
     "vector-object-hierarchy",
-    "vector-node-transfer"
+    "vector-node-transfer",
+    "vector-hierarchy-transform"
   ]
 }
