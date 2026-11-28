@@ -1289,12 +1289,14 @@ struct RasterLayerEntry {
     int blendMode=0;
     double layerOpacity=1.0;
     t_CKINT dissolveSeed=0;
+    std::vector<unsigned char> mask;
+    bool maskEnabled=true;
 };
 struct RasterLayerState {
     uint64_t nextId=1;
     std::vector<RasterLayerEntry> layers;
     size_t bytes() const {
-        size_t n=0;for(const auto &layer:layers)n+=layer.image.input.rgba.size();return n;
+        size_t n=0;for(const auto &layer:layers)n+=layer.image.input.rgba.size()+layer.mask.size();return n;
     }
 };
 constexpr size_t layerByteLimit=256u*1024u*1024u;
@@ -1366,7 +1368,7 @@ CK_DLL_MFUN(raster_layers_duplicate){
     try{
         auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
         if(!layerIndex(p,i)||p->layers[i].group||layerAncestorLocked(p,i)||p->layers.size()>=layerCountLimit||p->nextId==std::numeric_limits<uint64_t>::max()||
-           p->layers[i].image.input.rgba.size()>layerByteLimit-p->bytes())return;
+           p->layers[i].image.input.rgba.size()+p->layers[i].mask.size()>layerByteLimit-p->bytes())return;
         RasterLayerEntry next=p->layers[i];next.id=p->nextId;p->layers.push_back(std::move(next));++p->nextId;
         RETURN->v_int=static_cast<t_CKINT>(p->layers.size()-1);
     }catch(...){}
@@ -1443,6 +1445,7 @@ CK_DLL_MFUN(raster_layers_set_image){
         auto overwrite=GET_NEXT_INT(ARGS);auto *src=obj?imageState(obj,API):nullptr;
         if(layerEffectiveLocked(p,i)||p->layers[i].group||!src||!src->input.loaded()||overwrite!=1||
            src->input.rgba.size()>layerByteLimit-p->bytes()+p->layers[i].image.input.rgba.size())return;
+        if(!p->layers[i].mask.empty()&&(src->input.width!=p->layers[i].image.input.width||src->input.height!=p->layers[i].image.input.height))return;
         RasterImageState next=*src;p->layers[i].image=std::move(next);RETURN->v_int=1;
     }catch(...){}
 }
@@ -1556,6 +1559,7 @@ bool renderLayerLeaves(const RasterLayerState &p,const std::vector<LayerPlacemen
             size_t i=(static_cast<size_t>(y)*im.input.width+x)*4;
             size_t j=(static_cast<size_t>(y+dy)*w+x+dx)*4;
             double a=layerByte(im.input.rgba[i+3]*im.controls[3])/255.0*entry.layerOpacity;
+            if(entry.maskEnabled&&!entry.mask.empty())a*=entry.mask[i/4]/255.0;
             if(entry.blendMode==15)a=dissolveAlpha(a,x,y,static_cast<uint64_t>(entry.dissolveSeed));
             if(a==0)continue;
             BlendRGB src{};
@@ -1623,7 +1627,7 @@ CK_DLL_MFUN(raster_layers_merge_group){
         size_t removedBytes=0;
         for(size_t j=0;j<p->layers.size();++j)if(layerInSubtree(*p,j,id)){
             if(p->layers[j].locked)return;
-            removedBytes+=p->layers[j].image.input.rgba.size();
+            removedBytes+=p->layers[j].image.input.rgba.size()+p->layers[j].mask.size();
         }
         std::vector<LayerPlacement> leaves;collectLayerLeaves(*p,id,0,0,leaves,true);
         for(const auto &l:leaves)if(p->layers[l.index].blendMode>0&&p->layers[l.index].blendMode<15)return;
@@ -1663,7 +1667,7 @@ CK_DLL_MFUN(raster_layers_duplicate_group){
         const uint64_t root=p->layers[i].id;
         std::vector<size_t> indices;size_t bytes=0;
         for(size_t j=0;j<p->layers.size();++j)if(layerInSubtree(*p,j,root)){
-            indices.push_back(j);bytes+=p->layers[j].image.input.rgba.size();
+            indices.push_back(j);bytes+=p->layers[j].image.input.rgba.size()+p->layers[j].mask.size();
         }
         if(indices.size()>layerCountLimit-p->layers.size()||bytes>layerByteLimit-p->bytes()||
            indices.size()>std::numeric_limits<uint64_t>::max()-p->nextId)return;
@@ -1698,7 +1702,7 @@ CK_DLL_MFUN(raster_layers_merge_visible){
         size_t removedBytes=0;
         for(const auto &l:leaves){
             if(layerEffectiveLocked(p,static_cast<t_CKINT>(l.index)))return;
-            remove[l.index]=true;removedBytes+=p->layers[l.index].image.input.rgba.size();
+            remove[l.index]=true;removedBytes+=p->layers[l.index].image.input.rgba.size()+p->layers[l.index].mask.size();
         }
         if(p->layers.size()-leaves.size()+1>layerCountLimit||
            static_cast<size_t>(b.w*b.h*4)>layerByteLimit-p->bytes()+removedBytes)return;
@@ -1737,6 +1741,103 @@ CK_DLL_MFUN(raster_layers_set_seed){
     RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
     if(layerEffectiveLocked(p,i)||p->layers[i].group)return;
     p->layers[i].dissolveSeed=seed;RETURN->v_int=1;
+}
+namespace {
+bool maskLeaf(const RasterLayerState *p,t_CKINT i){
+    return layerIndex(p,i)&&!p->layers[i].group&&p->layers[i].image.input.loaded();
+}
+bool maskWritable(const RasterLayerState *p,t_CKINT i){
+    return maskLeaf(p,i)&&!layerEffectiveLocked(p,i);
+}
+bool maskCapacity(const RasterLayerState *p,t_CKINT i,size_t n,t_CKINT overwrite){
+    return maskWritable(p,i)&&layerFlag(overwrite)&&(overwrite||p->layers[i].mask.empty())&&
+        n<=layerByteLimit-p->bytes()+p->layers[i].mask.size();
+}
+}
+CK_DLL_MFUN(raster_layers_mask_create){
+    RETURN->v_int=0;
+    try{
+        auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto value=GET_NEXT_FLOAT(ARGS);auto overwrite=GET_NEXT_INT(ARGS);
+        if(!maskWritable(p,i)||!std::isfinite(value)||value<0||value>1)return;
+        size_t n=p->layers[i].image.input.rgba.size()/4;
+        if(!maskCapacity(p,i,n,overwrite))return;
+        std::vector<unsigned char> next(n,layerByte(value*255));
+        p->layers[i].mask.swap(next);p->layers[i].maskEnabled=true;RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_layers_mask_import){
+    RETURN->v_int=0;
+    try{
+        auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));auto overwrite=GET_NEXT_INT(ARGS);
+        if(!maskWritable(p,i)||!a)return;
+        size_t n=p->layers[i].image.input.rgba.size()/4;
+        if(API->object->array_float_size(a)!=static_cast<t_CKINT>(n)||!maskCapacity(p,i,n,overwrite))return;
+        std::vector<unsigned char> next(n);
+        for(size_t j=0;j<n;++j){
+            double v=API->object->array_float_get_idx(a,j);if(!std::isfinite(v)||v<0||v>1)return;
+            next[j]=layerByte(v*255);
+        }
+        p->layers[i].mask.swap(next);p->layers[i].maskEnabled=true;RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_layers_mask_export){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    if(!maskLeaf(p,i)||!a||p->layers[i].mask.empty()||
+       API->object->array_float_size(a)!=static_cast<t_CKINT>(p->layers[i].mask.size()))return;
+    for(size_t j=0;j<p->layers[i].mask.size();++j)API->object->array_float_set_idx(a,j,p->layers[i].mask[j]/255.0);
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_layers_mask_from_alpha){
+    RETURN->v_int=0;
+    try{
+        auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),overwrite=GET_NEXT_INT(ARGS);
+        if(!maskWritable(p,i))return;
+        const auto &im=p->layers[i].image.input;size_t n=im.rgba.size()/4;
+        if(!maskCapacity(p,i,n,overwrite))return;
+        std::vector<unsigned char> next(n);
+        for(size_t j=0;j<n;++j)next[j]=im.rgba[4*j+3];
+        p->layers[i].mask.swap(next);p->layers[i].maskEnabled=true;RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_layers_mask_copy){
+    RETURN->v_int=0;
+    try{
+        auto *p=layerState(SELF,API);auto src=GET_NEXT_INT(ARGS),dst=GET_NEXT_INT(ARGS),overwrite=GET_NEXT_INT(ARGS);
+        if(!maskLeaf(p,src)||!maskWritable(p,dst)||src==dst||p->layers[src].mask.empty())return;
+        const auto &a=p->layers[src];auto &b=p->layers[dst];
+        if(a.image.input.width!=b.image.input.width||a.image.input.height!=b.image.input.height||
+           !maskCapacity(p,dst,a.mask.size(),overwrite))return;
+        auto next=a.mask;b.mask.swap(next);b.maskEnabled=a.maskEnabled;RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_layers_mask_invert){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    if(!maskWritable(p,i)||p->layers[i].mask.empty())return;
+    for(auto &v:p->layers[i].mask)v=255-v;
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_layers_mask_remove){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    if(!maskWritable(p,i)||p->layers[i].mask.empty())return;
+    std::vector<unsigned char>().swap(p->layers[i].mask);p->layers[i].maskEnabled=true;RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_layers_mask_enabled){
+    auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    RETURN->v_int=maskLeaf(p,i)&&!p->layers[i].mask.empty()?static_cast<t_CKINT>(p->layers[i].maskEnabled):-1;
+}
+CK_DLL_MFUN(raster_layers_mask_set_enabled){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),v=GET_NEXT_INT(ARGS);
+    if(!maskWritable(p,i)||p->layers[i].mask.empty()||!layerFlag(v))return;
+    p->layers[i].maskEnabled=v;RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_layers_mask_apply){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),overwrite=GET_NEXT_INT(ARGS);
+    if(!maskWritable(p,i)||p->layers[i].mask.empty()||!p->layers[i].maskEnabled||overwrite!=1)return;
+    auto &e=p->layers[i];
+    for(size_t j=0;j<e.mask.size();++j)e.image.input.rgba[j*4+3]=layerByte(e.image.input.rgba[j*4+3]*e.mask[j]/255.0);
+    std::vector<unsigned char>().swap(e.mask);e.maskEnabled=true;RETURN->v_int=1;
 }
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
@@ -2105,5 +2206,35 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_layers_set_seed,"int","setLayerDissolveSeed");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_mfun(QUERY,raster_layers_mask_create,"int","createMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","value");
+    QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_layers_mask_import,"int","importMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_layers_mask_export,"int","exportMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,raster_layers_mask_from_alpha,"int","maskFromAlpha");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_layers_mask_copy,"int","copyMask");
+    QUERY->add_arg(QUERY,"int","sourceIndex");
+    QUERY->add_arg(QUERY,"int","destinationIndex");
+    QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_layers_mask_invert,"int","invertMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_mask_remove,"int","removeMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_mask_enabled,"int","maskEnabled");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_mask_set_enabled,"int","setMaskEnabled");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","enabled");
+    QUERY->add_mfun(QUERY,raster_layers_mask_apply,"int","applyMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","overwrite");
     return QUERY->end_class(QUERY);
 }
