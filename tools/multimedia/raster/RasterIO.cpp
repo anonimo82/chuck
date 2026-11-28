@@ -2898,6 +2898,57 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 
 
 
+
+CK_DLL_MFUN(raster_image_noise_disturbance){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS);
+        double probability=GET_NEXT_FLOAT(ARGS),amount=GET_NEXT_FLOAT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>6||radius<0||radius>128||!media_color::unit(probability)||!media_color::unit(amount)||
+           !params||API->object->array_float_size(params)!=3)return;
+        double a[3];for(int k=0;k<3;k++){a[k]=API->object->array_float_get_idx(params,k);if(!media_color::unit(a[k]))return;}
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        std::vector<double> coverage;if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0||probability==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=amount*coverage[i];if(mix==0)continue;
+            uint64_t state=media_noise::hash(int64_t(x),int64_t(y),0,uint64_t(seed));
+            auto random=[&](){return double(brushRandom(state)>>11)/9007199254740992.0;};
+            if(random()>=probability)continue;
+            const auto *o=src.rgba.data()+4*i;auto *d=next.rgba.data()+4*i;
+            if(o[3]==0)continue;
+            double rgb[3]={o[0]/255.0,o[1]/255.0,o[2]/255.0},target[3]={rgb[0],rgb[1],rgb[2]};
+            if(kind==0){
+                for(int c=0;c<3;c++)target[c]=std::clamp(rgb[c]+a[c]*(2*random()-1),0.0,1.0);
+            }else if(kind==1||kind==2){
+                int space=kind==1?2:5;double v[3];
+                if(!media_color::colorConvert(0,space,rgb,v))continue;
+                double noise[3];for(int c=0;c<3;c++)noise[c]=a[c]*(2*random()-1);
+                if(kind==1){v[0]+=360*noise[0];v[1]=std::clamp(v[1]+noise[1],0.0,1.0);v[2]=std::clamp(v[2]+noise[2],0.0,1.0);}
+                else{v[0]=std::clamp(v[0]+100*noise[0],0.0,100.0);v[1]=std::max(0.0,v[1]+150*noise[1]);v[2]+=360*noise[2];}
+                if(!media_color::colorConvert(space,0,v,target))continue;
+            }else if(kind==3){
+                for(int c=0;c<3;c++)target[c]=random();
+            }else{
+                int dx=int(random()*(2*radius+1))-int(radius);
+                int dy=int(random()*(2*radius+1))-int(radius);
+                if(kind==5)dy=-int(random()*(radius+1));
+                if(kind==4){dx=int(random()*3)-1;dy=int(random()*3)-1;}
+                auto q=warpSample(src,double(x)+dx,double(y)+dy,0,1);
+                if(q[3]==0)continue;
+                for(int c=0;c<3;c++)target[c]=q[c]/255.0;
+            }
+            for(int c=0;c<3;c++)d[c]=static_cast<unsigned char>(std::lround(255*std::clamp(rgb[c]*(1-mix)+target[c]*mix,0.0,1.0)));
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_luminous_effects){
     RETURN->v_int=0;
     try{
@@ -3472,6 +3523,14 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","levels");
     QUERY->add_arg(QUERY,"float","threshold");
     QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_noise_disturbance,"int","disturbNoise");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"float","probability");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_mfun(QUERY,raster_image_luminous_effects,"int","luminousEffect");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");

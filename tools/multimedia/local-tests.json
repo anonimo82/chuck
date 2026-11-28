@@ -4,6 +4,7 @@
     "raster-geometric-distortions",
     "raster-optical-distortions",
     "raster-lighting-shadows",
-    "raster-luminous-effects"
+    "raster-luminous-effects",
+    "raster-noise-disturbances"
   ]
 }
