@@ -7071,7 +7071,7 @@ check(!b.changeLayer(child,0));
 check(b.editNode(child,0,0));
 check(b.nodeChildren(layer)==0);
 check(b.editNode(layer,0,0));
-check(b.shapeCount()==0);
+check(b.shapes()==0);
 """,43,p)
 
 
