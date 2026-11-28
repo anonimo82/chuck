@@ -2,6 +2,7 @@
   "version": 1,
   "groups": [
     "raster-geometric-distortions",
-    "raster-optical-distortions"
+    "raster-optical-distortions",
+    "raster-lighting-shadows"
   ]
 }
