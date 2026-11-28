@@ -16,6 +16,7 @@
     "vector-progressive-repeater",
     "vector-path-modifiers",
     "vector-offset-inflate",
-    "vector-path-morphing"
+    "vector-path-morphing",
+    "vector-path-masks"
   ]
 }
