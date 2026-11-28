@@ -125,6 +125,7 @@
     "raster-blend-modes",
     "raster-layer-blend",
     "raster-channels",
-    "raster-layer-masks"
+    "raster-layer-masks",
+    "raster-selections"
   ]
 }
