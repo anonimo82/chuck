@@ -3011,6 +3011,65 @@ CK_DLL_MFUN(raster_image_noise){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_procedural_pattern){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS),iterations=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>8||iterations<1||iterations>512||!params||
+           API->object->array_float_size(params)!=6||!std::isfinite(amount)||amount<0||amount>1)return;
+        double a[6];
+        for(int j=0;j<6;j++){a[j]=API->object->array_float_get_idx(params,j);if(!std::isfinite(a[j])||std::abs(a[j])>10000)return;}
+        if(a[0]<=0||a[1]<=0)return;
+        if((kind==1||kind==2)&&(a[4]<0||a[4]>0.5))return;
+        if(kind==8&&(a[4]<1||a[5]<1||a[4]>256||a[5]>256||std::floor(a[4])!=a[4]||std::floor(a[5])!=a[5]))return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(double(n)*(kind==3||kind==4?iterations:8)>100000000.0)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        const double pi=std::acos(-1.0);
+        auto fract=[](double v){return v-std::floor(v);};
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;if(mix==0)continue;
+            double u=x*a[0]+a[2],v=y*a[1]+a[3],val=0;
+            switch(kind){
+                case 0:val=(int64_t(std::floor(u))+int64_t(std::floor(v)))%2!=0?1:0;break;
+                case 1:val=std::min(fract(u),fract(v))<a[4]?1:0;break;
+                case 2:{
+                    // Seeded diagonal Truchet tiles; decorative maze, not a DFS maze.
+                    bool flip=media_noise::hash(int64_t(std::floor(u)),int64_t(std::floor(v)),0,uint64_t(seed))&1;
+                    double t=fract(v);if(flip)t=1-t;
+                    val=std::abs(fract(u)-t)<=a[4]?1:0;break;
+                }
+                case 3:case 4:{
+                    double zr=kind==3?0:u,zi=kind==3?0:v,cr=kind==3?u:a[4],ci=kind==3?v:a[5];
+                    int j=0;while(j<iterations&&zr*zr+zi*zi<=4){double r=zr*zr-zi*zi+cr;zi=2*zr*zi+ci;zr=r;++j;}
+                    val=j==iterations?0:double(j)/iterations;break;
+                }
+                case 5:{double r=std::hypot(u,v)*a[4];double s=std::abs(r)<1e-12?1:std::sin(r)/r;val=s*s;break;}
+                case 6:val=0.5+0.5*std::sin(2*pi*(u+v)+a[4]);break;
+                case 7:val=0.5+0.5*std::sin(2*pi*a[4]*std::hypot(u,v)+a[5]*std::atan2(v,u));break;
+                case 8:{
+                    // Smooth periodic blend of four translated noise samples.
+                    double px=a[4],py=a[5],sx=fract(u/px)*px,sy=fract(v/py)*py;
+                    double tx=media_noise::fade(sx/px),ty=media_noise::fade(sy/py);
+                    double aa=media_noise::perlin(sx,sy,0,uint64_t(seed)),bb=media_noise::perlin(sx-px,sy,0,uint64_t(seed));
+                    double cc=media_noise::perlin(sx,sy-py,0,uint64_t(seed)),dd=media_noise::perlin(sx-px,sy-py,0,uint64_t(seed));
+                    val=media_noise::lerp(media_noise::lerp(aa,bb,tx),media_noise::lerp(cc,dd,tx),ty);break;
+                }
+            }
+            auto *d=p->input.rgba.data()+4*i;
+            for(int k=0;k<3;k++)d[k]=static_cast<unsigned char>(std::lround(std::clamp(d[k]*(1-mix)+255*val*mix,0.0,255.0)));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -3175,6 +3234,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_procedural_pattern,"int","paintProcedural");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"int","iterations");
+    QUERY->add_arg(QUERY,"float[]","parameters");
+    QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_noise,"int","paintNoise");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
