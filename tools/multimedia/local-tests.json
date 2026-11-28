@@ -1,12 +1,6 @@
 {
   "version": 1,
   "groups": [
-    "color-conversions",
-    "color-indexed",
-    "value-curves",
-    "resource-primitives",
-    "file-state",
-    "state-cache",
-    "structural-validation"
+    "keyframe-advanced"
   ]
 }
