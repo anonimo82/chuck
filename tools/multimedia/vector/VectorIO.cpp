@@ -676,6 +676,77 @@ CK_DLL_MFUN(vector_image_remove_path_node) {
     } catch(...) {}
 }
 
+namespace {
+// Elevate a line or quadratic to cubic without changing its geometry.
+void cubicSegment(PathSegment &s) {
+    if(s.cmd=='C') return;
+    double x=s.startX,y=s.startY;
+    if(s.cmd=='L') {
+        double ex=s.v[0],ey=s.v[1];
+        s.v={{x+(ex-x)/3,y+(ey-y)/3,x+2*(ex-x)/3,y+2*(ey-y)/3,ex,ey}};
+    } else {
+        double qx=s.v[0],qy=s.v[1],ex=s.v[2],ey=s.v[3];
+        s.v={{x+2*(qx-x)/3,y+2*(qy-y)/3,ex+2*(qx-ex)/3,ey+2*(qy-ey)/3,ex,ey}};
+    }
+    s.cmd='C';
+}
+bool pathNodePoint(const PathSub &s,t_CKINT node,double &x,double &y) {
+    if(node<0||static_cast<size_t>(node)>s.segments.size()) return false;
+    if(node==0) { x=s.x; y=s.y; }
+    else { const auto &a=s.segments[node-1]; int n=segmentArity(a.cmd); x=a.v[n-2]; y=a.v[n-1]; }
+    return true;
+}
+}
+CK_DLL_MFUN(vector_image_set_path_tangent) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS);
+        auto side=GET_NEXT_INT(ARGS); double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);
+        std::vector<PathSub> subs; double nx,ny;
+        if(!coord(x)||!coord(y)||(side!=0&&side!=1)||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
+        auto &s=subs[sub];
+        if(!pathNodePoint(s,node,nx,ny)) return;
+        if((side==0&&node==0)||(side==1&&static_cast<size_t>(node)==s.segments.size())) return;
+        auto &a=s.segments[side==0?node-1:node]; cubicSegment(a);
+        int k=side==0?2:0; a.v[k]=x; a.v[k+1]=y;
+        RETURN->v_int=commitPathSubs(p,i,subs);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_path_node_mode) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs; double x,y;
+        if(mode<0||mode>2||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
+        auto &s=subs[sub];
+        if(!pathNodePoint(s,node,x,y)||node==0||static_cast<size_t>(node)>=s.segments.size()) return;
+        // Corner: leave independent handles untouched. Smooth: align outgoing handle
+        // with incoming direction and retain its length. Symmetric: equal lengths.
+        if(mode==0) { RETURN->v_int=1; return; }
+        auto &a=s.segments[node-1]; auto &b=s.segments[node];
+        cubicSegment(a); cubicSegment(b);
+        double dx=x-a.v[2],dy=y-a.v[3],len=std::hypot(dx,dy);
+        double out=std::hypot(b.v[0]-x,b.v[1]-y);
+        if(len<=1e-12) return;
+        double factor=mode==2?1:out/len;
+        b.v[0]=x+dx*factor; b.v[1]=y+dy*factor;
+        RETURN->v_int=commitPathSubs(p,i,subs);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_remove_path_tangent) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS),side=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs; double x,y;
+        if((side!=0&&side!=1)||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
+        auto &s=subs[sub];
+        if(!pathNodePoint(s,node,x,y)||(side==0&&node==0)||(side==1&&static_cast<size_t>(node)==s.segments.size())) return;
+        auto &a=s.segments[side==0?node-1:node]; cubicSegment(a);
+        int k=side==0?2:0; a.v[k]=x; a.v[k+1]=y;
+        RETURN->v_int=commitPathSubs(p,i,subs);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -1876,6 +1947,23 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","subpath");
     QUERY->add_arg(QUERY,"int","node");
+    QUERY->add_mfun(QUERY,vector_image_set_path_tangent,"int","setPathTangent");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","node");
+    QUERY->add_arg(QUERY,"int","side");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_mfun(QUERY,vector_image_path_node_mode,"int","applyPathNodeMode");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","node");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_mfun(QUERY,vector_image_remove_path_tangent,"int","removePathTangent");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","node");
+    QUERY->add_arg(QUERY,"int","side");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_join_paths,"int","joinPaths");
