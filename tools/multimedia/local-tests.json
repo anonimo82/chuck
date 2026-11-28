@@ -3,6 +3,7 @@
   "groups": [
     "keyframe-advanced",
     "keyframe-bezier",
-    "keyframe-controls"
+    "keyframe-controls",
+    "keyframe-envelope"
   ]
 }
