@@ -2066,6 +2066,67 @@ CK_DLL_MFUN(raster_image_paint_selection){
         RETURN->v_int=1;
     }catch(...){}
 }
+
+ // Brush centers are pixel-center coordinates; angle is in radians.
+CK_DLL_MFUN(raster_image_brush_stroke){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto *obj=GET_NEXT_OBJECT(ARGS);
+        auto points=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double scale=GET_NEXT_FLOAT(ARGS),angle=GET_NEXT_FLOAT(ARGS),opacity=GET_NEXT_FLOAT(ARGS),spacing=GET_NEXT_FLOAT(ARGS);
+        auto mode=GET_NEXT_INT(ARGS),filter=GET_NEXT_INT(ARGS);
+        auto *brush=obj?imageState(obj,API):nullptr;
+        if(!p||!p->input.loaded()||!brush||!brush->input.loaded()||!points||
+           !std::isfinite(scale)||scale<0.01||scale>64||!std::isfinite(angle)||
+           !std::isfinite(opacity)||opacity<0||opacity>1||!std::isfinite(spacing)||spacing<0.25||spacing>8192||
+           mode<0||mode>15||filter<0||filter>1)return;
+        auto n=API->object->array_float_size(points);
+        if(n<2||n>8192||n%2)return;
+        std::vector<std::array<double,2>> path;
+        for(t_CKINT i=0;i<n;i+=2){
+            double x=API->object->array_float_get_idx(points,i),y=API->object->array_float_get_idx(points,i+1);
+            if(!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>16384||std::abs(y)>16384)return;
+            path.push_back({x,y});
+        }
+        double radius=scale*std::hypot(double(brush->input.width)+1,double(brush->input.height)+1)/2;
+        if(radius>8192)return;
+        std::vector<std::array<double,2>> stamps{path.front()};
+        double carry=spacing;
+        for(size_t i=1;i<path.size();++i){
+            auto a=path[i-1],b=path[i];double dx=b[0]-a[0],dy=b[1]-a[1],len=std::hypot(dx,dy);
+            if(len==0)continue;
+            while(carry<=len){
+                if(stamps.size()>=16384)return;
+                stamps.push_back({a[0]+dx*(carry/len),a[1]+dy*(carry/len)});
+                carry+=spacing;
+            }
+            carry-=len;
+        }
+        if(std::hypot(stamps.back()[0]-path.back()[0],stamps.back()[1]-path.back()[1])>1e-9){
+            if(stamps.size()>=16384)return;
+            stamps.push_back(path.back());
+        }
+        if(stamps.size()*std::pow(2*radius+3,2)>100000000.0)return;
+        RasterPixels tip=brush->input; // snapshot also makes self-aliasing safe
+        double ca=std::cos(angle),sa=std::sin(angle);
+        for(auto center:stamps){
+            int x0=std::max(0,int(std::floor(center[0]-radius))),y0=std::max(0,int(std::floor(center[1]-radius)));
+            int x1=std::min(int(p->input.width)-1,int(std::ceil(center[0]+radius))),y1=std::min(int(p->input.height)-1,int(std::ceil(center[1]+radius)));
+            for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+                double dx=(x-center[0])/scale,dy=(y-center[1])/scale;
+                auto q=warpSample(tip,ca*dx+sa*dy+(tip.width-1)/2.0,-sa*dx+ca*dy+(tip.height-1)/2.0,int(filter),0);
+                double alpha=q[3]/255.0*opacity;
+                if(alpha==0)continue;
+                auto *dst=p->input.rgba.data()+4*(size_t(y)*p->input.width+x);
+                if(mode==15)dst[3]=static_cast<unsigned char>(std::lround(dst[3]*(1-alpha)));
+                else blendPixel(dst,BlendRGB{{q[0]/255.0,q[1]/255.0,q[2]/255.0}},alpha,int(mode));
+            }
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2227,6 +2288,15 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_audio_samples,"int","exportAudioSamples");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,raster_image_brush_stroke,"int","brushStroke");
+    QUERY->add_arg(QUERY,"RasterImage","brush");
+    QUERY->add_arg(QUERY,"float[]","coordinates");
+    QUERY->add_arg(QUERY,"float","scale");
+    QUERY->add_arg(QUERY,"float","angle");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_mfun(QUERY,raster_image_paint_selection,"int","paintSelection");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","red");
