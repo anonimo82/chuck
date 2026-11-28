@@ -828,7 +828,7 @@ RGBA warpSample(const RasterPixels &p,double x,double y,int filter,int border) {
 }
 template<class Mapper>
 bool warpRaster(RasterImageState *p,t_CKINT w,t_CKINT h,t_CKINT filter,t_CKINT border,Mapper map){
-    if(!p||!p->input.loaded()||!rasterDimensions(w,h)||filter<0||filter>1||border<0||border>1)return false;
+    if(!p||!p->input.loaded()||!rasterDimensions(w,h)||filter<0||filter>1||border<0||border>2)return false;
     RasterPixels next;next.width=w;next.height=h;next.rgba.resize(static_cast<size_t>(w)*h*4);
     for(size_t y=0;y<next.height;y++)for(size_t x=0;x<next.width;x++){
         double sx=0,sy=0;
@@ -961,6 +961,71 @@ CK_DLL_MFUN(raster_image_geometric_distortion) {
                 double scale=std::exp(strength*(1-r));sx=cx+dx*scale;sy=cy+dy*scale;
             }else if(kind==7){
                 sx=x+strength*std::sin(std::floor(y)*frequency);
+            }
+            return std::isfinite(sx)&&std::isfinite(sy);
+        });
+    }catch(...){}
+}
+
+
+CK_DLL_MFUN(raster_image_coordinate_map){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto coordinates=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto relative=GET_NEXT_INT(ARGS),filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!rasterDimensions(w,h)||!coordinates||
+           relative<0||relative>1||filter<0||filter>1||border<0||border>2)return;
+        const size_t n=size_t(w)*h*2;
+        if(API->object->array_float_size(coordinates)!=static_cast<t_CKINT>(n))return;
+        std::vector<double> values(n);
+        for(size_t i=0;i<n;i++){
+            values[i]=API->object->array_float_get_idx(coordinates,i);
+            if(!std::isfinite(values[i]))return;
+        }
+        RETURN->v_int=warpRaster(p,w,h,filter,border,[&](double x,double y,double &sx,double &sy){
+            size_t i=(size_t(y)*w+size_t(x))*2;
+            sx=values[i]+(relative?x:0);sy=values[i+1]+(relative?y:0);
+            return std::isfinite(sx)&&std::isfinite(sy);
+        });
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_project_texture){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS),kind=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||!rasterDimensions(w,h)||kind<0||kind>5||!params||
+           API->object->array_float_size(params)!=4||filter<0||filter>1||border<0||border>2)return;
+        double a[4];for(int i=0;i<4;i++){a[i]=API->object->array_float_get_idx(params,i);if(!std::isfinite(a[i])||std::abs(a[i])>8192)return;}
+        if(a[2]<=0||a[3]<=0)return;
+        const double sw=p->input.width,sh=p->input.height,pi=std::acos(-1.0);
+        RETURN->v_int=warpRaster(p,w,h,filter,border,[&](double x,double y,double &sx,double &sy){
+            double u=(x+0.5)/w,v=(y+0.5)/h,dx=(u-a[0])/a[2],dy=(v-a[1])/a[3];
+            if(kind==0){sx=(dx+0.5)*sw-0.5;sy=(dy+0.5)*sh-0.5;}
+            else if(kind==1){
+                double r2=dx*dx+dy*dy;if(r2>1)return false;
+                double z=std::sqrt(std::max(0.0,1-r2));
+                sx=(0.5+std::atan2(dx,z)/(2*pi))*sw-0.5;
+                sy=(0.5+std::asin(std::clamp(dy,-1.0,1.0))/pi)*sh-0.5;
+            }else if(kind==2){
+                if(std::abs(dx)>1)return false;
+                sx=(0.5+std::asin(dx)/(2*pi))*sw-0.5;
+                sy=(dy+0.5)*sh-0.5;
+            }else if(kind==3){
+                // Cartesian source to polar output: angle on X, radius on Y.
+                double theta=2*pi*u;
+                sx=a[0]*sw-0.5+v*a[2]*sw*std::cos(theta);
+                sy=a[1]*sh-0.5+v*a[3]*sh*std::sin(theta);
+            }else if(kind==4){
+                double r=std::hypot(dx,dy);if(r>1)return false;
+                double theta=std::atan2(dy,dx)/(2*pi);theta-=std::floor(theta);
+                sx=theta*sw-0.5;sy=r*sh-0.5;
+            }else{
+                sx=(u*a[2]+a[0])*sw-0.5;sy=(v*a[3]+a[1])*sh-0.5;
             }
             return std::isfinite(sx)&&std::isfinite(sy);
         });
@@ -4343,6 +4408,20 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_arg(QUERY,"int","border");
     QUERY->add_mfun(QUERY,raster_image_geometric_distortion,"int","distortGeometry");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","parameters");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_coordinate_map,"int","mapCoordinates");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float[]","coordinates");
+    QUERY->add_arg(QUERY,"int","relative");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_project_texture,"int","projectTexture");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"int","filter");
