@@ -881,6 +881,51 @@ CK_DLL_MFUN(raster_image_warp_matrix) {
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_optical_distortion) {
+    RETURN->v_int=0;
+    try {
+        auto *p=imageState(SELF,API);
+        auto kind=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||kind<0||kind>3||!params||
+           API->object->array_float_size(params)!=4||filter<0||filter>1||border<0||border>1)return;
+        double a[4];for(int i=0;i<4;i++){a[i]=API->object->array_float_get_idx(params,i);if(!std::isfinite(a[i])||std::abs(a[i])>10000)return;}
+        const double cx=a[0],cy=a[1],radius=a[2],value=a[3],pi=std::acos(-1.0);
+        if(radius<1e-6||value<=0||value>10)return;
+        const auto w=p->input.width,h=p->input.height;
+        RETURN->v_int=warpRaster(p,w,h,filter,border,[&](double x,double y,double &sx,double &sy){
+            double dx=x-cx,dy=y-cy,r=std::hypot(dx,dy)/radius;
+            sx=x;sy=y;
+            if(kind==0&&r>0&&r<1){
+                // Spherical interface, elementary Snell-law radial ray mapping.
+                double theta=std::asin(r),sinT=r/value;
+                if(sinT>1)return false;
+                double delta=theta-std::asin(sinT);
+                double rr=r-std::sqrt(1-r*r)*std::tan(delta);
+                sx=cx+dx*rr/r;sy=cy+dy*rr/r;
+            }else if(kind==1&&r>0&&r<1){
+                double rr=std::sin(r*pi/2);
+                double scale=1+(rr/r-1)*std::min(value,1.0);
+                sx=cx+dx*scale;sy=cy+dy*scale;
+            }else if(kind==2){
+                // Cylindrical view, focal length radius, angular scale value.
+                double angle=dx/radius*value;
+                if(std::abs(angle)>=pi/2)return false;
+                sx=cx+radius*std::tan(angle);sy=cy+dy/std::cos(angle);
+            }else if(kind==3){
+                // Inverse stereographic projection into an equirectangular image.
+                double longitude=std::atan2(dy,dx)/(2*pi)+0.5;
+                longitude-=std::floor(longitude);
+                sx=longitude*(w-1);
+                sy=(2*std::atan(r/value)/pi)*(h-1);
+            }
+            return std::isfinite(sx)&&std::isfinite(sy);
+        });
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_geometric_distortion) {
     RETURN->v_int=0;
     try {
@@ -3523,6 +3568,11 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
     QUERY->add_arg(QUERY,"float[]","inverseMatrix");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_optical_distortion,"int","distortOptics");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_arg(QUERY,"int","border");
     QUERY->add_mfun(QUERY,raster_image_geometric_distortion,"int","distortGeometry");
