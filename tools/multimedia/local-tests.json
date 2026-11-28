@@ -2,6 +2,7 @@
   "version": 1,
   "groups": [
     "raster-decorative-effects",
-    "raster-mapping-projections"
+    "raster-mapping-projections",
+    "raster-advanced-remapping"
   ]
 }
