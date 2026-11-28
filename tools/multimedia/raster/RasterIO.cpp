@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <limits>
 #include <new>
+#include <queue>
 
 namespace {
 void rasterTrace(const char *stage) {
@@ -2904,6 +2905,144 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 
 
 
+
+CK_DLL_MFUN(raster_image_stylization){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),step=GET_NEXT_INT(ARGS),iterations=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>3||step<2||step>64||iterations<1||iterations>16||
+           !params||API->object->array_float_size(params)!=2||!media_color::unit(amount))return;
+        double a[2];for(int c=0;c<2;c++){a[c]=API->object->array_float_get_idx(params,c);if(!media_color::unit(a[c]))return;}
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(n>1048576||double(n)*iterations*(kind==0?9:kind==3?2*step+1:4)>100000000.0)return;
+        std::vector<double> coverage;if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        auto sample=[&](double x,double y){return warpSample(src,x,y,1,1);};
+        auto lum=[](RGBA q){return (0.2126*q[0]+0.7152*q[1]+0.0722*q[2])/255.0*q[3]/255.0;};
+        auto gradient=[&](double x,double y){
+            return std::array<double,2>{{lum(sample(x+1,y))-lum(sample(x-1,y)),lum(sample(x,y+1))-lum(sample(x,y-1))}};
+        };
+        const size_t nx=(w+step-1)/step,ny=(h+step-1)/step;
+        struct Center{double x=0,y=0,r=0,g=0,b=0,weight=0;};
+        std::vector<Center> centers(nx*ny);
+        std::vector<size_t> labels(n,0);
+        if(kind<=1){
+            for(size_t j=0;j<ny;j++)for(size_t i=0;i<nx;i++){
+                double x=std::min(double(w-1),(i+0.5)*step),y=std::min(double(h-1),(j+0.5)*step);
+                if(kind==1){
+                    double best=1e9,bx=x,by=y;
+                    for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                        double xx=std::clamp(x+dx,0.0,double(w-1)),yy=std::clamp(y+dy,0.0,double(h-1));
+                        auto g=gradient(xx,yy);double v=std::hypot(g[0],g[1]);
+                        if(v<best){best=v;bx=xx;by=yy;}
+                    }
+                    x=bx;y=by;
+                }
+                auto q=sample(x,y);centers[j*nx+i]={x,y,q[0]/255.0,q[1]/255.0,q[2]/255.0,0};
+            }
+            if(kind==0){
+                for(int pass=0;pass<iterations;pass++){
+                    std::vector<Center> sums(centers.size());
+                    for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+                        size_t i=y*w+x,best=0;double score=1e99;
+                        auto q=src.rgba.data()+4*i;
+                        for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                            int64_t xx=int64_t(x/step)+dx,yy=int64_t(y/step)+dy;
+                            if(xx<0||yy<0||xx>=int64_t(nx)||yy>=int64_t(ny))continue;
+                            size_t k=size_t(yy)*nx+size_t(xx);auto c=centers[k];
+                            double dr=q[0]/255.0-c.r,dg=q[1]/255.0-c.g,db=q[2]/255.0-c.b;
+                            double px=(double(x)-c.x)/step,py=(double(y)-c.y)/step;
+                            double s=dr*dr+dg*dg+db*db+(0.001+a[0]*a[0])*(px*px+py*py);
+                            if(s<score){score=s;best=k;}
+                        }
+                        labels[i]=best;
+                        auto &c=sums[best];double wt=q[3]/255.0;
+                        c.x+=x*wt;c.y+=y*wt;c.r+=q[0]/255.0*wt;c.g+=q[1]/255.0*wt;c.b+=q[2]/255.0*wt;c.weight+=wt;
+                    }
+                    for(size_t k=0;k<centers.size();k++)if(sums[k].weight>0){
+                        auto c=sums[k];double z=c.weight;centers[k]={c.x/z,c.y/z,c.r/z,c.g/z,c.b/z,z};
+                    }
+                }
+            }else{
+                // Marker-controlled minimax flood with gradient and spatial regularization.
+                struct Node{double cost;size_t pixel,label;};
+                auto cmp=[](const Node&a,const Node&b){if(a.cost!=b.cost)return a.cost>b.cost;if(a.label!=b.label)return a.label>b.label;return a.pixel>b.pixel;};
+                std::priority_queue<Node,std::vector<Node>,decltype(cmp)> queue(cmp);
+                std::vector<double> dist(n,std::numeric_limits<double>::infinity()),edge(n);
+                std::vector<unsigned char> done(n,0);
+                for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){auto g=gradient(x,y);edge[y*w+x]=std::hypot(g[0],g[1]);}
+                for(size_t k=0;k<centers.size();k++){
+                    size_t x=size_t(std::lround(centers[k].x)),y=size_t(std::lround(centers[k].y)),i=y*w+x;
+                    if(dist[i]==0)continue;
+                    dist[i]=0;labels[i]=k;queue.push({0,i,k});
+                }
+                const int dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
+                while(!queue.empty()){
+                    auto u=queue.top();queue.pop();
+                    if(done[u.pixel]||u.cost!=dist[u.pixel]||u.label!=labels[u.pixel])continue;
+                    done[u.pixel]=1;size_t x=u.pixel%w,y=u.pixel/w;
+                    for(int j=0;j<4;j++){
+                        int64_t xx=int64_t(x)+dx[j],yy=int64_t(y)+dy[j];
+                        if(xx<0||yy<0||xx>=int64_t(w)||yy>=int64_t(h))continue;
+                        size_t i=size_t(yy)*w+size_t(xx);if(done[i])continue;
+                        auto c=centers[u.label];double spatial=std::hypot(double(xx)-c.x,double(yy)-c.y)/step;
+                        double v=std::max(u.cost,edge[i]+(0.0001+a[0])*spatial);
+                        if(v<dist[i]){dist[i]=v;labels[i]=u.label;queue.push({v,i,u.label});}
+                    }
+                }
+                std::vector<Center> sums(centers.size());
+                for(size_t i=0;i<n;i++){
+                    auto q=src.rgba.data()+4*i;auto &c=sums[labels[i]];double wt=q[3]/255.0;
+                    c.r+=q[0]/255.0*wt;c.g+=q[1]/255.0*wt;c.b+=q[2]/255.0*wt;c.weight+=wt;
+                }
+                for(size_t k=0;k<centers.size();k++)if(sums[k].weight>0){
+                    centers[k].r=sums[k].r/sums[k].weight;centers[k].g=sums[k].g/sums[k].weight;centers[k].b=sums[k].b/sums[k].weight;
+                }
+            }
+        }
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;auto o=src.rgba.data()+4*i;
+            if(mix==0||o[3]==0)continue;
+            double v[3]={o[0]/255.0,o[1]/255.0,o[2]/255.0};
+            if(kind<=1){auto c=centers[labels[i]];v[0]=c.r;v[1]=c.g;v[2]=c.b;}
+            else if(kind==2){
+                size_t bx=x/step,by=y/step;uint64_t state=media_noise::hash(int64_t(bx),int64_t(by),0,uint64_t(seed));
+                double cx=std::clamp((bx+0.5)*step+brushSignedRandom(state)*step*0.25,0.0,double(w-1));
+                double cy=std::clamp((by+0.5)*step+brushSignedRandom(state)*step*0.25,0.0,double(h-1));
+                auto g=gradient(cx,cy);double theta=std::atan2(g[1],g[0])+std::acos(-1.0)/2;
+                theta+=brushSignedRandom(state)*a[1]*std::acos(-1.0);
+                double dx=double(x)-cx,dy=double(y)-cy,along=dx*std::cos(theta)+dy*std::sin(theta),across=-dx*std::sin(theta)+dy*std::cos(theta);
+                double brush=std::exp(-(along*along+across*across*(1+8*a[0]))/(step*step*0.25));
+                auto q=sample(cx,cy);if(q[3])for(int c=0;c<3;c++)v[c]=v[c]*(1-brush)+q[c]/255.0*brush;
+            }else{
+                double sums[3]={},weight=0;
+                for(int sign:{-1,1}){
+                    double px=x,py=y;
+                    for(int j=0;j<=step;j++){
+                        if(j==0&&sign==1)continue;
+                        auto q=sample(px,py);double wt=(1-double(j)/(step+1))*q[3]/255.0;
+                        for(int c=0;c<3;c++)sums[c]+=q[c]/255.0*wt;
+                        weight+=wt;
+                        auto g=gradient(px,py);double len=std::hypot(g[0],g[1]);
+                        double vx=len>1e-9?-g[1]/len:1,vy=len>1e-9?g[0]/len:0;
+                        px=std::clamp(px+sign*vx*(0.25+a[0]),0.0,double(w-1));
+                        py=std::clamp(py+sign*vy*(0.25+a[0]),0.0,double(h-1));
+                    }
+                }
+                if(weight>0)for(int c=0;c<3;c++)v[c]=sums[c]/weight;
+            }
+            for(int c=0;c<3;c++)next.rgba[4*i+c]=static_cast<unsigned char>(std::lround(255*std::clamp(o[c]/255.0*(1-mix)+v[c]*mix,0.0,1.0)));
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_artistic_effect){
     RETURN->v_int=0;
     try{
@@ -3814,6 +3953,14 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"int","levels");
     QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_stylization,"int","stylizeRaster");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","step");
+    QUERY->add_arg(QUERY,"int","iterations");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_artistic_effect,"int","artisticEffect");
     QUERY->add_arg(QUERY,"float[]","coverage");
