@@ -116,6 +116,7 @@
     "keyframe-motion-path",
     "keyframe-sequence",
     "keyframe-integration",
-    "raster-canvas-buffer"
+    "raster-canvas-buffer",
+    "raster-trim-thumbnail"
   ]
 }
