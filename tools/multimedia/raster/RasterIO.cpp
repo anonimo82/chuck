@@ -2653,6 +2653,78 @@ CK_DLL_MFUN(raster_image_chromatic){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_auto_tone){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||!params||
+           kind<0||kind>4||!std::isfinite(amount)||amount<0||amount>1)return;
+        const int counts[]={1,0,0,0,2};
+        if(API->object->array_float_size(params)!=counts[kind])return;
+        double a[2]={};
+        for(int j=0;j<counts[kind];j++){
+            a[j]=API->object->array_float_get_idx(params,j);if(!std::isfinite(a[j]))return;
+        }
+        if(kind==0&&(a[0]< -1||a[0]>1))return;
+        if(kind==4&&(a[0]<0||a[0]>1||a[1]<0||a[1]>1))return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,p->input.width*p->input.height,coverage,API))return;
+        std::array<double,256> hist{},cdf{};
+        double sum[3]={},weight=0,lo=1,hi=0;
+        auto luma=[](const unsigned char *d){return (0.2126*d[0]+0.7152*d[1]+0.0722*d[2])/255.0;};
+        if(kind>=1&&kind<=3){
+            for(size_t i=0;i<coverage.size();i++){
+                const auto *d=p->input.rgba.data()+4*i;
+                double w=coverage[i]*d[3]/255.0;if(w<=0)continue;
+                weight+=w;
+                for(int k=0;k<3;k++)sum[k]+=w*media_color::srgbDecode(d[k]/255.0);
+                double y=luma(d);lo=std::min(lo,y);hi=std::max(hi,y);
+                hist[std::clamp(int(std::lround(255*y)),0,255)]+=w;
+            }
+            if(weight==0){RETURN->v_int=1;return;}
+        }
+        if(kind==2){
+            double cumulative=0,base=0;bool found=false;
+            for(int j=0;j<256;j++){
+                cumulative+=hist[j];
+                if(!found&&hist[j]>0){base=cumulative;found=true;}
+                cdf[j]=cumulative;
+            }
+            if(weight-base<=1e-12){RETURN->v_int=1;return;}
+            for(auto &v:cdf)v=std::clamp((v-base)/(weight-base),0.0,1.0);
+        }
+        if(kind==3&&hi-lo<=1e-12){RETURN->v_int=1;return;}
+        double gains[3]={1,1,1};
+        if(kind==1){
+            double avg=(sum[0]+sum[1]+sum[2])/3;
+            for(int k=0;k<3;k++)if(sum[k]>1e-12)gains[k]=std::clamp(avg/sum[k],0.25,4.0);
+        }
+        for(size_t i=0;i<coverage.size();i++){
+            double mix=coverage[i]*amount;if(mix==0)continue;
+            auto *d=p->input.rgba.data()+4*i;if(!d[3])continue;
+            double rgb[3]={d[0]/255.0,d[1]/255.0,d[2]/255.0},y=luma(d),target=y;
+            if(kind==2)target=cdf[std::clamp(int(std::lround(y*255)),0,255)];
+            if(kind==3)target=std::clamp((y-lo)/(hi-lo),0.0,1.0);
+            if(kind==4)target=std::clamp(y+a[0]*y*(1-y)*(1-y)*2-a[1]*y*y*(1-y)*2,0.0,1.0);
+            for(int k=0;k<3;k++){
+                double out=rgb[k];
+                if(kind==0){
+                    double gain=std::exp2(k==0?a[0]:k==2?-a[0]:0.0);
+                    out=media_color::srgbEncode(std::clamp(media_color::srgbDecode(rgb[k])*gain,0.0,1.0));
+                }else if(kind==1)out=media_color::srgbEncode(std::clamp(media_color::srgbDecode(rgb[k])*gains[k],0.0,1.0));
+                else out=std::clamp(rgb[k]+target-y,0.0,1.0);
+                d[k]=static_cast<unsigned char>(std::lround(255*std::clamp(rgb[k]*(1-mix)+out*mix,0.0,1.0)));
+            }
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2817,6 +2889,11 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_auto_tone,"int","adjustAutoTone");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_mfun(QUERY,raster_image_chromatic,"int","adjustChroma");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
