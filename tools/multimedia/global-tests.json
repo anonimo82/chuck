@@ -106,6 +106,7 @@
     "value-curves",
     "resource-primitives",
     "file-state",
-    "state-cache"
+    "state-cache",
+    "structural-validation"
   ]
 }

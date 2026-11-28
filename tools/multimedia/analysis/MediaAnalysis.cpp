@@ -518,6 +518,67 @@ CK_DLL_MFUN(cache_remove){
 CK_DLL_MFUN(cache_used){auto *p=cacheState(SELF,API);RETURN->v_int=p?static_cast<t_CKINT>(p->used):-1;}
 CK_DLL_MFUN(cache_count){auto *p=cacheState(SELF,API);RETURN->v_int=p?static_cast<t_CKINT>(p->entries.size()):-1;}
 CK_DLL_MFUN(cache_clear){if(auto *p=cacheState(SELF,API)){p->entries.clear();p->used=0;}}
+// Validation of caller-owned buffers and indexed relationships.
+CK_DLL_SFUN(validate_samples){
+    RETURN->v_int=0;
+    try{
+        auto a=reinterpret_cast<Arr>(GET_NEXT_OBJECT(ARGS));
+        auto low=GET_NEXT_FLOAT(ARGS),high=GET_NEXT_FLOAT(ARGS);
+        if(!a||!std::isfinite(low)||!std::isfinite(high)||low>high)return;
+        auto n=API->object->array_float_size(a);
+        if(n<1||n>4194304)return;
+        for(t_CKINT i=0;i<n;i++){
+            auto v=API->object->array_float_get_idx(a,i);
+            if(!std::isfinite(v)||v<low||v>high)return;
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_SFUN(validate_indices){
+    RETURN->v_int=0;
+    try{
+        auto a=reinterpret_cast<IntArr>(GET_NEXT_OBJECT(ARGS));
+        auto bound=GET_NEXT_INT(ARGS);
+        if(!a||bound<1)return;
+        auto n=API->object->array_int_size(a);
+        if(n<0||n>4194304)return;
+        for(t_CKINT i=0;i<n;i++){
+            auto v=API->object->array_int_get_idx(a,i);
+            if(v<0||v>=bound)return;
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_SFUN(validate_layout){
+    RETURN->v_int=0;
+    auto count=GET_NEXT_INT(ARGS),stride=GET_NEXT_INT(ARGS),length=GET_NEXT_INT(ARGS);
+    if(count<0||stride<=0||length<0||length%stride!=0)return;
+    RETURN->v_int=(length/stride==count);
+}
+CK_DLL_SFUN(validate_parents){
+    RETURN->v_int=0;
+    try{
+        auto a=reinterpret_cast<IntArr>(GET_NEXT_OBJECT(ARGS));
+        if(!a)return;
+        auto n=API->object->array_int_size(a);
+        if(n<0||n>4194304)return;
+        std::vector<t_CKINT> parents(n);
+        std::vector<unsigned char> marks(n,0);
+        for(t_CKINT i=0;i<n;i++){
+            auto p=API->object->array_int_get_idx(a,i);
+            if(p< -1||p>=n||p==i)return;
+            parents[i]=p;
+        }
+        for(t_CKINT i=0;i<n;i++){
+            t_CKINT k=i;
+            while(k!=-1&&marks[k]==0){marks[k]=1;k=parents[k];}
+            if(k!=-1&&marks[k]==1)return;
+            k=i;
+            while(k!=-1&&marks[k]==1){marks[k]=2;k=parents[k];}
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_QUERY(MediaAnalysis){
     QUERY->setname(QUERY,"MediaAnalysis");
     QUERY->begin_class(QUERY,"MediaAnalysis","Object");
@@ -630,5 +691,20 @@ CK_DLL_QUERY(MediaAnalysis){
     QUERY->add_mfun(QUERY,cache_used,"int","usedSamples");
     QUERY->add_mfun(QUERY,cache_count,"int","entryCount");
     QUERY->add_mfun(QUERY,cache_clear,"void","clear");
+    if(!QUERY->end_class(QUERY))return FALSE;
+    QUERY->begin_class(QUERY,"MediaValidation","Object");
+    QUERY->add_sfun(QUERY,validate_samples,"int","samplesInRange");
+    QUERY->add_arg(QUERY,"float[]","inputValues");
+    QUERY->add_arg(QUERY,"float","rangeLow");
+    QUERY->add_arg(QUERY,"float","rangeHigh");
+    QUERY->add_sfun(QUERY,validate_indices,"int","validIndices");
+    QUERY->add_arg(QUERY,"int[]","inputIndices");
+    QUERY->add_arg(QUERY,"int","elementCount");
+    QUERY->add_sfun(QUERY,validate_layout,"int","validLayout");
+    QUERY->add_arg(QUERY,"int","recordCount");
+    QUERY->add_arg(QUERY,"int","recordStride");
+    QUERY->add_arg(QUERY,"int","bufferLength");
+    QUERY->add_sfun(QUERY,validate_parents,"int","validHierarchy");
+    QUERY->add_arg(QUERY,"int[]","parentIndices");
     return QUERY->end_class(QUERY);
 }
