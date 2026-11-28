@@ -167,6 +167,7 @@
     "vector-bezier-tangents",
     "vector-primitive-paths",
     "vector-advanced-paint",
-    "vector-gradient-paint"
+    "vector-gradient-paint",
+    "vector-gradient-resources"
   ]
 }

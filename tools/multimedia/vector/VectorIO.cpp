@@ -1256,6 +1256,37 @@ CK_DLL_MFUN(vector_image_gradient) {
     } catch(...) {}
 }
 
+CK_DLL_MFUN(vector_image_gradient_count) {
+    auto *p=vectorState(SELF,API);
+    RETURN->v_int=p&&p->canvasW?static_cast<t_CKINT>(p->gradients.size()):-1;
+}
+CK_DLL_MFUN(vector_image_compact_gradients) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);
+        if(!p||!p->canvasW) return;
+        auto next=p->shapes; std::vector<std::string> defs;
+        for(size_t i=0;i<p->gradients.size();++i) {
+            std::string old="ckg"+std::to_string(i),reference="url(#"+old+")";
+            bool used=false;
+            for(const auto &item:next) if(item.find(reference)!=std::string::npos) { used=true; break; }
+            if(!used) continue;
+            std::string id="ckg"+std::to_string(defs.size()),replacement="url(#"+id+")";
+            std::string def=p->gradients[i];
+            if(!replaceAttribute(def,"id",id)) return;
+            defs.push_back(std::move(def));
+            if(id!=old) for(auto &item:next) {
+                size_t pos=0;
+                while((pos=item.find(reference,pos))!=std::string::npos) {
+                    item.replace(pos,reference.size(),replacement); pos+=replacement.size();
+                }
+            }
+        }
+        auto removed=p->gradients.size()-defs.size();
+        if(p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs))) RETURN->v_int=static_cast<t_CKINT>(removed);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_get_advanced_paint) {
     RETURN->v_int=0;
     try {
@@ -1585,6 +1616,7 @@ namespace {
 struct EditableParser {
     const std::string &source;
     size_t pos=0,nodes=0;
+    std::vector<std::string> defs;
     void space() { while(pos<source.size()&&(source[pos]==' '||source[pos]=='\n'||source[pos]=='\r'||source[pos]=='\t')) ++pos; }
     bool take(const std::string &s) {
         if(source.compare(pos,s.size(),s)!=0) return false;
@@ -1627,10 +1659,62 @@ struct EditableParser {
         if(tag=="path") return key=="d";
         return false;
     }
-    static bool leafValid(std::string &s,const std::string &tag) {
+    bool gradientReference(const std::string &s,const char *key,double value) {
+        if(value!=-2) return validPaint(value);
+        std::string v;
+        if(!shapeAttribute(s,key,v)) return false;
+        for(size_t i=0;i<defs.size();++i)
+            if(v=="url(#ckg"+std::to_string(i)+")") return true;
+        return false;
+    }
+    bool gradientDefinitions() {
+        while(true) {
+            space(); if(take("</defs>")) return true;
+            if(defs.size()>=256||!take("<")) return false;
+            std::string tag; Attrs a;
+            if(!name(tag)||!attrs(a)||!take(">")) return false;
+            bool linear=tag=="linearGradient";
+            if(!linear&&tag!="radialGradient") return false;
+            std::vector<std::string> keys=linear?std::vector<std::string>{"x1","y1","x2","y2"}:
+                std::vector<std::string>{"cx","cy","r"};
+            std::string id="ckg"+std::to_string(defs.size());
+            std::string header="<"+tag;
+            for(const auto &p:a) header+=" "+p.first+"=\""+p.second+"\"";
+            header+=">";
+            std::string actual;
+            if(a.size()!=keys.size()+1||!shapeAttribute(header,"id",actual)||actual!=id) return false;
+            double g[4]={};
+            for(size_t i=0;i<keys.size();++i)
+                if(!readNumber(header,keys[i],-1,g[i])||!validAlpha(g[i])) return false;
+            if((linear&&g[0]==g[2]&&g[1]==g[3])||(!linear&&g[2]<=0)) return false;
+            auto o=svgStream(); o<<"<"<<tag<<" id=\""<<id<<"\"";
+            for(size_t i=0;i<keys.size();++i) o<<" "<<keys[i]<<"=\""<<g[i]<<"\"";
+            o<<">";
+            double previous=-1; size_t count=0;
+            while(true) {
+                space(); if(take("</"+tag+">")) break;
+                if(++count>256||!take("<stop")) return false;
+                Attrs b;
+                if(!attrs(b)||!take("/>")||b.size()!=3) return false;
+                std::string stop="<stop";
+                for(const auto &p:b) stop+=" "+p.first+"=\""+p.second+"\"";
+                stop+="/>";
+                double offset,alpha,rgb;
+                if(!readNumber(stop,"offset",-1,offset)||!validAlpha(offset)||offset<previous||
+                   !readNumber(stop,"stop-opacity",-1,alpha)||!validAlpha(alpha)||
+                   !readPaint(stop,"stop-color",-1,rgb)||!validPaint(rgb)||rgb<0) return false;
+                previous=offset;
+                o<<"<stop offset=\""<<offset<<"\" stop-color=\""<<paintAttribute(static_cast<t_CKINT>(rgb))
+                 <<"\" stop-opacity=\""<<alpha<<"\"/>";
+            }
+            if(count<2) return false;
+            o<<"</"<<tag<<">"; defs.push_back(o.str());
+        }
+    }
+    bool leafValid(std::string &s,const std::string &tag) {
         ShapeMatrix m; ShapePaint v; std::array<double,4> advanced;
         if(!readAdvancedPaint(s,advanced)||!readTransform(s,m)||!validTransform(m)||!readStyle(s,v)||
-           !validPaint(v[0])||!validPaint(v[2])||!validAlpha(v[1])||
+           !gradientReference(s,"fill",v[0])||!gradientReference(s,"stroke",v[2])||!validAlpha(v[1])||
            !validAlpha(v[3])||!validAlpha(v[5])||!coord(v[4])||v[4]<=0||
            (tag=="line"&&v[0]!=-1)) return false;
         if(tag=="path") {
@@ -1688,6 +1772,7 @@ struct EditableParser {
             else return false;
         }
         if(!ns||!w||!h||view!="0 0 "+std::to_string(w)+" "+std::to_string(h)) return false;
+        space(); if(take("<defs>")&&!gradientDefinitions()) return false;
         while(true) {
             space(); if(take("</svg>")) break;
             std::string shape;
@@ -1701,7 +1786,7 @@ bool adoptEditable(VectorImageState *p,const std::string &svg) {
     if(!p) return false;
     EditableParser parser{svg}; int w=0,h=0; std::vector<std::string> items;
     if(!parser.parse(w,h,items)) return false;
-    if(!p->replaceDocument(w,h,std::move(items),{})) return false;
+    if(!p->replaceDocument(w,h,std::move(items),std::move(parser.defs))) return false;
     p->resetDocumentProperties(); p->reset(); return true;
 }
 }
@@ -2238,6 +2323,8 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","scaleY");
     QUERY->add_arg(QUERY,"float","pivotX");
     QUERY->add_arg(QUERY,"float","pivotY");
+    QUERY->add_mfun(QUERY,vector_image_gradient_count,"int","gradientCount");
+    QUERY->add_mfun(QUERY,vector_image_compact_gradients,"int","compactGradients");
     QUERY->add_mfun(QUERY,vector_image_gradient,"int","setGradient");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","target");
