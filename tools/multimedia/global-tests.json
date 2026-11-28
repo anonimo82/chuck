@@ -143,6 +143,7 @@
     "raster-transform-denoise",
     "raster-procedural-noise",
     "raster-procedural-patterns",
-    "raster-geometric-distortions"
+    "raster-geometric-distortions",
+    "raster-optical-distortions"
   ]
 }
