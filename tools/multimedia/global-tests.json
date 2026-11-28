@@ -115,6 +115,7 @@
     "keyframe-multicomponent",
     "keyframe-motion-path",
     "keyframe-sequence",
-    "keyframe-integration"
+    "keyframe-integration",
+    "raster-canvas-buffer"
   ]
 }
