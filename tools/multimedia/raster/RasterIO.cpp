@@ -2906,6 +2906,82 @@ CK_DLL_MFUN(raster_image_detail_filter){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_transform_denoise){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),levels=GET_NEXT_INT(ARGS);
+        double threshold=GET_NEXT_FLOAT(ARGS),amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>3||levels<1||levels>8||!std::isfinite(threshold)||threshold<0||threshold>1||
+           !std::isfinite(amount)||amount<0||amount>1)return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(n>1048576 || (kind==0&&double((w+7)/8)*((h+7)/8)*6144>100000000.0))return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0||(kind<=1&&threshold==0)){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        const double pi=std::acos(-1.0);
+        for(int channel=0;channel<3;channel++){
+            std::vector<double> plane(n),temp(n),detail(n,0);
+            for(size_t i=0;i<n;i++)plane[i]=src.rgba[i*4+channel]/255.0*src.rgba[i*4+3]/255.0;
+            if(kind==0){
+                double basis[8][8];
+                for(int u=0;u<8;u++)for(int x=0;x<8;x++)basis[u][x]=(u==0?std::sqrt(0.125):0.5)*std::cos(pi*(2*x+1)*u/16);
+                for(size_t by=0;by<h;by+=8)for(size_t bx=0;bx<w;bx+=8){
+                    double block[8][8]={},rows[8][8]={},coef[8][8]={},back[8][8]={};
+                    for(int y=0;y<8;y++)for(int x=0;x<8;x++)block[y][x]=plane[std::min(by+y,h-1)*w+std::min(bx+x,w-1)];
+                    for(int y=0;y<8;y++)for(int u=0;u<8;u++)for(int x=0;x<8;x++)rows[y][u]+=block[y][x]*basis[u][x];
+                    for(int v=0;v<8;v++)for(int u=0;u<8;u++){
+                        for(int y=0;y<8;y++)coef[v][u]+=rows[y][u]*basis[v][y];
+                        if(u||v)coef[v][u]=std::copysign(std::max(0.0,std::abs(coef[v][u])-threshold),coef[v][u]);
+                    }
+                    for(int y=0;y<8;y++)for(int u=0;u<8;u++)for(int v=0;v<8;v++)back[y][u]+=coef[v][u]*basis[v][y];
+                    for(int y=0;y<8&&by+y<h;y++)for(int x=0;x<8&&bx+x<w;x++){
+                        double val=0;for(int u=0;u<8;u++)val+=back[y][u]*basis[u][x];
+                        temp[(by+y)*w+bx+x]=val;
+                    }
+                }
+                plane.swap(temp);
+            }else{
+                auto at=[&](int x,int y){return plane[size_t(std::clamp(y,0,int(h)-1))*w+std::clamp(x,0,int(w)-1)];};
+                for(int lev=0;lev<levels;lev++){
+                    int step=kind==1?(1<<lev):1;
+                    for(int y=0;y<int(h);y++)for(int x=0;x<int(w);x++){
+                        size_t i=size_t(y)*w+x;double v=plane[i],l=at(x-step,y),r=at(x+step,y),u=at(x,y-step),d=at(x,y+step);
+                        if(kind==1){
+                            double low=(4*v+2*(l+r+u+d)+at(x-step,y-step)+at(x+step,y-step)+at(x-step,y+step)+at(x+step,y+step))/16;
+                            double delta=v-low;
+                            detail[i]+=std::copysign(std::max(0.0,std::abs(delta)-threshold),delta);
+                            temp[i]=low;
+                        }else if(kind==2){
+                            double gx=(r-l)/2,gy=(d-u)/2,gxx=r+l-2*v,gyy=d+u-2*v;
+                            double gxy=(at(x+1,y+1)-at(x-1,y+1)-at(x+1,y-1)+at(x-1,y-1))/4;
+                            double norm=gx*gx+gy*gy;
+                            double curvature=norm>1e-12?(gy*gy*gxx-2*gx*gy*gxy+gx*gx*gyy)/norm:(gxx+gyy)/2;
+                            temp[i]=std::clamp(v+0.125*curvature,0.0,1.0);
+                        }else{
+                            double edge=std::max({std::abs(l-v),std::abs(r-v),std::abs(u-v),std::abs(d-v)});
+                            temp[i]=edge>=threshold?(4*v+l+r+u+d)/8:v;
+                        }
+                    }
+                    plane.swap(temp);
+                }
+                if(kind==1)for(size_t i=0;i<n;i++)plane[i]+=detail[i];
+            }
+            for(size_t i=0;i<n;i++){
+                double alpha=src.rgba[i*4+3]/255.0,mix=coverage[i]*amount;
+                if(alpha==0||mix==0)continue;
+                double target=std::clamp(plane[i]/alpha,0.0,1.0);
+                next.rgba[i*4+channel]=static_cast<unsigned char>(std::lround(src.rgba[i*4+channel]*(1-mix)+255*target*mix));
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -3070,6 +3146,12 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_transform_denoise,"int","filterTransform");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","levels");
+    QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_aperture_blur,"int","blurRadiusMap");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","radii");
