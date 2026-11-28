@@ -118,6 +118,7 @@
     "keyframe-integration",
     "raster-canvas-buffer",
     "raster-trim-thumbnail",
-    "raster-layer-model"
+    "raster-layer-model",
+    "raster-layer-groups"
   ]
 }

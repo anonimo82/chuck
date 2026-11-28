@@ -1075,9 +1075,11 @@ struct RasterLayerEntry {
     RasterImageState image;
     std::string name;
     t_CKINT x=0,y=0;
-    bool visible=true,locked=false;
+    bool visible=true,locked=false,group=false;
+    uint64_t id=0,parentId=0;
 };
 struct RasterLayerState {
+    uint64_t nextId=1;
     std::vector<RasterLayerEntry> layers;
     size_t bytes() const {
         size_t n=0;for(const auto &layer:layers)n+=layer.image.input.rgba.size();return n;
@@ -1092,6 +1094,36 @@ RasterLayerState *layerState(Chuck_Object *self,CK_DL_API API){
 bool layerIndex(const RasterLayerState *p,t_CKINT i){return p&&i>=0&&static_cast<size_t>(i)<p->layers.size();}
 bool layerFlag(t_CKINT v){return v==0||v==1;}
 bool layerPosition(t_CKINT v){return v>=-8192&&v<=8192;}
+t_CKINT layerFind(const RasterLayerState *p,uint64_t id){
+    if(!p||!id)return -1;
+    for(size_t i=0;i<p->layers.size();++i)if(p->layers[i].id==id)return static_cast<t_CKINT>(i);
+    return -1;
+}
+bool layerAncestorLocked(const RasterLayerState *p,t_CKINT i){
+    if(!layerIndex(p,i))return true;
+    uint64_t id=p->layers[i].parentId;
+    for(size_t n=0;id&&n<p->layers.size();++n){
+        auto j=layerFind(p,id);
+        if(j<0||p->layers[j].locked)return true;
+        id=p->layers[j].parentId;
+    }
+    return id!=0;
+}
+bool layerEffectiveLocked(const RasterLayerState *p,t_CKINT i){
+    return !layerIndex(p,i)||p->layers[i].locked||layerAncestorLocked(p,i);
+}
+bool layerHasChildren(const RasterLayerState *p,uint64_t id){
+    for(const auto &e:p->layers)if(e.parentId==id)return true;
+    return false;
+}
+bool layerWouldCycle(const RasterLayerState *p,uint64_t child,uint64_t parent){
+    for(size_t n=0;parent&&n<p->layers.size();++n){
+        if(parent==child)return true;
+        auto i=layerFind(p,parent);if(i<0)return true;
+        parent=p->layers[i].parentId;
+    }
+    return parent!=0;
+}
 }
 CK_DLL_CTOR(raster_layers_ctor){
     OBJ_MEMBER_UINT(SELF,rasterLayerOffset)=0;
@@ -1111,30 +1143,30 @@ CK_DLL_MFUN(raster_layers_add){
         auto name=GET_NEXT_STRING_SAFE(ARGS);auto x=GET_NEXT_INT(ARGS),y=GET_NEXT_INT(ARGS);
         auto *src=obj?imageState(obj,API):nullptr;
         if(!p||!src||!src->input.loaded()||p->layers.size()>=layerCountLimit||
-           !layerPosition(x)||!layerPosition(y)||name.size()>4096||
+           !layerPosition(x)||!layerPosition(y)||name.size()>4096||p->nextId==std::numeric_limits<uint64_t>::max()||
            src->input.rgba.size()>layerByteLimit-p->bytes())return;
-        RasterLayerEntry next;next.image=*src;next.name=std::move(name);next.x=x;next.y=y;
-        p->layers.push_back(std::move(next));RETURN->v_int=static_cast<t_CKINT>(p->layers.size()-1);
+        RasterLayerEntry next;next.image=*src;next.name=std::move(name);next.x=x;next.y=y;next.id=p->nextId;
+        p->layers.push_back(std::move(next));++p->nextId;RETURN->v_int=static_cast<t_CKINT>(p->layers.size()-1);
     }catch(...){}
 }
 CK_DLL_MFUN(raster_layers_duplicate){
     RETURN->v_int=-1;
     try{
         auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
-        if(!layerIndex(p,i)||p->layers.size()>=layerCountLimit||
+        if(!layerIndex(p,i)||p->layers[i].group||layerAncestorLocked(p,i)||p->layers.size()>=layerCountLimit||p->nextId==std::numeric_limits<uint64_t>::max()||
            p->layers[i].image.input.rgba.size()>layerByteLimit-p->bytes())return;
-        RasterLayerEntry next=p->layers[i];p->layers.push_back(std::move(next));
+        RasterLayerEntry next=p->layers[i];next.id=p->nextId;p->layers.push_back(std::move(next));++p->nextId;
         RETURN->v_int=static_cast<t_CKINT>(p->layers.size()-1);
     }catch(...){}
 }
 CK_DLL_MFUN(raster_layers_remove){
     RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
-    if(!layerIndex(p,i)||p->layers[i].locked)return;
+    if(layerEffectiveLocked(p,i)||layerHasChildren(p,p->layers[i].id))return;
     p->layers.erase(p->layers.begin()+i);RETURN->v_int=1;
 }
 CK_DLL_MFUN(raster_layers_move){
     RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),j=GET_NEXT_INT(ARGS);
-    if(!layerIndex(p,i)||!layerIndex(p,j)||p->layers[i].locked)return;
+    if(layerEffectiveLocked(p,i)||!layerIndex(p,j)||p->layers[i].parentId!=p->layers[j].parentId)return;
     auto a=p->layers.begin();
     if(i<j)std::rotate(a+i,a+i+1,a+j+1);
     else if(i>j)std::rotate(a+j,a+i,a+i+1);
@@ -1148,7 +1180,7 @@ CK_DLL_MFUN(raster_layers_rename){
     RETURN->v_int=0;
     try{
         auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto name=GET_NEXT_STRING_SAFE(ARGS);
-        if(!layerIndex(p,i)||p->layers[i].locked||name.size()>4096)return;
+        if(layerEffectiveLocked(p,i)||name.size()>4096)return;
         p->layers[i].name=std::move(name);RETURN->v_int=1;
     }catch(...){}
 }
@@ -1158,7 +1190,7 @@ CK_DLL_MFUN(raster_layers_visible){
 }
 CK_DLL_MFUN(raster_layers_set_visible){
     RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),v=GET_NEXT_INT(ARGS);
-    if(!layerIndex(p,i)||!layerFlag(v))return;
+    if(!layerIndex(p,i)||layerAncestorLocked(p,i)||!layerFlag(v))return;
     p->layers[i].visible=v;RETURN->v_int=1;
 }
 CK_DLL_MFUN(raster_layers_locked){
@@ -1167,7 +1199,7 @@ CK_DLL_MFUN(raster_layers_locked){
 }
 CK_DLL_MFUN(raster_layers_set_locked){
     RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),v=GET_NEXT_INT(ARGS);
-    if(!layerIndex(p,i)||!layerFlag(v))return;
+    if(!layerIndex(p,i)||layerAncestorLocked(p,i)||!layerFlag(v))return;
     p->layers[i].locked=v;RETURN->v_int=1;
 }
 CK_DLL_MFUN(raster_layers_position){
@@ -1180,7 +1212,7 @@ CK_DLL_MFUN(raster_layers_position){
 CK_DLL_MFUN(raster_layers_set_position){
     RETURN->v_int=0;auto *p=layerState(SELF,API);
     auto i=GET_NEXT_INT(ARGS),x=GET_NEXT_INT(ARGS),y=GET_NEXT_INT(ARGS);
-    if(!layerIndex(p,i)||p->layers[i].locked||!layerPosition(x)||!layerPosition(y))return;
+    if(layerEffectiveLocked(p,i)||!layerPosition(x)||!layerPosition(y))return;
     p->layers[i].x=x;p->layers[i].y=y;RETURN->v_int=1;
 }
 CK_DLL_MFUN(raster_layers_get_image){
@@ -1188,7 +1220,7 @@ CK_DLL_MFUN(raster_layers_get_image){
     try{
         auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto *obj=GET_NEXT_OBJECT(ARGS);
         auto overwrite=GET_NEXT_INT(ARGS);auto *dst=obj?imageState(obj,API):nullptr;
-        if(!layerIndex(p,i)||!dst||!layerFlag(overwrite)||(!overwrite&&dst->input.loaded()))return;
+        if(!layerIndex(p,i)||p->layers[i].group||!dst||!layerFlag(overwrite)||(!overwrite&&dst->input.loaded()))return;
         RasterImageState next=p->layers[i].image;*dst=std::move(next);RETURN->v_int=1;
     }catch(...){}
 }
@@ -1197,10 +1229,82 @@ CK_DLL_MFUN(raster_layers_set_image){
     try{
         auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto *obj=GET_NEXT_OBJECT(ARGS);
         auto overwrite=GET_NEXT_INT(ARGS);auto *src=obj?imageState(obj,API):nullptr;
-        if(!layerIndex(p,i)||p->layers[i].locked||!src||!src->input.loaded()||overwrite!=1||
+        if(layerEffectiveLocked(p,i)||p->layers[i].group||!src||!src->input.loaded()||overwrite!=1||
            src->input.rgba.size()>layerByteLimit-p->bytes()+p->layers[i].image.input.rgba.size())return;
         RasterImageState next=*src;p->layers[i].image=std::move(next);RETURN->v_int=1;
     }catch(...){}
+}
+CK_DLL_MFUN(raster_layers_add_group){
+    RETURN->v_int=-1;
+    try{
+        auto *p=layerState(SELF,API);auto name=GET_NEXT_STRING_SAFE(ARGS);
+        auto parent=GET_NEXT_INT(ARGS);
+        if(!p||p->layers.size()>=layerCountLimit||name.size()>4096||
+           p->nextId==std::numeric_limits<uint64_t>::max()||parent< -1)return;
+        if(parent>=0&&(!layerIndex(p,parent)||!p->layers[parent].group||layerEffectiveLocked(p,parent)))return;
+        RasterLayerEntry e;e.group=true;e.id=p->nextId;e.name=std::move(name);
+        if(parent>=0)e.parentId=p->layers[parent].id;
+        p->layers.push_back(std::move(e));++p->nextId;
+        RETURN->v_int=static_cast<t_CKINT>(p->layers.size()-1);
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_layers_is_group){
+    auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    RETURN->v_int=layerIndex(p,i)?static_cast<t_CKINT>(p->layers[i].group):-1;
+}
+CK_DLL_MFUN(raster_layers_parent){
+    auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    RETURN->v_int=layerIndex(p,i)?layerFind(p,p->layers[i].parentId):-2;
+}
+CK_DLL_MFUN(raster_layers_set_parent){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS),parent=GET_NEXT_INT(ARGS);
+    if(layerEffectiveLocked(p,i)||parent< -1)return;
+    uint64_t id=0;
+    if(parent>=0){
+        if(!layerIndex(p,parent)||!p->layers[parent].group||layerEffectiveLocked(p,parent))return;
+        id=p->layers[parent].id;
+        if(layerWouldCycle(p,p->layers[i].id,id))return;
+    }
+    p->layers[i].parentId=id;RETURN->v_int=1;
+}
+CK_DLL_MFUN(raster_layers_child_count){
+    RETURN->v_int=-1;auto *p=layerState(SELF,API);auto parent=GET_NEXT_INT(ARGS);
+    if(!p||parent< -1||(parent>=0&&(!layerIndex(p,parent)||!p->layers[parent].group)))return;
+    uint64_t id=parent<0?0:p->layers[parent].id;t_CKINT n=0;
+    for(const auto &e:p->layers)if(e.parentId==id)++n;
+    RETURN->v_int=n;
+}
+CK_DLL_MFUN(raster_layers_child_at){
+    RETURN->v_int=-1;auto *p=layerState(SELF,API);auto parent=GET_NEXT_INT(ARGS),ordinal=GET_NEXT_INT(ARGS);
+    if(!p||parent< -1||ordinal<0||(parent>=0&&(!layerIndex(p,parent)||!p->layers[parent].group)))return;
+    uint64_t id=parent<0?0:p->layers[parent].id;
+    for(size_t i=0;i<p->layers.size();++i)if(p->layers[i].parentId==id){
+        if(ordinal==0){RETURN->v_int=static_cast<t_CKINT>(i);return;}--ordinal;
+    }
+}
+CK_DLL_MFUN(raster_layers_effective_visible){
+    RETURN->v_int=-1;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    if(!layerIndex(p,i))return;
+    for(size_t n=0;n<p->layers.size();++n){
+        const auto &e=p->layers[i];if(!e.visible){RETURN->v_int=0;return;}
+        if(!e.parentId){RETURN->v_int=1;return;}
+        i=layerFind(p,e.parentId);if(i<0)return;
+    }
+}
+CK_DLL_MFUN(raster_layers_effective_locked){
+    auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    RETURN->v_int=layerIndex(p,i)?static_cast<t_CKINT>(layerEffectiveLocked(p,i)):-1;
+}
+CK_DLL_MFUN(raster_layers_world_position){
+    RETURN->v_int=0;auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+    auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    if(!layerIndex(p,i)||!a||API->object->array_int_size(a)!=2)return;
+    t_CKINT x=0,y=0;
+    for(size_t n=0;n<p->layers.size();++n){
+        const auto &e=p->layers[i];x+=e.x;y+=e.y;
+        if(!e.parentId){API->object->array_int_set_idx(a,0,x);API->object->array_int_set_idx(a,1,y);RETURN->v_int=1;return;}
+        i=layerFind(p,e.parentId);if(i<0)return;
+    }
 }
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
@@ -1462,5 +1566,27 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"RasterImage","sourceImage");
     QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_layers_add_group,"int","addGroup");
+    QUERY->add_arg(QUERY,"string","groupName");
+    QUERY->add_arg(QUERY,"int","parentIndex");
+    QUERY->add_mfun(QUERY,raster_layers_is_group,"int","isGroup");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_parent,"int","layerParent");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_set_parent,"int","setLayerParent");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","parentIndex");
+    QUERY->add_mfun(QUERY,raster_layers_child_count,"int","childCount");
+    QUERY->add_arg(QUERY,"int","parentIndex");
+    QUERY->add_mfun(QUERY,raster_layers_child_at,"int","childAt");
+    QUERY->add_arg(QUERY,"int","parentIndex");
+    QUERY->add_arg(QUERY,"int","ordinal");
+    QUERY->add_mfun(QUERY,raster_layers_effective_visible,"int","effectiveVisible");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_effective_locked,"int","effectiveLocked");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_layers_world_position,"int","worldPosition");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int[]","coordinates");
     return QUERY->end_class(QUERY);
 }
