@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "raster-decorative-effects"
+    "raster-decorative-effects",
+    "raster-mapping-projections"
   ]
 }
