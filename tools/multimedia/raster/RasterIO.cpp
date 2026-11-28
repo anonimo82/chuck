@@ -2897,6 +2897,69 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 
 
 
+
+CK_DLL_MFUN(raster_image_luminous_effects){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           !params||API->object->array_float_size(params)!=7||kind<0||kind>6||radius<0||radius>128||
+           !std::isfinite(amount)||amount<0||amount>1)return;
+        double a[7];for(int i=0;i<7;i++){a[i]=API->object->array_float_get_idx(params,i);if(!std::isfinite(a[i])||std::abs(a[i])>8192)return;}
+        if(a[2]<=0||a[3]<0||a[3]>1||a[4]<0||a[4]>1||a[5]<0||a[5]>1||a[6]<0||a[6]>1)return;
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        std::vector<double> blur;
+        if(kind>=2&&kind<=4){
+            std::vector<double> field(n),tmp(n);blur.resize(n);
+            for(size_t i=0;i<n;i++){
+                auto q=src.rgba.data()+4*i;
+                double lum=(0.2126*q[0]+0.7152*q[1]+0.0722*q[2])/255.0,alpha=q[3]/255.0;
+                field[i]=kind==4?alpha:kind==3?std::max(0.0,lum-a[6])*alpha:lum*alpha;
+            }
+            selectionWindow(field,tmp,w,h,int(radius),2,false);
+            selectionWindow(tmp,blur,w,h,int(radius),2,true);
+        }
+        auto alphaAt=[&](double x,double y){return warpSample(src,x,y,0,0)[3]/255.0;};
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=amount*coverage[i];
+            auto *o=src.rgba.data()+4*i;auto *d=next.rgba.data()+4*i;
+            if(mix==0||o[3]==0)continue;
+            double dx=(double(x)-a[0])/a[2],dy=(double(y)-a[1])/a[2],r=std::hypot(dx,dy);
+            double f=0;
+            if(kind==0){
+                double gx=(double(x)-(double(w-1)-a[0]))/a[2],gy=(double(y)-(double(h-1)-a[1]))/a[2];
+                f=std::clamp(std::exp(-r*r*4)+0.35*std::exp(-(gx*gx+gy*gy)*12),0.0,1.0);
+            }else if(kind==1){
+                double angle=std::atan2(dy,dx),ray=0.5+0.5*std::cos(16*angle);
+                f=std::exp(-r*r)*(0.3+0.7*ray*ray);
+            }else if(kind==2||kind==3)f=blur[i];
+            else if(kind==4)f=std::clamp(o[3]/255.0-blur[i],0.0,1.0);
+            else if(kind==5)f=std::clamp((r-a[6])/std::max(1e-6,1-a[6]),0.0,1.0);
+            else{
+                double step=std::max(1,int(radius));
+                f=0.5+0.25*(alphaAt(double(x)+step,y)+alphaAt(x,double(y)+step)-alphaAt(double(x)-step,y)-alphaAt(x,double(y)-step));
+            }
+            for(int c=0;c<3;c++){
+                double old=o[c]/255.0,tint=a[c+3],target;
+                if(kind==5)target=old*(1-f+f*tint);
+                else if(kind==6)target=std::clamp(old+(f-0.5)*tint,0.0,1.0);
+                else if(kind==3)target=std::min(1.0,old+f*tint);
+                else target=1-(1-old)*(1-f*tint);
+                d[c]=static_cast<unsigned char>(std::lround(255*std::clamp(old*(1-mix)+target*mix,0.0,1.0)));
+            }
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_lighting_shadows){
     RETURN->v_int=0;
     try{
@@ -2927,8 +2990,8 @@ CK_DLL_MFUN(raster_image_lighting_shadows){
                 }
                 alpha[y*w+x]=kind==1?1-v:v;
             }
-            selectionWindow(alpha,tmp,w,h,int(radius),0,false);
-            selectionWindow(tmp,blur,w,h,int(radius),0,true);
+            selectionWindow(alpha,tmp,w,h,int(radius),2,false);
+            selectionWindow(tmp,blur,w,h,int(radius),2,true);
             BlendRGB rgb{{a[2],a[3],a[4]}};
             for(size_t i=0;i<n;i++){
                 double mix=amount*coverage[i]*a[5]*blur[i];
@@ -3408,6 +3471,12 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"int","levels");
     QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_luminous_effects,"int","luminousEffect");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_lighting_shadows,"int","lightAndShadow");
     QUERY->add_arg(QUERY,"float[]","coverage");
