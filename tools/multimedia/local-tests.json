@@ -18,6 +18,7 @@
     "vector-offset-inflate",
     "vector-path-morphing",
     "vector-path-masks",
-    "vector-mask-consolidation"
+    "vector-mask-consolidation",
+    "vector-editable-masks"
   ]
 }
