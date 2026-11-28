@@ -2058,8 +2058,8 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_sfun(QUERY,raster_selection_boolean,"int","combineSelections");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
-    QUERY->add_arg(QUERY,"float[]","first");
-    QUERY->add_arg(QUERY,"float[]","second");
+    QUERY->add_arg(QUERY,"float[]","selectionA");
+    QUERY->add_arg(QUERY,"float[]","selectionB");
     QUERY->add_arg(QUERY,"float[]","destination");
     QUERY->add_arg(QUERY,"int","mode");
     QUERY->add_sfun(QUERY, raster_width, "int", "width");
