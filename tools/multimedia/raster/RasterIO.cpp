@@ -880,6 +880,46 @@ CK_DLL_MFUN(raster_image_warp_matrix) {
         });
     }catch(...){}
 }
+
+CK_DLL_MFUN(raster_image_geometric_distortion) {
+    RETURN->v_int=0;
+    try {
+        auto *p=imageState(SELF,API);
+        auto kind=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto filter=GET_NEXT_INT(ARGS),border=GET_NEXT_INT(ARGS);
+        if(!p||!p->input.loaded()||kind<0||kind>7||!params||
+           API->object->array_float_size(params)!=5||filter<0||filter>1||border<0||border>1)return;
+        double a[5];
+        for(int i=0;i<5;i++){a[i]=API->object->array_float_get_idx(params,i);if(!std::isfinite(a[i])||std::abs(a[i])>10000)return;}
+        const double cx=a[0],cy=a[1],radius=a[2],strength=a[3],frequency=a[4];
+        if(radius<=0||radius<1e-6||std::abs(strength)>100||frequency<0||frequency>100)return;
+        if(strength==0){RETURN->v_int=1;return;}
+        const auto w=p->input.width,h=p->input.height;
+        RETURN->v_int=warpRaster(p,w,h,filter,border,[&](double x,double y,double &sx,double &sy){
+            double dx=x-cx,dy=y-cy,r=std::hypot(dx,dy)/radius;
+            sx=x;sy=y;
+            if(kind==0||kind==1||kind==2){
+                double k=kind==0?std::abs(strength):kind==1?-std::abs(strength):strength;
+                double scale=1+k*r*r+(kind==2?frequency*r*r*r*r:0);
+                sx=cx+dx*scale;sy=cy+dy*scale;
+            }else if(kind==3){
+                sx=x+strength*std::sin(dy/radius*frequency);
+            }else if(kind==4){
+                if(r>0){double shift=strength*std::sin(r*frequency);sx=x+dx/(r*radius)*shift;sy=y+dy/(r*radius)*shift;}
+            }else if(kind==5&&r<1){
+                double t=strength*(1-r)*(1-r),c=std::cos(t),s=std::sin(t);
+                sx=cx+c*dx-s*dy;sy=cy+s*dx+c*dy;
+            }else if(kind==6&&r>0&&r<1){
+                double scale=std::exp(strength*(1-r));sx=cx+dx*scale;sy=cy+dy*scale;
+            }else if(kind==7){
+                sx=x+strength*std::sin(std::floor(y)*frequency);
+            }
+            return std::isfinite(sx)&&std::isfinite(sy);
+        });
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_warp_displacement) {
     RETURN->v_int=0;
     try {
@@ -3483,6 +3523,11 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
     QUERY->add_arg(QUERY,"float[]","inverseMatrix");
+    QUERY->add_arg(QUERY,"int","filter");
+    QUERY->add_arg(QUERY,"int","border");
+    QUERY->add_mfun(QUERY,raster_image_geometric_distortion,"int","distortGeometry");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"int","filter");
     QUERY->add_arg(QUERY,"int","border");
     QUERY->add_mfun(QUERY,raster_image_warp_displacement,"int","warpDisplacement");
