@@ -2809,6 +2809,103 @@ CK_DLL_MFUN(raster_image_spatial_filter){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_aperture_blur){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto radii=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           !selectionArray(radii,p->input.width,p->input.height,API)||kind<0||kind>2||
+           radius<1||radius>32||!std::isfinite(amount)||amount<0||amount>1)return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        std::vector<double> coverage,field;
+        if(!readSelection(mask,n,coverage,API)||!readSelection(radii,n,field,API))return;
+        double cost=0;
+        for(size_t i=0;i<n;i++)if(coverage[i]>0&&field[i]>0){
+            double r=std::ceil(field[i]*radius);cost+=(2*r+1)*(2*r+1);
+            if(cost>100000000.0)return;
+        }
+        RasterPixels src=p->input;
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=amount*coverage[i],r=field[i]*radius;
+            if(mix==0||r==0)continue;
+            int extent=int(std::ceil(r));
+            double sum[3]={},alpha=0,weight=0;
+            for(int dy=-extent;dy<=extent;dy++)for(int dx=-extent;dx<=extent;dx++){
+                double dist=std::hypot(double(dx),double(dy)),v=1;
+                if(kind==1&&dist>r)continue;
+                if(kind==2&&std::abs(dx)+std::abs(dy)>r)continue;
+                if(kind==0){double sigma=std::max(r/2,0.01);v=std::exp(-dist*dist/(2*sigma*sigma));}
+                auto q=warpSample(src,double(x)+dx,double(y)+dy,0,1);
+                double qa=q[3]/255.0;weight+=v;alpha+=v*qa;
+                for(int k=0;k<3;k++)sum[k]+=v*qa*q[k]/255.0;
+            }
+            const auto *o=src.rgba.data()+4*i;auto *d=p->input.rgba.data()+4*i;
+            double oldA=o[3]/255.0,newA=alpha/weight,outA=oldA*(1-mix)+newA*mix;
+            for(int k=0;k<3;k++){
+                double out=outA>0?(o[k]/255.0*oldA*(1-mix)+sum[k]/weight*mix)/outA:0;
+                d[k]=static_cast<unsigned char>(std::lround(255*std::clamp(out,0.0,1.0)));
+            }
+            d[3]=static_cast<unsigned char>(std::lround(255*std::clamp(outA,0.0,1.0)));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(raster_image_detail_filter){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),stride=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>3||stride<1||stride>32||!std::isfinite(amount)||amount<0||amount>1)return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(n>100000000/9)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        RasterPixels src=p->input;
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=amount*coverage[i];if(mix==0)continue;
+            const auto *o=src.rgba.data()+4*i;if(!o[3])continue;
+            auto *d=p->input.rgba.data()+4*i;
+            auto sample=[&](int dx,int dy){return warpSample(src,double(x)+dx*stride,double(y)+dy*stride,0,1);};
+            double total[3]={},weight=0;
+            if(kind==2){
+                const int pairs[4][2]={{1,0},{0,1},{1,1},{1,-1}};
+                for(auto &pair:pairs){
+                    auto a=sample(pair[0],pair[1]),b=sample(-pair[0],-pair[1]);
+                    double da=0,db=0;
+                    for(int k=0;k<3;k++){da+=std::abs(int(a[k])-int(o[k]));db+=std::abs(int(b[k])-int(o[k]));}
+                    auto q=(!a[3]||(b[3]&&db<da))?b:a;
+                    double v=q[3]/255.0;weight+=v;for(int k=0;k<3;k++)total[k]+=v*q[k];
+                }
+            }else if(kind==3){
+                if(y%2==0)continue;
+                auto a=sample(0,-1),b=sample(0,1);
+                for(auto q:{a,b}){double v=q[3]/255.0;weight+=v;for(int k=0;k<3;k++)total[k]+=v*q[k];}
+            }else{
+                const int kernel[3]={1,2,1};
+                for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                    auto q=sample(dx,dy);double v=kernel[dx+1]*kernel[dy+1]*q[3]/255.0;
+                    weight+=v;for(int k=0;k<3;k++)total[k]+=v*q[k];
+                }
+            }
+            if(weight<=0)continue;
+            for(int k=0;k<3;k++){
+                double target=total[k]/weight;
+                if(kind==1)target=128+o[k]-target;
+                d[k]=static_cast<unsigned char>(std::lround(std::clamp(o[k]*(1-mix)+std::clamp(target,0.0,255.0)*mix,0.0,255.0)));
+            }
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -2973,6 +3070,17 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_aperture_blur,"int","blurRadiusMap");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"float[]","radii");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_detail_filter,"int","filterDetail");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","stride");
+    QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_spatial_filter,"int","filterSpatial");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");
