@@ -161,3 +161,7 @@ Reuse VectorImage's existing editable path commands (`addPath`, `getPath`, `setP
 ### Brush dynamics
 
 `RasterImage.brushDynamics(RasterImage brush, float[] stamps, int seed, int mode, int filter)` accepts consecutive 13-float records: x, y, scaleX, scaleY, angle (radians), opacity, hardness, force, flow, red, green, blue, scatter (pixels). Opacity, force and flow multiply; RGB factors modulate the tip, and hardness below 1 applies radial feathering. Scatter is seeded square-distributed jitter per axis. The caller controls spacing, simulated pressure, velocity, direction and progression by generating records using ChucK or existing control/keyframe APIs. Same seed and inputs reproduce the jitter. All records are validated before painting. Limits match brushStroke (16384 stamps, 100M estimated samples). No automatic keyframe binding or GIMP-identical pressure model is implied.
+
+### Smudge and ink
+
+`RasterImage.smudgeStroke(float[] coordinates, float radius, float strength, float pickup)` initializes a premultiplied color reservoir at the first center, then drags it along subsequent explicit centers with radial falloff. Pickup mixes the pre-stamp center color into the reservoir for the next stamp. Centers must be inside the image; radius 0.5–256, strength/pickup 0–1. `createInkTip(int width, int height, int red, int green, int blue, int overwrite)` creates a 4x4 supersampled elliptical RGBA tip, up to 1024 per axis, for brushStroke/brushDynamics. This is a procedural nib rather than a physical ink simulator. Path sampling remains caller-driven.
