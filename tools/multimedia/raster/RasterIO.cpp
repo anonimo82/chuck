@@ -2906,6 +2906,75 @@ CK_DLL_MFUN(raster_image_spatial_filter){
 
 
 
+
+CK_DLL_MFUN(raster_image_decorative_effect){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),radius=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           kind<0||kind>9||radius<1||radius>8192||!params||API->object->array_float_size(params)!=5||
+           !media_color::unit(amount))return;
+        double a[5];for(int c=0;c<5;c++){a[c]=API->object->array_float_get_idx(params,c);if(!media_color::unit(a[c]))return;}
+        const size_t w=p->input.width,h=p->input.height,n=w*h;
+        std::vector<double> coverage;if(!readSelection(mask,n,coverage,API))return;
+        if(amount==0){RETURN->v_int=1;return;}
+        RasterPixels src=p->input,next=src;
+        auto heightAt=[&](double x,double y){auto q=warpSample(src,x,y,1,1);return q[3]/255.0*(0.2126*q[0]+0.7152*q[1]+0.0722*q[2])/255.0;};
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;if(mix==0)continue;
+            auto o=src.rgba.data()+4*i;auto d=next.rgba.data()+4*i;
+            double edge=double(std::min({x,y,w-1-x,h-1-y}));
+            double rgb[3]={o[0]/255.0,o[1]/255.0,o[2]/255.0};
+            if(kind==2){
+                double r=std::min(double(radius),0.5*std::min(w,h));
+                double dx=std::max(0.0,std::abs(double(x)-(w-1)/2.0)-(w/2.0-r));
+                double dy=std::max(0.0,std::abs(double(y)-(h-1)/2.0)-(h/2.0-r));
+                double cov=std::clamp(r+0.5-std::hypot(dx,dy),0.0,1.0);
+                d[3]=static_cast<unsigned char>(std::lround(o[3]*(1-mix+mix*cov)));
+                continue;
+            }
+            if(kind==0||kind==1||kind==4){
+                double f=kind==1?std::clamp(1-edge/radius,0.0,1.0):(edge<radius?1:0);
+                if(kind==4&&f>0){
+                    bool hole=(x%std::max(2,int(radius)*2)==0)&&(y< size_t(radius)||h-1-y<size_t(radius));
+                    if(hole){d[3]=static_cast<unsigned char>(std::lround(o[3]*(1-mix)));continue;}
+                }
+                blendPixel(d,BlendRGB{{a[0],a[1],a[2]}},f*a[3]*mix,0);continue;
+            }
+            if(o[3]==0)continue;
+            double v[3]={rgb[0],rgb[1],rgb[2]};
+            if(kind==3){
+                double l=0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
+                double dx=(double(x)-(w-1)/2.0)/std::max(1.0,w/2.0),dy=(double(y)-(h-1)/2.0)/std::max(1.0,h/2.0);
+                uint64_t state=media_noise::hash(int64_t(x),int64_t(y),0,uint64_t(seed));
+                double f=1-a[3]*std::min(1.0,dx*dx+dy*dy),noise=brushSignedRandom(state)*a[4]*0.1;
+                for(int c=0;c<3;c++)v[c]=std::clamp((l*(0.5+0.5*a[c])+noise)*f,0.0,1.0);
+            }else if(kind==5||kind==6){
+                double noise=media_noise::perlin(double(x)/radius,double(y)/radius,0,uint64_t(seed));
+                double f=std::clamp(0.5+0.5*noise,0.0,1.0);
+                if(kind==6)f=std::clamp((f-a[4])*4,0.0,1.0);
+                f*=a[3];
+                for(int c=0;c<3;c++)v[c]=rgb[c]*(1-f)+a[c]*f;
+            }else{
+                double gx=heightAt(double(x)+1,y)-heightAt(double(x)-1,y);
+                double gy=heightAt(x,double(y)+1)-heightAt(x,double(y)-1);
+                double slope=std::clamp((gx+gy)*a[3]*2,-1.0,1.0),l=heightAt(x,y);
+                for(int c=0;c<3;c++){
+                    if(kind==7)v[c]=std::clamp(a[c]*(0.5+0.5*l)-slope*0.5,0.0,1.0);
+                    else if(kind==8)v[c]=std::clamp(a[c]*(0.5+0.5*std::cos(l*12+slope*4)),0.0,1.0);
+                    else v[c]=std::clamp(rgb[c]+slope*a[c],0.0,1.0);
+                }
+            }
+            for(int c=0;c<3;c++)d[c]=static_cast<unsigned char>(std::lround(255*std::clamp(rgb[c]*(1-mix)+v[c]*mix,0.0,1.0)));
+        }
+        p->input=std::move(next);RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_MFUN(raster_image_stylization){
     RETURN->v_int=0;
     try{
@@ -3953,6 +4022,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"int","levels");
     QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,raster_image_decorative_effect,"int","decorativeEffect");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","radius");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"float[]","parameters");
     QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_stylization,"int","stylizeRaster");
     QUERY->add_arg(QUERY,"float[]","coverage");
