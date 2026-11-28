@@ -96,6 +96,11 @@ struct VectorImageState {
     Handle handle{nullptr,g_object_unref};
     std::string markup;
     int canvasW=0,canvasH=0;
+    double fps=24.0, duration=0.0;
+    std::string title, description;
+    void resetDocumentProperties() noexcept {
+        fps=24.0; duration=0.0; title.clear(); description.clear();
+    }
     std::vector<std::string> shapes;
     std::array<double,6> controls{{0,0,1,1,0,1}};
     void reset() { controls={{0,0,1,1,0,1}}; }
@@ -108,7 +113,7 @@ struct VectorImageState {
         handle=std::move(candidate);
         markup=std::move(copy);
         canvasW=canvasH=0; shapes.clear();
-        reset();
+        resetDocumentProperties(); reset();
         return true;
     }
     bool loadFile(const std::string &path) {
@@ -256,7 +261,7 @@ CK_DLL_MFUN(vector_image_reset) {
     if(auto *p=vectorState(SELF,API)) p->reset();
 }
 CK_DLL_MFUN(vector_image_clear) {
-    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->canvasW=p->canvasH=0; p->reset(); }
+    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->canvasW=p->canvasH=0; p->resetDocumentProperties(); p->reset(); }
 }
 CK_DLL_MFUN(vector_image_get_x) {
     RETURN->v_float=vectorGet(vectorState(SELF,API),0);
@@ -316,7 +321,7 @@ CK_DLL_MFUN(vector_image_create) {
     try {
         auto *p=vectorState(SELF,API); auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
         if(p && w>=1 && w<=4096 && h>=1 && h<=4096 && p->replaceShapes(w,h,{})) {
-            p->reset(); RETURN->v_int=1;
+            p->resetDocumentProperties(); p->reset(); RETURN->v_int=1;
         }
     } catch(...) {}
 }
@@ -678,6 +683,38 @@ bool composeTransform(VectorImageState *p,t_CKINT index,const ShapeMatrix &op) {
     return setTransform(p,index,next);
 }
 }
+CK_DLL_MFUN(vector_image_fps) {
+    auto *p=vectorState(SELF,API); RETURN->v_float=p&&p->handle?p->fps:-1;
+}
+CK_DLL_MFUN(vector_image_duration) {
+    auto *p=vectorState(SELF,API); RETURN->v_float=p&&p->handle?p->duration:-1;
+}
+CK_DLL_MFUN(vector_image_set_timing) {
+    RETURN->v_int=0;
+    auto *p=vectorState(SELF,API);
+    double fps=GET_NEXT_FLOAT(ARGS),seconds=GET_NEXT_FLOAT(ARGS);
+    if(!p||!p->handle||!std::isfinite(fps)||!std::isfinite(seconds)||
+       fps<0.001||fps>1000||seconds<0||seconds>86400) return;
+    p->fps=fps; p->duration=seconds; RETURN->v_int=1;
+}
+CK_DLL_MFUN(vector_image_title) {
+    auto *p=vectorState(SELF,API);
+    RETURN->v_string=API->object->create_string(VM,p&&p->handle?p->title.c_str():"",FALSE);
+}
+CK_DLL_MFUN(vector_image_description) {
+    auto *p=vectorState(SELF,API);
+    RETURN->v_string=API->object->create_string(VM,p&&p->handle?p->description.c_str():"",FALSE);
+}
+CK_DLL_MFUN(vector_image_set_metadata) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto title=GET_NEXT_STRING_SAFE(ARGS),desc=GET_NEXT_STRING_SAFE(ARGS);
+        if(!p||!p->handle||title.size()>4096||desc.size()>65536) return;
+        p->title.swap(title); p->description.swap(desc); RETURN->v_int=1;
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_width) {
     auto *p=vectorState(SELF,API); RETURN->v_int=p&&p->canvasW?p->canvasW:-1;
 }
@@ -704,6 +741,8 @@ CK_DLL_MFUN(vector_image_copy_from) {
         next.shapes=src->shapes;
         next.canvasW=src->canvasW; next.canvasH=src->canvasH;
         next.controls=src->controls;
+        next.fps=src->fps; next.duration=src->duration;
+        next.title=src->title; next.description=src->description;
         *p=std::move(next);
         RETURN->v_int=1;
     } catch(...) {}
@@ -1093,7 +1132,7 @@ bool adoptEditable(VectorImageState *p,const std::string &svg) {
     EditableParser parser{svg}; int w=0,h=0; std::vector<std::string> items;
     if(!parser.parse(w,h,items)) return false;
     if(!p->replaceShapes(w,h,std::move(items))) return false;
-    p->reset(); return true;
+    p->resetDocumentProperties(); p->reset(); return true;
 }
 }
 CK_DLL_MFUN(vector_image_set_editable_svg) {
@@ -1171,7 +1210,7 @@ CK_DLL_MFUN(vector_image_waveform) {
             o<<"M "<<x<<' '<<top<<" H "<<x+step<<" V "<<bottom<<" H "<<x<<" Z ";
         }
         o<<"\""<<style(rgb,alpha,false)<<"/>";
-        if(p->replaceShapes(w,h,{o.str()})) { p->reset(); RETURN->v_int=1; }
+        if(p->replaceShapes(w,h,{o.str()})) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_alpha) {
@@ -1226,7 +1265,7 @@ CK_DLL_MFUN(vector_image_import_selection) {
         }
         std::vector<std::string> shapes;
         if(runs)shapes.push_back("<path d=\""+o.str()+"\""+style(rgb,alpha,false)+"/>");
-        if(p->replaceShapes(w,h,std::move(shapes))){p->reset();RETURN->v_int=1;}
+        if(p->replaceShapes(w,h,std::move(shapes))){p->resetDocumentProperties(); p->reset(); RETURN->v_int=1;}
     }catch(...){}
 }
 
@@ -1262,7 +1301,7 @@ CK_DLL_MFUN(vector_image_import_pixels) {
             }
             x=end;
         }
-        if(p->replaceShapes(w,h,std::move(shapes))) { p->reset(); RETURN->v_int=1; }
+        if(p->replaceShapes(w,h,std::move(shapes))) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_import_triangles) {
@@ -1290,7 +1329,7 @@ CK_DLL_MFUN(vector_image_import_triangles) {
             o<<"\""<<style(static_cast<t_CKINT>(rgb),1.0,false)<<"/>";
             shapes.push_back(o.str());
         }
-        if(p->replaceShapes(w,h,std::move(shapes))) { p->reset(); RETURN->v_int=1; }
+        if(p->replaceShapes(w,h,std::move(shapes))) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_export_pitches) {
@@ -1377,7 +1416,7 @@ CK_DLL_MFUN(vector_image_import_rects) {
              <<"\" height=\""<<v[3]<<"\""<<style(static_cast<t_CKINT>(v[4]),v[5],false)<<"/>";
             shapes.push_back(o.str());
         }
-        if(p->replaceShapes(w,h,std::move(shapes))) { p->reset(); RETURN->v_int=1; }
+        if(p->replaceShapes(w,h,std::move(shapes))) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_audio_samples) {
@@ -1467,6 +1506,16 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float[]","bounds");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_fps,"float","fps");
+    QUERY->add_mfun(QUERY,vector_image_duration,"float","durationSeconds");
+    QUERY->add_mfun(QUERY,vector_image_set_timing,"int","setTiming");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"float","seconds");
+    QUERY->add_mfun(QUERY,vector_image_title,"string","title");
+    QUERY->add_mfun(QUERY,vector_image_description,"string","description");
+    QUERY->add_mfun(QUERY,vector_image_set_metadata,"int","setMetadata");
+    QUERY->add_arg(QUERY,"string","title");
+    QUERY->add_arg(QUERY,"string","description");
     QUERY->add_mfun(QUERY,vector_image_width,"int","width");
     QUERY->add_mfun(QUERY,vector_image_height,"int","height");
     QUERY->add_mfun(QUERY,vector_image_resize_canvas,"int","resizeCanvas");

@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "vector-document-foundation"
+    "vector-document-foundation",
+    "vector-document-properties"
   ]
 }
