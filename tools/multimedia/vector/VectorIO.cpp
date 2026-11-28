@@ -1256,6 +1256,118 @@ CK_DLL_MFUN(vector_image_gradient) {
     } catch(...) {}
 }
 
+namespace {
+struct GradientData {
+    int kind=0;
+    std::vector<double> geometry,stops;
+};
+bool readGradient(VectorImageState *p,t_CKINT index,t_CKINT target,GradientData &out,size_t &resource) {
+    auto *s=shapeAt(p,index);
+    if(!s||target<0||target>1||shapeTag(*s)=="g") return false;
+    std::string value;
+    if(!shapeAttribute(*s,target==0?"fill":"stroke",value)) return false;
+    for(resource=0;resource<p->gradients.size();++resource)
+        if(value=="url(#ckg"+std::to_string(resource)+")") break;
+    if(resource==p->gradients.size()) return false;
+    const auto &def=p->gradients[resource];
+    out.kind=def.compare(0,15,"<linearGradient")==0?0:1;
+    std::vector<std::string> keys=out.kind==0?std::vector<std::string>{"x1","y1","x2","y2"}:
+        std::vector<std::string>{"cx","cy","r"};
+    for(const auto &key:keys) {
+        double v;
+        if(!readNumber(def,key,-1,v)||!validAlpha(v)) return false;
+        out.geometry.push_back(v);
+    }
+    size_t pos=0;
+    while((pos=def.find("<stop ",pos))!=std::string::npos) {
+        auto end=def.find("/>",pos);
+        if(end==std::string::npos) return false;
+        auto stop=def.substr(pos,end+2-pos); double offset,rgb,alpha;
+        if(!readNumber(stop,"offset",-1,offset)||!validAlpha(offset)||
+           !readPaint(stop,"stop-color",-1,rgb)||!validPaint(rgb)||rgb<0||
+           !readNumber(stop,"stop-opacity",-1,alpha)||!validAlpha(alpha)) return false;
+        out.stops.insert(out.stops.end(),{offset,rgb,alpha}); pos=end+2;
+    }
+    return out.stops.size()>=6;
+}
+bool writeGradient(VectorImageState *p,t_CKINT index,t_CKINT target,size_t resource,const GradientData &d) {
+    auto next=p->shapes; auto defs=p->gradients;
+    std::string id="ckg"+std::to_string(resource),reference="url(#"+id+")";
+    size_t uses=0;
+    for(const auto &item:next) {
+        size_t pos=0;
+        while((pos=item.find(reference,pos))!=std::string::npos) { ++uses; pos+=reference.size(); }
+    }
+    // Copy on write only when shared; repeated edits of a unique resource do not grow the table.
+    if(uses>1) {
+        if(defs.size()>=256) return false;
+        resource=defs.size(); id="ckg"+std::to_string(resource); defs.emplace_back();
+    }
+    auto o=svgStream(); const auto &g=d.geometry;
+    if(d.kind==0) o<<"<linearGradient id=\""<<id<<"\" x1=\""<<g[0]<<"\" y1=\""<<g[1]<<"\" x2=\""<<g[2]<<"\" y2=\""<<g[3]<<"\">";
+    else o<<"<radialGradient id=\""<<id<<"\" cx=\""<<g[0]<<"\" cy=\""<<g[1]<<"\" r=\""<<g[2]<<"\">";
+    for(size_t k=0;k<d.stops.size();k+=3)
+        o<<"<stop offset=\""<<d.stops[k]<<"\" stop-color=\""<<paintAttribute(static_cast<t_CKINT>(d.stops[k+1]))
+         <<"\" stop-opacity=\""<<d.stops[k+2]<<"\"/>";
+    o<<(d.kind==0?"</linearGradient>":"</radialGradient>");
+    defs[resource]=o.str();
+    if(!putAttribute(next[index],target==0?"fill":"stroke","url(#"+id+")")) return false;
+    return p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs));
+}
+}
+CK_DLL_MFUN(vector_image_gradient_kind) {
+    RETURN->v_int=-1;
+    try { auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS);
+        GradientData d; size_t r; if(readGradient(p,i,t,d,r)) RETURN->v_int=d.kind;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_gradient_stop_count) {
+    RETURN->v_int=-1;
+    try { auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS);
+        GradientData d; size_t r; if(readGradient(p,i,t,d,r)) RETURN->v_int=static_cast<t_CKINT>(d.stops.size()/3);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_get_gradient_data) {
+    RETURN->v_int=0;
+    try { auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS),part=GET_NEXT_INT(ARGS);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        GradientData d; size_t r;
+        if(!out||(part!=0&&part!=1)||!readGradient(p,i,t,d,r)) return;
+        const auto &v=part==0?d.geometry:d.stops;
+        if(API->object->array_float_size(out)!=static_cast<t_CKINT>(v.size())) return;
+        for(size_t k=0;k<v.size();++k) API->object->array_float_set_idx(out,k,v[k]);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_gradient_stop) {
+    RETURN->v_int=0;
+    try { auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS),stop=GET_NEXT_INT(ARGS);
+        double offset=GET_NEXT_FLOAT(ARGS); auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
+        GradientData d; size_t r;
+        if(!validAlpha(offset)||rgb<0||!validPaint(rgb)||!validAlpha(alpha)||!readGradient(p,i,t,d,r)||
+           stop<0||static_cast<size_t>(stop)>=d.stops.size()/3) return;
+        size_t k=static_cast<size_t>(stop)*3;
+        if((k&&offset<d.stops[k-3])||(k+3<d.stops.size()&&offset>d.stops[k+3])) return;
+        d.stops[k]=offset; d.stops[k+1]=rgb; d.stops[k+2]=alpha;
+        RETURN->v_int=writeGradient(p,i,t,r,d);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_gradient_geometry) {
+    RETURN->v_int=0;
+    try { auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),t=GET_NEXT_INT(ARGS);
+        auto in=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        GradientData d; size_t r;
+        if(!in||!readGradient(p,i,t,d,r)||API->object->array_float_size(in)!=static_cast<t_CKINT>(d.geometry.size())) return;
+        for(size_t k=0;k<d.geometry.size();++k) {
+            double v=API->object->array_float_get_idx(in,k);
+            if(!validAlpha(v)) return; d.geometry[k]=v;
+        }
+        const auto &g=d.geometry;
+        if((d.kind==0&&g[0]==g[2]&&g[1]==g[3])||(d.kind==1&&g[2]<=0)) return;
+        RETURN->v_int=writeGradient(p,i,t,r,d);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_gradient_count) {
     auto *p=vectorState(SELF,API);
     RETURN->v_int=p&&p->canvasW?static_cast<t_CKINT>(p->gradients.size()):-1;
@@ -2323,6 +2435,28 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","scaleY");
     QUERY->add_arg(QUERY,"float","pivotX");
     QUERY->add_arg(QUERY,"float","pivotY");
+    QUERY->add_mfun(QUERY,vector_image_gradient_kind,"int","gradientKind");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_mfun(QUERY,vector_image_gradient_stop_count,"int","gradientStopCount");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_mfun(QUERY,vector_image_get_gradient_data,"int","getGradientData");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"int","part");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,vector_image_set_gradient_stop,"int","setGradientStop");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"int","stop");
+    QUERY->add_arg(QUERY,"float","offset");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_set_gradient_geometry,"int","setGradientGeometry");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"float[]","geometry");
     QUERY->add_mfun(QUERY,vector_image_gradient_count,"int","gradientCount");
     QUERY->add_mfun(QUERY,vector_image_compact_gradients,"int","compactGradients");
     QUERY->add_mfun(QUERY,vector_image_gradient,"int","setGradient");
