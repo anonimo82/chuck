@@ -193,3 +193,7 @@ Reuse VectorImage's existing editable path commands (`addPath`, `getPath`, `setP
 ### Automatic tone
 
 `adjustAutoTone(float[] coverage, int kind, float amount, float[] parameters)` preserves alpha and controls. Kinds: 0 relative warmth [bias -1..1], opposing red/blue gains in linear light (not Kelvin or chromatic adaptation); 1 gray-world white balance []; 2 weighted luma histogram equalization []; 3 weighted selection luma min/max normalization []; 4 shadows/highlights [shadowLift,highlightReduction] both 0..1. Statistics weight selection and alpha, flat or empty selections are no-ops, white-balance gains limited to 0.25–4. Luma corrections apply a common encoded RGB offset with gamut clipping. Shadows/highlights are global tonal curves applied locally by coverage, not spatially adaptive recovery. Amount 0..1. No ICC or HDR.
+
+### Spatial filters
+
+`filterSpatial(float[] coverage, int kind, int radius, float amount, float[] parameters)` uses a snapshot, clamp borders, radius 1–32 and a 100M sample budget. Kinds: 0 Gaussian [sigma]; 1 selective Gaussian [sigma,RGBDistanceThreshold]; 2 median [threshold]; 3 linear motion [angleRadians]; 4 rotational [centerX,centerY,angleRadians]; 5 zoom [centerX,centerY,fraction]; 6 pixelate []; 7 bilateral [spatialSigma,rangeSigma]; 8 unsharp [sigma]. Blur/pixelate interpolate premultiplied alpha; median/unsharp preserve alpha. Coverage and amount mix the result. Pixelation uses origin-aligned block means. No bokeh, depth maps, wavelet or curvature-flow equivalence is claimed.
