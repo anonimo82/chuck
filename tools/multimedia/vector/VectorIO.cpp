@@ -1158,6 +1158,81 @@ CK_DLL_MFUN(vector_image_has_path_mask) {
     } catch(...) {}
 }
 
+namespace {
+bool maskResource(VectorImageState *p,t_CKINT index,size_t &resource,bool &clip) {
+    auto *s=shapeAt(p,index); std::string value;
+    if(!s||shapeTag(*s)=="g") return false;
+    clip=shapeAttribute(*s,"clip-path",value);
+    if(!clip&&!shapeAttribute(*s,"mask",value)) return false;
+    for(resource=0;resource<p->masks.size();++resource)
+        if(value=="url(#ckm"+std::to_string(resource)+")") return true;
+    return false;
+}
+}
+CK_DLL_MFUN(vector_image_invert_path_mask) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
+        size_t resource; bool clip;
+        if(!maskResource(p,index,resource,clip)||p->masks.size()>=256) return;
+        const auto &old=p->masks[resource];
+        auto start=old.find("<path "),end=old.find("/>",start);
+        if(start==std::string::npos||end==std::string::npos) return;
+        // Only ordinary generated masks are accepted; inversion is one-shot.
+        if(old.find("<rect ")!=std::string::npos) return;
+        auto path=old.substr(start,end+2-start); std::string d,canonical;
+        if(!shapeAttribute(path,"d",d)||!canonicalPath(d,canonical)) return;
+        double rgb=16777215,alpha=1;
+        if(!clip&&(!readPaint(path,"fill",16777215,rgb)||!validPaint(rgb)||rgb<0||
+                   !readNumber(path,"fill-opacity",1,alpha)||!validAlpha(alpha))) return;
+        // Use the same SVG luminance coefficients as a conventional luminance mask.
+        auto color=static_cast<unsigned>(rgb);
+        double luminance=(0.2126*((color>>16)&255)+0.7152*((color>>8)&255)+0.0722*(color&255))/255.0;
+        std::string id="ckm"+std::to_string(p->masks.size());
+        auto o=svgStream();
+        o<<"<mask id=\""<<id<<"\" maskUnits=\"objectBoundingBox\" maskContentUnits=\"userSpaceOnUse\""
+         <<" x=\"-0.1\" y=\"-0.1\" width=\"1.2\" height=\"1.2\">"
+         <<"<rect x=\"-1000000\" y=\"-1000000\" width=\"2000000\" height=\"2000000\" fill=\"#ffffff\"/>"
+         <<"<path d=\""<<canonical<<"\" fill=\"#000000\" fill-opacity=\""<<alpha*luminance<<"\"/></mask>";
+        auto next=p->shapes; auto masks=p->masks;
+        if(!eraseShapeAttribute(next[index],"clip-path")||!eraseShapeAttribute(next[index],"mask")||
+           !putAttribute(next[index],"mask","url(#"+id+")")) return;
+        masks.push_back(o.str());
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,std::move(next),p->gradients,std::move(masks));
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_mask_count) {
+    auto *p=vectorState(SELF,API);
+    RETURN->v_int=p&&p->canvasW?static_cast<t_CKINT>(p->masks.size()):-1;
+}
+CK_DLL_MFUN(vector_image_compact_masks) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);
+        if(!p||!p->canvasW) return;
+        auto next=p->shapes; std::vector<std::string> masks;
+        for(size_t i=0;i<p->masks.size();++i) {
+            auto old="ckm"+std::to_string(i),reference="url(#"+old+")";
+            bool used=false;
+            for(const auto &item:next) if(item.find(reference)!=std::string::npos) { used=true; break; }
+            if(!used) continue;
+            auto id="ckm"+std::to_string(masks.size()),replacement="url(#"+id+")";
+            auto def=p->masks[i];
+            if(!replaceAttribute(def,"id",id)) return;
+            masks.push_back(std::move(def));
+            if(id!=old) for(auto &item:next) {
+                size_t pos=0;
+                while((pos=item.find(reference,pos))!=std::string::npos) {
+                    item.replace(pos,reference.size(),replacement); pos+=replacement.size();
+                }
+            }
+        }
+        auto removed=p->masks.size()-masks.size();
+        if(p->replaceDocument(p->canvasW,p->canvasH,std::move(next),p->gradients,std::move(masks)))
+            RETURN->v_int=static_cast<t_CKINT>(removed);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -2765,6 +2840,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_has_path_mask,"int","hasPathMask");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_invert_path_mask,"int","invertPathMask");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_mask_count,"int","maskCount");
+    QUERY->add_mfun(QUERY,vector_image_compact_masks,"int","compactMasks");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_join_paths,"int","joinPaths");
