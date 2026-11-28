@@ -4,6 +4,7 @@
     "raster-decorative-effects",
     "raster-mapping-projections",
     "raster-advanced-remapping",
-    "raster-gap-recovery"
+    "raster-gap-recovery",
+    "raster-final-consolidation"
   ]
 }
