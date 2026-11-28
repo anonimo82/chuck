@@ -93,7 +93,7 @@ CK_DLL_MFUN(curve_set) {
         size_t i=static_cast<size_t>(index);
         if((i>0 && time<=c->keys[i-1].time) ||
            (i+1<c->keys.size() && time>=c->keys[i+1].time)) return;
-        c->keys[i]={time,value,m};
+        c->keys[i].time=time; c->keys[i].value=value; c->keys[i].outgoing=m;
         RETURN->v_int=1;
     } catch(...) {}
 }
@@ -187,6 +187,43 @@ CK_DLL_MFUN(curve_copy) {
     } catch(...) {}
 }
 
+
+CK_DLL_SFUN(kf_bezier) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto a=GET_NEXT_FLOAT(ARGS),b=GET_NEXT_FLOAT(ARGS),u=GET_NEXT_FLOAT(ARGS);
+    auto x1=GET_NEXT_FLOAT(ARGS),y1=GET_NEXT_FLOAT(ARGS),x2=GET_NEXT_FLOAT(ARGS),y2=GET_NEXT_FLOAT(ARGS);
+    double v;
+    if(keyframes::bezier(a,b,u,x1,y1,x2,y2,v)) RETURN->v_float=v;
+}
+CK_DLL_MFUN(curve_handle_set) {
+    RETURN->v_int=0;
+    auto *c=curve(SELF,API); auto i=GET_NEXT_INT(ARGS),side=GET_NEXT_INT(ARGS);
+    auto x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);
+    if(!key_index(c,i)||(side!=0&&side!=1)||!keyframes::validHandle(x,y)) return;
+    auto &h=side==0?c->keys[i].enter:c->keys[i].exit;
+    h={x,y,true}; RETURN->v_int=1;
+}
+CK_DLL_MFUN(curve_handle_clear) {
+    RETURN->v_int=0;
+    auto *c=curve(SELF,API); auto i=GET_NEXT_INT(ARGS),side=GET_NEXT_INT(ARGS);
+    if(!key_index(c,i)||(side!=0&&side!=1)) return;
+    auto &h=side==0?c->keys[i].enter:c->keys[i].exit;
+    h={}; RETURN->v_int=1;
+}
+CK_DLL_MFUN(curve_handle_active) {
+    RETURN->v_int=-1;
+    auto *c=curve(SELF,API); auto i=GET_NEXT_INT(ARGS),side=GET_NEXT_INT(ARGS);
+    if(!key_index(c,i)||(side!=0&&side!=1)) return;
+    RETURN->v_int=(side==0?c->keys[i].enter:c->keys[i].exit).active;
+}
+CK_DLL_MFUN(curve_handle_coordinate) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto *c=curve(SELF,API); auto i=GET_NEXT_INT(ARGS),side=GET_NEXT_INT(ARGS),axis=GET_NEXT_INT(ARGS);
+    if(!key_index(c,i)||(side!=0&&side!=1)||(axis!=0&&axis!=1)) return;
+    auto h=side==0?c->keys[i].enter:c->keys[i].exit;
+    if(h.active) RETURN->v_float=axis==0?h.x:h.y;
+}
+
 CK_DLL_QUERY(KeyframeIO) {
     QUERY->setname(QUERY,"KeyframeIO");
     QUERY->begin_class(QUERY,"KeyframeIO","Object");
@@ -202,6 +239,14 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_arg(QUERY,"float","toValue");
     QUERY->add_arg(QUERY,"float","fraction");
     QUERY->add_arg(QUERY,"string","mode");
+    QUERY->add_sfun(QUERY,kf_bezier,"float","interpolateBezier");
+    QUERY->add_arg(QUERY,"float","fromValue");
+    QUERY->add_arg(QUERY,"float","toValue");
+    QUERY->add_arg(QUERY,"float","fraction");
+    QUERY->add_arg(QUERY,"float","controlX1");
+    QUERY->add_arg(QUERY,"float","controlY1");
+    QUERY->add_arg(QUERY,"float","controlX2");
+    QUERY->add_arg(QUERY,"float","controlY2");
     if(!QUERY->end_class(QUERY)) return FALSE;
     QUERY->begin_class(QUERY,"KeyframeCurve","Object");
     curveOffset=QUERY->add_mvar(QUERY,"int","@curveNative",FALSE);
@@ -243,5 +288,20 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_arg(QUERY,"int","keyIndex");
     QUERY->add_mfun(QUERY,curve_copy,"int","copyFrom");
     QUERY->add_arg(QUERY,"KeyframeCurve","sourceCurve");
+    QUERY->add_mfun(QUERY,curve_handle_set,"int","setHandle");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_arg(QUERY,"int","handleSide");
+    QUERY->add_arg(QUERY,"float","controlX");
+    QUERY->add_arg(QUERY,"float","controlY");
+    QUERY->add_mfun(QUERY,curve_handle_clear,"int","clearHandle");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_arg(QUERY,"int","handleSide");
+    QUERY->add_mfun(QUERY,curve_handle_active,"int","handleActive");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_arg(QUERY,"int","handleSide");
+    QUERY->add_mfun(QUERY,curve_handle_coordinate,"float","handleCoordinate");
+    QUERY->add_arg(QUERY,"int","keyIndex");
+    QUERY->add_arg(QUERY,"int","handleSide");
+    QUERY->add_arg(QUERY,"int","coordinateAxis");
     return QUERY->end_class(QUERY);
 }
