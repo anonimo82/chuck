@@ -955,6 +955,105 @@ CK_DLL_MFUN(vector_image_zigzag_path) {
     } catch(...) {}
 }
 
+namespace {
+bool offsetPolyline(std::vector<PathPoint> points,bool closed,double distance,double miter,std::vector<PathPoint> &out) {
+    if(closed&&points.front()==points.back()) points.pop_back();
+    size_t n=points.size();
+    if(n<(closed?3u:2u)) return false;
+    double side=1;
+    if(closed) {
+        double area=0;
+        for(size_t k=0;k<n;++k) {
+            const auto &a=points[k],&b=points[(k+1)%n];
+            area+=a[0]*b[1]-a[1]*b[0];
+        }
+        if(std::abs(area)<=1e-12) return false;
+        side=area>0?-1:1;
+    }
+    auto normal=[&](size_t a,size_t b) {
+        double dx=points[b][0]-points[a][0],dy=points[b][1]-points[a][1];
+        double length=std::hypot(dx,dy);
+        return length>1e-12?PathPoint{{-side*dy/length,side*dx/length}}:PathPoint{{0,0}};
+    };
+    for(size_t k=0;k<n;++k) {
+        PathPoint q=points[k];
+        if(!closed&&(k==0||k==n-1)) {
+            auto a=k==0?normal(0,1):normal(n-2,n-1);
+            q[0]+=distance*a[0]; q[1]+=distance*a[1];
+        } else {
+            auto a=normal((k+n-1)%n,k),b=normal(k,(k+1)%n);
+            double denominator=1+a[0]*b[0]+a[1]*b[1];
+            if(denominator<=1e-12) return false;
+            double dx=(a[0]+b[0])/denominator,dy=(a[1]+b[1])/denominator;
+            if(std::hypot(dx,dy)>miter) {
+                PathPoint first{{q[0]+distance*a[0],q[1]+distance*a[1]}};
+                if(!coord(first[0])||!coord(first[1])) return false;
+                out.push_back(first);
+                q[0]+=distance*b[0]; q[1]+=distance*b[1];
+            } else { q[0]+=distance*dx; q[1]+=distance*dy; }
+        }
+        if(!coord(q[0])||!coord(q[1])) return false;
+        out.push_back(q);
+    }
+    return out.size()>=2&&out.size()<=4095;
+}
+}
+CK_DLL_MFUN(vector_image_offset_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
+        double distance=GET_NEXT_FLOAT(ARGS),miter=GET_NEXT_FLOAT(ARGS);
+        auto samples=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs,result;
+        if(!coord(distance)||!std::isfinite(miter)||miter<1||miter>1000000||
+           samples<2||samples>128||!pathSubs(p,index,subs)) return;
+        if(distance==0) { RETURN->v_int=1; return; }
+        for(const auto &sub:subs) {
+            std::vector<PathPoint> points,out; std::vector<double> lengths;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)||
+               !offsetPolyline(std::move(points),sub.closed,distance,miter,out)) return;
+            PathSub next; next.x=out[0][0]; next.y=out[0][1]; next.closed=sub.closed;
+            for(size_t k=1;k<out.size();++k) polylineSegment(next,out[k]);
+            result.push_back(std::move(next));
+        }
+        RETURN->v_int=commitPathSubs(p,index,result);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_inflate_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        auto samples=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs,result;
+        if(!coord(amount)||samples<2||samples>128||!pathSubs(p,index,subs)) return;
+        if(amount==0) { RETURN->v_int=1; return; }
+        // Radial deformation about each sampled subpath's bounding-box center.
+        for(const auto &sub:subs) {
+            std::vector<PathPoint> points; std::vector<double> lengths;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return;
+            if(sub.closed&&points.front()==points.back()) points.pop_back();
+            double minx=points[0][0],maxx=minx,miny=points[0][1],maxy=miny;
+            for(const auto &q:points) {
+                minx=std::min(minx,q[0]); maxx=std::max(maxx,q[0]);
+                miny=std::min(miny,q[1]); maxy=std::max(maxy,q[1]);
+            }
+            double cx=(minx+maxx)/2,cy=(miny+maxy)/2;
+            for(auto &q:points) {
+                double dx=q[0]-cx,dy=q[1]-cy,r=std::hypot(dx,dy);
+                if(r<=1e-12) continue;
+                if(r+amount<=0) return;
+                q[0]=cx+dx*(r+amount)/r; q[1]=cy+dy*(r+amount)/r;
+                if(!coord(q[0])||!coord(q[1])) return;
+            }
+            PathSub next; next.x=points[0][0]; next.y=points[0][1]; next.closed=sub.closed;
+            for(size_t k=1;k<points.size();++k) polylineSegment(next,points[k]);
+            result.push_back(std::move(next));
+        }
+        RETURN->v_int=commitPathSubs(p,index,result);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_reverse_path) {
     RETURN->v_int=0;
     try {
@@ -2534,6 +2633,15 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","amplitude");
     QUERY->add_arg(QUERY,"int","teeth");
+    QUERY->add_arg(QUERY,"int","samples");
+    QUERY->add_mfun(QUERY,vector_image_offset_path,"int","offsetPath");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","distance");
+    QUERY->add_arg(QUERY,"float","miterLimit");
+    QUERY->add_arg(QUERY,"int","samples");
+    QUERY->add_mfun(QUERY,vector_image_inflate_path,"int","inflatePath");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_arg(QUERY,"int","samples");
     QUERY->add_mfun(QUERY,vector_image_reverse_path,"int","reversePath");
     QUERY->add_arg(QUERY,"int","index");
