@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "raster-canvas-buffer"
+    "raster-canvas-buffer",
+    "raster-trim-thumbnail"
   ]
 }
