@@ -8,6 +8,7 @@
     "raster-noise-disturbances",
     "raster-edge-detection",
     "raster-convolution-morphology",
-    "raster-pixel-arithmetic"
+    "raster-pixel-arithmetic",
+    "raster-artistic-effects"
   ]
 }
