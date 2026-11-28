@@ -224,6 +224,42 @@ CK_DLL_MFUN(curve_handle_coordinate) {
     if(h.active) RETURN->v_float=axis==0?h.x:h.y;
 }
 
+
+CK_DLL_SFUN(control_map) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto v=GET_NEXT_FLOAT(ARGS),lo=GET_NEXT_FLOAT(ARGS),hi=GET_NEXT_FLOAT(ARGS);
+    auto a=GET_NEXT_FLOAT(ARGS),b=GET_NEXT_FLOAT(ARGS);
+    auto clamp=GET_NEXT_INT(ARGS);
+    if(!std::isfinite(v)||!std::isfinite(lo)||!std::isfinite(hi)||lo>=hi||
+       !std::isfinite(a)||!std::isfinite(b)||(clamp!=0&&clamp!=1)) return;
+    if(clamp) v=std::max(lo,std::min(hi,v));
+    // Scale first to avoid overflowing the source interval.
+    double scale=std::max(std::abs(lo),std::abs(hi));
+    double span=hi/scale-lo/scale;
+    double u=(v/scale-lo/scale)/span;
+    if(!std::isfinite(u)) return;
+    double r=u==0?a:u==1?b:(1-u)*a+u*b;
+    if(std::isfinite(r)) RETURN->v_float=r;
+}
+CK_DLL_SFUN(control_quantize) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto v=GET_NEXT_FLOAT(ARGS),step=GET_NEXT_FLOAT(ARGS),origin=GET_NEXT_FLOAT(ARGS);
+    if(!std::isfinite(v)||!std::isfinite(step)||step<=0||!std::isfinite(origin)) return;
+    double r=std::round((v-origin)/step)*step+origin;
+    if(std::isfinite(r)) RETURN->v_float=r;
+}
+CK_DLL_SFUN(control_gate) {
+    RETURN->v_int=-1;
+    auto v=GET_NEXT_FLOAT(ARGS),threshold=GET_NEXT_FLOAT(ARGS);
+    if(std::isfinite(v)&&std::isfinite(threshold)) RETURN->v_int=v>=threshold;
+}
+CK_DLL_SFUN(control_select) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto flag=GET_NEXT_INT(ARGS);
+    auto a=GET_NEXT_FLOAT(ARGS),b=GET_NEXT_FLOAT(ARGS);
+    if((flag==0||flag==1)&&std::isfinite(a)&&std::isfinite(b)) RETURN->v_float=flag?b:a;
+}
+
 CK_DLL_QUERY(KeyframeIO) {
     QUERY->setname(QUERY,"KeyframeIO");
     QUERY->begin_class(QUERY,"KeyframeIO","Object");
@@ -303,5 +339,25 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_arg(QUERY,"int","keyIndex");
     QUERY->add_arg(QUERY,"int","handleSide");
     QUERY->add_arg(QUERY,"int","coordinateAxis");
+    if(!QUERY->end_class(QUERY)) return FALSE;
+    QUERY->begin_class(QUERY,"MediaControl","Object");
+    QUERY->add_sfun(QUERY,control_map,"float","mapRange");
+    QUERY->add_arg(QUERY,"float","inputValue");
+    QUERY->add_arg(QUERY,"float","inputLow");
+    QUERY->add_arg(QUERY,"float","inputHigh");
+    QUERY->add_arg(QUERY,"float","outputLow");
+    QUERY->add_arg(QUERY,"float","outputHigh");
+    QUERY->add_arg(QUERY,"int","clampInput");
+    QUERY->add_sfun(QUERY,control_quantize,"float","quantize");
+    QUERY->add_arg(QUERY,"float","inputValue");
+    QUERY->add_arg(QUERY,"float","stepSize");
+    QUERY->add_arg(QUERY,"float","gridOrigin");
+    QUERY->add_sfun(QUERY,control_gate,"int","thresholdGate");
+    QUERY->add_arg(QUERY,"float","inputValue");
+    QUERY->add_arg(QUERY,"float","thresholdValue");
+    QUERY->add_sfun(QUERY,control_select,"float","selectValue");
+    QUERY->add_arg(QUERY,"int","gateState");
+    QUERY->add_arg(QUERY,"float","offValue");
+    QUERY->add_arg(QUERY,"float","onValue");
     return QUERY->end_class(QUERY);
 }
