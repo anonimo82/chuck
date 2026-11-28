@@ -5,6 +5,7 @@
     "raster-trim-thumbnail",
     "raster-layer-model",
     "raster-layer-groups",
-    "raster-layer-render"
+    "raster-layer-render",
+    "raster-layer-consolidation"
   ]
 }
