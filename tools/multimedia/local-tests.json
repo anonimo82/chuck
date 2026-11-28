@@ -14,6 +14,7 @@
     "vector-gradient-resources",
     "vector-gradient-editing",
     "vector-progressive-repeater",
-    "vector-path-modifiers"
+    "vector-path-modifiers",
+    "vector-offset-inflate"
   ]
 }
