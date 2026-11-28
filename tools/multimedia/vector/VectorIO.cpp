@@ -160,7 +160,7 @@ struct VectorImageState {
                     if(i+1<item.size()&&item[i+1]=='/') --depth;
                     else {
                         if(++nodes>4096) return false;
-                        if(item.compare(i,3,"<g>")==0&&++depth>16) return false;
+                        if((item.compare(i,3,"<g>")==0||item.compare(i,3,"<g ")==0)&&++depth>16) return false;
                     }
                 }
             }
@@ -1425,7 +1425,7 @@ bool transformSubtree(std::string &s,const ShapeMatrix &op) {
     if(shapeTag(s)=="g") {
         std::vector<std::string> children;
         if(!groupChildren(s,children)) return false;
-        std::string next="<g>";
+        std::string next=s.substr(0,s.find('>')+1);
         for(auto &child:children) {
             if(!transformSubtree(child,op)) return false;
             next+=child;
@@ -1854,18 +1854,23 @@ CK_DLL_MFUN(vector_image_set_shape_opacity) {
 namespace {
 // Only internally generated groups are editable: no arbitrary XML parsing.
 bool groupChildren(const std::string &s,std::vector<std::string> &out) {
-    if(s.size()<7||s.compare(0,3,"<g>")!=0||s.compare(s.size()-4,4,"</g>")!=0) return false;
-    size_t pos=3,end=s.size()-4;
+    if(s.size()<7||shapeTag(s)!="g"||s.compare(s.size()-4,4,"</g>")!=0) return false;
+    auto opening=s.find('>');
+    if(opening==std::string::npos) return false;
+    size_t pos=opening+1,end=s.size()-4;
     while(pos<end) {
         if(s[pos]!='<') return false;
         size_t start=pos;
-        if(s.compare(pos,3,"<g>")==0) {
-            int depth=1; pos+=3;
-            while(pos<end&&depth>0) {
-                if(s.compare(pos,3,"<g>")==0) { ++depth; pos+=3; }
-                else if(s.compare(pos,4,"</g>")==0) { --depth; pos+=4; }
+        if(s.compare(pos,3,"<g>")==0||s.compare(pos,3,"<g ")==0) {
+            int depth=0;
+            do {
+                if(s.compare(pos,3,"<g>")==0||s.compare(pos,3,"<g ")==0) {
+                    ++depth; auto close=s.find('>',pos);
+                    if(close==std::string::npos||close>=end) return false;
+                    pos=close+1;
+                } else if(s.compare(pos,4,"</g>")==0) { --depth; pos+=4; }
                 else ++pos;
-            }
+            } while(pos<end&&depth>0);
             if(depth) return false;
         } else {
             auto close=s.find("/>",pos);
@@ -1874,7 +1879,7 @@ bool groupChildren(const std::string &s,std::vector<std::string> &out) {
         }
         out.push_back(s.substr(start,pos-start));
     }
-    return pos==end&&!out.empty();
+    return pos==end&&(!out.empty()||s.find(" data-ck-layer=\"1\"")<opening);
 }
 }
 namespace {
@@ -1889,8 +1894,8 @@ bool hierarchyPath(Chuck_DL_Api::ArrayInt a,CK_DL_API API,std::vector<t_CKINT> &
     }
     return true;
 }
-std::string packGroup(const std::vector<std::string> &children) {
-    std::string s="<g>"; for(const auto &v:children) s+=v; return s+"</g>";
+std::string packGroup(const std::vector<std::string> &children,const std::string &original) {
+    std::string s=original.substr(0,original.find('>')+1); for(const auto &v:children) s+=v; return s+"</g>";
 }
 bool nodeAt(const std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,std::string &out) {
     auto i=static_cast<size_t>(path[d]);
@@ -1905,8 +1910,8 @@ bool editHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &p
     if(i>=items.size()) return false;
     if(d+1<path.size()) {
         std::vector<std::string> children;
-        if(!groupChildren(items[i],children)||!editHierarchy(children,path,d+1,op,target)||children.empty()) return false;
-        items[i]=packGroup(children); return true;
+        if(!groupChildren(items[i],children)||!editHierarchy(children,path,d+1,op,target)||(children.empty()&&items[i].find(" data-ck-layer=\"1\"")>=items[i].find('>'))) return false;
+        items[i]=packGroup(children,items[i]); return true;
     }
     if(op==0) items.erase(items.begin()+i);
     else if(op==1) { auto copy=items[i]; items.insert(items.begin()+i+1,std::move(copy)); }
@@ -1924,7 +1929,7 @@ bool transformAt(std::vector<std::string> &items,const std::vector<t_CKINT> &pat
     if(d+1==path.size()) return transformSubtree(items[i],op);
     std::vector<std::string> children;
     if(!groupChildren(items[i],children)||!transformAt(children,path,d+1,op)) return false;
-    items[i]=packGroup(children); return true;
+    items[i]=packGroup(children,items[i]); return true;
 }
 }
 CK_DLL_MFUN(vector_image_transform_node) {
@@ -2001,7 +2006,7 @@ bool insertHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> 
     if(i>=items.size()) return false;
     std::vector<std::string> children;
     if(!groupChildren(items[i],children)||!insertHierarchy(children,parent,d+1,position,node)) return false;
-    items[i]=packGroup(children); return true;
+    items[i]=packGroup(children,items[i]); return true;
 }
 }
 CK_DLL_MFUN(vector_image_transfer_node) {
@@ -2035,6 +2040,72 @@ CK_DLL_MFUN(vector_image_transfer_node) {
             if(!editHierarchy(next,src,0,0,0)) return;
         }
         if(insertHierarchy(next,parent,0,position,node))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+
+namespace {
+bool layerNode(const std::string &s) {
+    std::string v;
+    return shapeTag(s)=="g"&&shapeAttribute(s,"data-ck-layer",v)&&v=="1";
+}
+bool changeLayer(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,int mode) {
+    auto i=static_cast<size_t>(path[d]);
+    if(i>=items.size()) return false;
+    auto &node=items[i];
+    std::vector<std::string> children;
+    if(!groupChildren(node,children)) return false;
+    if(d+1<path.size()) {
+        if(!changeLayer(children,path,d+1,mode)) return false;
+        node=packGroup(children,node); return true;
+    }
+    bool layer=layerNode(node);
+    if(mode==0) {
+        if(children.empty()) return false;
+        node="<g>";
+    } else if(mode==1) {
+        if(layer) return true;
+        node="<g data-ck-layer=\"1\">";
+    } else {
+        if(!layer) return false;
+        node=mode==2?"<g data-ck-layer=\"1\" display=\"none\">":"<g data-ck-layer=\"1\">";
+    }
+    for(const auto &child:children) node+=child;
+    node+="</g>"; return true;
+}
+}
+CK_DLL_MFUN(vector_image_create_layer) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto position=GET_NEXT_INT(ARGS);
+        std::vector<t_CKINT> parent;
+        if(!p||!p->canvasW||!a||(API->object->array_int_size(a)!=0&&!hierarchyPath(a,API,parent))) return;
+        auto next=p->shapes;
+        if(insertHierarchy(next,parent,0,position,"<g data-ck-layer=\"1\"></g>"))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_layer_state) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node,v;
+        if(p&&p->canvasW&&hierarchyPath(a,API,path)&&nodeAt(p->shapes,path,0,node))
+            RETURN->v_int=layerNode(node)?(shapeAttribute(node,"display",v)&&v=="none"?1:2):0;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_change_layer) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto mode=GET_NEXT_INT(ARGS); std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||mode<0||mode>3||!hierarchyPath(a,API,path)) return;
+        auto next=p->shapes;
+        if(changeLayer(next,path,0,static_cast<int>(mode)))
             RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     } catch(...) {}
 }
@@ -2313,15 +2384,23 @@ struct EditableParser {
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
         if(tag=="g") {
-            if(depth>=16||!a.empty()||!take(">")) return false;
-            out="<g>"; size_t count=0;
+            if(depth>=16||!take(">")) return false;
+            bool layer=false,hidden=false;
+            for(const auto &p:a) {
+                if(p.first=="data-ck-layer"&&p.second=="1") layer=true;
+                else if(p.first=="display"&&p.second=="none") hidden=true;
+                else return false;
+            }
+            if(hidden&&!layer) return false;
+            out=layer?(hidden?"<g data-ck-layer=\"1\" display=\"none\">":"<g data-ck-layer=\"1\">"):"<g>";
+            size_t count=0;
             while(true) {
                 space(); if(take("</g>")) break;
                 std::string child;
                 if(!item(child,depth+1)) return false;
                 out+=child; ++count;
             }
-            out+="</g>"; return count>0;
+            out+="</g>"; return layer||count>0;
         }
         if(tag!="rect"&&tag!="circle"&&tag!="line"&&tag!="polygon"&&tag!="path") return false;
         if(!take("/>")) return false;
@@ -3010,6 +3089,14 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_move_shape,"int","moveShape");
     QUERY->add_arg(QUERY,"int","from");
     QUERY->add_arg(QUERY,"int","to");
+    QUERY->add_mfun(QUERY,vector_image_create_layer,"int","createLayer");
+    QUERY->add_arg(QUERY,"int[]","parent");
+    QUERY->add_arg(QUERY,"int","position");
+    QUERY->add_mfun(QUERY,vector_image_layer_state,"int","layerState");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_change_layer,"int","changeLayer");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","mode");
     QUERY->add_mfun(QUERY,vector_image_transfer_node,"int","transferNode");
     QUERY->add_arg(QUERY,"int[]","source");
     QUERY->add_arg(QUERY,"int[]","parent");
