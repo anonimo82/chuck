@@ -1,6 +1,7 @@
 // Optional offline raster I/O for ChucK; no VM changes.
 #include "chuck_dl.h"
 #include "../media_color.h"
+#include "../media_noise.h"
 #include "../file_compat.h"
 #include "../capture/CaptureFrame.h"
 #include "../capture/CameraCapture.h"
@@ -2982,6 +2983,34 @@ CK_DLL_MFUN(raster_image_transform_denoise){
     }catch(...){}
 }
 
+
+CK_DLL_MFUN(raster_image_noise){
+    RETURN->v_int=0;
+    try{
+        auto *p=imageState(SELF,API);
+        auto mask=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS),octaves=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        double amount=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->input.loaded()||!selectionArray(mask,p->input.width,p->input.height,API)||
+           !params||API->object->array_float_size(params)!=5||kind<0||kind>4||octaves<1||octaves>8||
+           !std::isfinite(amount)||amount<0||amount>1)return;
+        double a[5];for(int j=0;j<5;j++){a[j]=API->object->array_float_get_idx(params,j);if(!std::isfinite(a[j])||std::abs(a[j])>10000)return;}
+        if(a[0]<=0||a[1]<=0)return;
+        size_t w=p->input.width,h=p->input.height,n=w*h;
+        if(double(n)*(kind==2?25:kind==4?8*octaves:8)>100000000.0)return;
+        std::vector<double> coverage;
+        if(!readSelection(mask,n,coverage,API))return;
+        for(size_t y=0;y<h;y++)for(size_t x=0;x<w;x++){
+            size_t i=y*w+x;double mix=coverage[i]*amount;if(mix==0)continue;
+            double v=media_noise::sample(int(kind),x*a[0]+a[2],y*a[1]+a[3],a[4],uint64_t(seed),int(octaves));
+            auto *d=p->input.rgba.data()+4*i;
+            for(int k=0;k<3;k++)d[k]=static_cast<unsigned char>(std::lround(std::clamp(d[k]*(1-mix)+255*v*mix,0.0,255.0)));
+        }
+        RETURN->v_int=1;
+    }catch(...){}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -3146,6 +3175,13 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_image_apply_lut,"int","applyColorLUT");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"float[]","table");
+    QUERY->add_mfun(QUERY,raster_image_noise,"int","paintNoise");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"int","octaves");
+    QUERY->add_arg(QUERY,"float[]","parameters");
+    QUERY->add_arg(QUERY,"float","amount");
     QUERY->add_mfun(QUERY,raster_image_transform_denoise,"int","filterTransform");
     QUERY->add_arg(QUERY,"float[]","coverage");
     QUERY->add_arg(QUERY,"int","kind");

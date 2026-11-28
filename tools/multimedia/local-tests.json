@@ -6,6 +6,7 @@
     "raster-auto-tone",
     "raster-spatial-filters",
     "raster-aperture-filters",
-    "raster-transform-denoise"
+    "raster-transform-denoise",
+    "raster-procedural-noise"
   ]
 }
