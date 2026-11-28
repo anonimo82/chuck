@@ -2,6 +2,7 @@
   "version": 1,
   "groups": [
     "raster-canvas-buffer",
-    "raster-trim-thumbnail"
+    "raster-trim-thumbnail",
+    "raster-layer-model"
   ]
 }
