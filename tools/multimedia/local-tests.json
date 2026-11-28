@@ -21,6 +21,7 @@
     "vector-mask-consolidation",
     "vector-editable-masks",
     "vector-layer-foundation",
-    "vector-compositions"
+    "vector-compositions",
+    "vector-composition-consolidation"
   ]
 }
