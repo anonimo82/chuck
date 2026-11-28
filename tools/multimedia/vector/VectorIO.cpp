@@ -181,6 +181,30 @@ struct VectorImageState {
             if(depth!=0) return false;
         }
         auto comp=newCompositions?*newCompositions:compositions;
+        std::vector<size_t> costs;
+        auto cost=[&](const std::string &node,size_t &total) {
+            const std::string key=" xlink:href=\"#ckc";
+            for(size_t pos=0;pos<node.size();++pos) {
+                if(node[pos]=='<'&&pos+1<node.size()&&node[pos+1]!='/'&&++total>65536) return false;
+                if(node.compare(pos,key.size(),key)==0) {
+                    auto start=pos+key.size(),end=node.find('"',start);
+                    if(end==std::string::npos||end==start||end-start>3) return false;
+                    auto id=node.substr(start,end-start);
+                    if(id.find_first_not_of("0123456789")!=std::string::npos) return false;
+                    auto index=std::stoul(id);
+                    if(index>=costs.size()||costs[index]>65536-total) return false;
+                    total+=costs[index]; pos=end;
+                }
+            }
+            return true;
+        };
+        for(const auto &def:comp) {
+            size_t total=0;
+            if(!cost(def,total)) return false;
+            costs.push_back(total);
+        }
+        size_t expanded=0;
+        for(const auto &item:next) if(!cost(item,expanded)) return false;
         auto svg=document(w,h,next,defs,maskDefs,comp);
         if(svg.empty()) return false;
         Handle candidate(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
@@ -1615,7 +1639,7 @@ CK_DLL_MFUN(vector_image_gradient) {
         auto geometry=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto stops=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto *s=shapeAt(p,i);
-        if(!s||shapeTag(*s)=="g"||(target==0&&shapeTag(*s)=="line")||
+        if(!s||shapeTag(*s)=="g"||shapeTag(*s)=="use"||(target==0&&shapeTag(*s)=="line")||
            target<0||target>1||kind<0||kind>1||!geometry||!stops||p->gradients.size()>=256) return;
         int n=kind==0?4:3;
         if(API->object->array_float_size(geometry)!=n) return;
@@ -1655,7 +1679,7 @@ struct GradientData {
 };
 bool readGradient(VectorImageState *p,t_CKINT index,t_CKINT target,GradientData &out,size_t &resource) {
     auto *s=shapeAt(p,index);
-    if(!s||target<0||target>1||shapeTag(*s)=="g") return false;
+    if(!s||target<0||target>1||shapeTag(*s)=="g"||shapeTag(*s)=="use") return false;
     std::string value;
     if(!shapeAttribute(*s,target==0?"fill":"stroke",value)) return false;
     for(resource=0;resource<p->gradients.size();++resource)
@@ -1813,7 +1837,7 @@ CK_DLL_MFUN(vector_image_set_advanced_paint) {
         auto rule=GET_NEXT_INT(ARGS),cap=GET_NEXT_INT(ARGS),join=GET_NEXT_INT(ARGS);
         double limit=GET_NEXT_FLOAT(ARGS);
         auto *s=shapeAt(p,i);
-        if(!s||shapeTag(*s)=="g"||rule<0||rule>1||cap<0||cap>2||join<0||join>2||
+        if(!s||shapeTag(*s)=="g"||shapeTag(*s)=="use"||rule<0||rule>1||cap<0||cap>2||join<0||join>2||
            !std::isfinite(limit)||limit<1||limit>1000000) return;
         auto next=p->shapes; auto &item=next[i];
         if(!putAttribute(item,"fill-rule",fillRules[rule])||
