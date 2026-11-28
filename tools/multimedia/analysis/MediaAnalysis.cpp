@@ -308,8 +308,8 @@ CK_DLL_SFUN(gradient_sample){
            mode<0||mode>2||!readValues(API,knots,xs)||xs.size()<2||xs.size()>65536||
            !readValues(API,colors,rgba)||rgba.size()!=4*xs.size())return;
         for(size_t i=0;i<xs.size();i++)
-            if(!unit(xs[i])||(i&&xs[i]<=xs[i-1]))return;
-        for(double v:rgba)if(!unit(v))return;
+            if(!media_color::unit(xs[i])||(i&&xs[i]<=xs[i-1]))return;
+        for(double v:rgba)if(!media_color::unit(v))return;
         size_t a=0,b=0;double t=0;
         if(position>=xs.back())a=b=xs.size()-1;
         else if(position>xs.front()){
