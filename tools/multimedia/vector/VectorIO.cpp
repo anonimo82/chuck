@@ -232,7 +232,7 @@ struct VectorImageState {
         return replaceShapes(canvasW,canvasH,std::move(next));
     }
     using Surface=std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)>;
-    Surface rasterize(int w,int h) {
+    Surface rasterize(int w,int h,RsvgHandle *sample=nullptr) {
         if(!handle || w<1 || h<1 || w>4096 || h>4096) return Surface(nullptr,cairo_surface_destroy);
         std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)> surface(
             cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h),cairo_surface_destroy);
@@ -245,7 +245,7 @@ struct VectorImageState {
         cairo_translate(cr.get(),-w/2.0,-h/2.0);
         cairo_push_group(cr.get());
         RsvgRectangle viewport={0,0,static_cast<double>(w),static_cast<double>(h)};
-        bool rendered=rsvg_handle_render_document(handle.get(),cr.get(),&viewport,nullptr);
+        bool rendered=rsvg_handle_render_document(sample?sample:handle.get(),cr.get(),&viewport,nullptr);
         cairo_pop_group_to_source(cr.get());
         cairo_paint_with_alpha(cr.get(),controls[5]);
         if(!rendered || cairo_status(cr.get())!=CAIRO_STATUS_SUCCESS) return Surface(nullptr,cairo_surface_destroy);
@@ -2120,6 +2120,9 @@ bool changeLayer(std::vector<std::string> &items,const std::vector<t_CKINT> &pat
     std::string display;
     bool hidden=shapeAttribute(node,"display",display)&&display=="none";
     bool locked=ownLockedLayer(node);
+    std::string start,end;
+    shapeAttribute(node,"data-ck-start",start);
+    shapeAttribute(node,"data-ck-end",end);
     if(mode==0) {
         if(hasLockedLayer(node)) return false;
         if(children.empty()) return false;
@@ -2134,6 +2137,8 @@ bool changeLayer(std::vector<std::string> &items,const std::vector<t_CKINT> &pat
         node="<g data-ck-layer=\"1\"";
         if(hidden) node+=" display=\"none\"";
         if(locked) node+=" data-ck-locked=\"1\"";
+        if(!start.empty()) node+=" data-ck-start=\""+start+"\"";
+        if(!end.empty()) node+=" data-ck-end=\""+end+"\"";
         node+=">";
     }
     for(const auto &child:children) node+=child;
@@ -2272,6 +2277,145 @@ CK_DLL_MFUN(vector_image_instance_composition) {
            shapeTag(node)!="use"||!shapeAttribute(node,"xlink:href",href)) return;
         for(size_t i=0;i<p->compositions.size();++i)
             if(href=="#ckc"+std::to_string(i)) { RETURN->v_int=static_cast<t_CKINT>(i); return; }
+    } catch(...) {}
+}
+
+namespace {
+bool temporalValues(const std::string &node,bool instance,std::array<double,3> &v) {
+    v=instance?std::array<double,3>{{0,1,-1}}:std::array<double,3>{{0,-1,0}};
+    const char *keys[3]={instance?"data-ck-offset":"data-ck-start",instance?"data-ck-speed":"data-ck-end","data-ck-duration"};
+    for(int k=0;k<(instance?3:2);++k) {
+        std::string raw;
+        if(!shapeAttribute(node,keys[k],raw)) continue;
+        std::istringstream in(raw); in.imbue(std::locale::classic());
+        if(!(in>>v[k])||!std::isfinite(v[k])||std::abs(v[k])>1e9) return false;
+        in>>std::ws; if(!in.eof()) return false;
+    }
+    if(instance) return v[1]>0&&v[1]<=1e6&&(v[2]==-1||v[2]>=0);
+    return v[0]>=0&&(v[1]==-1||v[1]>=v[0]);
+}
+bool setTemporalHeader(std::string &node,bool instance,const std::array<double,3> &v) {
+    for(int k=0;k<(instance?3:2);++k) if(!std::isfinite(v[k])||std::abs(v[k])>1e9) return false;
+    const char *keys[3]={instance?"data-ck-offset":"data-ck-start",instance?"data-ck-speed":"data-ck-end","data-ck-duration"};
+    for(int k=0;k<(instance?3:2);++k) {
+        std::string old;
+        if(shapeAttribute(node,keys[k],old)) {
+            if(!replaceAttribute(node,keys[k],numberAttribute(v[k]))) return false;
+        } else {
+            auto end=node.find('>');
+            if(end==std::string::npos) return false;
+            if(end&&node[end-1]=='/') --end;
+            node.insert(end," "+std::string(keys[k])+"=\""+numberAttribute(v[k])+"\"");
+        }
+    }
+    std::array<double,3> check;
+    return temporalValues(node,instance,check);
+}
+bool temporalEdit(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,bool instance,const std::array<double,3> &v) {
+    size_t i=static_cast<size_t>(path[d]);
+    if(i>=items.size()||ownLockedLayer(items[i])) return false;
+    auto &node=items[i];
+    if(d+1==path.size()) {
+        if(instance?shapeTag(node)!="use":!layerNode(node)) return false;
+        return setTemporalHeader(node,instance,v);
+    }
+    std::vector<std::string> children;
+    if(!groupChildren(node,children)||!temporalEdit(children,path,d+1,instance,v)) return false;
+    node=packGroup(children,node); return true;
+}
+bool sampleNode(const VectorImageState *p,const std::string &node,double t,size_t depth,size_t &budget,std::string &out) {
+    if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
+    auto tag=shapeTag(node);
+    if(tag=="g") {
+        if(layerNode(node)) {
+            std::array<double,3> v;
+            if(!temporalValues(node,false,v)) return false;
+            if(t<v[0]||(v[1]>=0&&t>=v[1])) return true;
+        }
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)) return false;
+        out+=node.substr(0,node.find('>')+1);
+        for(const auto &child:children) if(!sampleNode(p,child,t,depth+1,budget,out)) return false;
+        out+="</g>";
+    } else if(tag=="use") {
+        std::array<double,3> v; std::string href,transform;
+        if(!temporalValues(node,true,v)||!shapeAttribute(node,"xlink:href",href)) return false;
+        double local=(t-v[0])*v[1];
+        if(!std::isfinite(local)) return false;
+        if(local<0||(v[2]>=0&&local>=v[2])) return true;
+        size_t id=0;
+        for(;id<p->compositions.size();++id) if(href=="#ckc"+std::to_string(id)) break;
+        if(id==p->compositions.size()) return false;
+        std::vector<std::string> children;
+        if(!groupChildren(p->compositions[id],children)) return false;
+        out+="<g";
+        if(shapeAttribute(node,"transform",transform)) out+=" transform=\""+transform+"\"";
+        out+=">";
+        for(const auto &child:children) if(!sampleNode(p,child,local,depth+1,budget,out)) return false;
+        out+="</g>";
+    } else out+=node;
+    return out.size()<=16*1024*1024;
+}
+Handle sampledHandle(const VectorImageState *p,double t) {
+    if(!p||!p->canvasW||!std::isfinite(t)||t<0||t>1e9) return Handle(nullptr,g_object_unref);
+    std::vector<std::string> items; size_t budget=0,total=0;
+    for(const auto &node:p->shapes) {
+        std::string out;
+        if(!sampleNode(p,node,t,0,budget,out)||out.size()>16*1024*1024-total) return Handle(nullptr,g_object_unref);
+        total+=out.size(); if(!out.empty()) items.push_back(std::move(out));
+    }
+    auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,p->gradients,p->masks,{});
+    if(svg.empty()) return Handle(nullptr,g_object_unref);
+    return Handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
+}
+}
+CK_DLL_MFUN(vector_image_set_node_time) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS);
+        std::array<double,3> v;
+        for(auto &x:v) x=GET_NEXT_FLOAT(ARGS);
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||(kind!=0&&kind!=1)||!hierarchyPath(a,API,path)) return;
+        auto next=p->shapes;
+        if(temporalEdit(next,path,0,kind==1,v)) RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_get_node_time) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto kind=GET_NEXT_INT(ARGS);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node; std::array<double,3> v;
+        if(!p||!p->canvasW||(kind!=0&&kind!=1)||!out||API->object->array_float_size(out)!=3||
+           !hierarchyPath(a,API,path)||!nodeAt(p->shapes,path,0,node)||
+           (kind==1?shapeTag(node)!="use":!layerNode(node))||!temporalValues(node,kind==1,v)) return;
+        for(size_t i=0;i<3;++i) API->object->array_float_set_idx(out,i,v[i]);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_repeat_timed_instance) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto count=GET_NEXT_INT(ARGS); double spacing=GET_NEXT_FLOAT(ARGS);
+        std::vector<t_CKINT> path; std::string node; std::array<double,3> v;
+        if(!p||!p->canvasW||count<1||count>4095||!std::isfinite(spacing)||
+           !hierarchyPath(a,API,path)||!nodeAt(p->shapes,path,0,node)||shapeTag(node)!="use"||
+           !temporalValues(node,true,v)) return;
+        auto next=p->shapes;
+        auto position=path.back()+1; path.pop_back();
+        double start=v[0];
+        for(t_CKINT k=0;k<count;++k) {
+            auto copy=node; v[0]=start+spacing*(k+1);
+            if(!setTemporalHeader(copy,true,v)||!insertHierarchy(next,path,0,position+k,copy)) return;
+        }
+        if(p->replaceShapes(p->canvasW,p->canvasH,std::move(next))) RETURN->v_int=count;
     } catch(...) {}
 }
 
@@ -2564,18 +2708,20 @@ struct EditableParser {
         if(!name(tag)||!attrs(a)) return false;
         if(tag=="g") {
             if(depth>=16||!take(">")) return false;
-            bool layer=false,hidden=false,locked=false;
+            bool layer=false,hidden=false,locked=false; std::string timing;
             for(const auto &p:a) {
                 if(p.first=="data-ck-layer"&&p.second=="1") layer=true;
                 else if(p.first=="display"&&p.second=="none") hidden=true;
                 else if(p.first=="data-ck-locked"&&p.second=="1") locked=true;
+                else if(p.first=="data-ck-start"||p.first=="data-ck-end") timing+=" "+p.first+"=\""+p.second+"\"";
                 else return false;
             }
-            if((hidden||locked)&&!layer) return false;
+            if((hidden||locked||!timing.empty())&&!layer) return false;
             out=layer?"<g data-ck-layer=\"1\"":"<g";
             if(hidden) out+=" display=\"none\"";
             if(locked) out+=" data-ck-locked=\"1\"";
-            out+=">";
+            out+=timing; out+=">";
+            if(!timing.empty()) { std::array<double,3> v; if(!temporalValues(out,false,v)||!setTemporalHeader(out,false,v)) return false; }
             size_t count=0;
             while(true) {
                 space(); if(take("</g>")) break;
@@ -2587,10 +2733,11 @@ struct EditableParser {
         }
         if(tag=="use") {
             if(!take("/>")) return false;
-            std::string href,transform;
+            std::string href,transform,timing;
             for(const auto &p:a) {
                 if(p.first=="xlink:href") href=p.second;
                 else if(p.first=="transform") transform=p.second;
+                else if(p.first=="data-ck-offset"||p.first=="data-ck-speed"||p.first=="data-ck-duration") timing+=" "+p.first+"=\""+p.second+"\"";
                 else return false;
             }
             bool found=false;
@@ -2599,9 +2746,10 @@ struct EditableParser {
             if(!found) return false;
             out="<use xlink:href=\""+href+"\"";
             if(!transform.empty()) out+=" transform=\""+transform+"\"";
-            out+="/>";
-            ShapeMatrix m;
-            return readTransform(out,m)&&validTransform(m);
+            out+=timing; out+="/>";
+            ShapeMatrix m; std::array<double,3> v;
+            return readTransform(out,m)&&validTransform(m)&&temporalValues(out,true,v)&&
+                   (timing.empty()||setTemporalHeader(out,true,v));
         }
         if(tag!="rect"&&tag!="circle"&&tag!="line"&&tag!="polygon"&&tag!="path") return false;
         if(!take("/>")) return false;
@@ -2685,6 +2833,33 @@ CK_DLL_MFUN(vector_image_export) {
         auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
         if(!p || !a || w<1 || w>4096 || h<1 || h>4096 || API->object->array_int_size(a)!=w*h*4) return;
         auto surface=p->rasterize(w,h);
+        if(!surface) return;
+        auto *data=cairo_image_surface_get_data(surface.get());
+        int stride=cairo_image_surface_get_stride(surface.get());
+        if(!data) return;
+        for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
+            uint32_t v; std::memcpy(&v,data+static_cast<size_t>(y)*stride+x*4,4);
+            unsigned alpha=v>>24;
+            t_CKINT i=(static_cast<t_CKINT>(y)*w+x)*4;
+            for(int c=0;c<3;++c) {
+                unsigned q=(v>>(16-8*c))&255;
+                API->object->array_int_set_idx(a,i+c,alpha?std::min(255u,(q*255+alpha/2)/alpha):0);
+            }
+            API->object->array_int_set_idx(a,i+3,alpha);
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(vector_image_export_at) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS); double t=GET_NEXT_FLOAT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!p || !a || w<1 || w>4096 || h<1 || h>4096 || API->object->array_int_size(a)!=w*h*4) return;
+        auto sampled=sampledHandle(p,t);
+        if(!sampled) return;
+        auto surface=p->rasterize(w,h,sampled.get());
         if(!surface) return;
         auto *data=cairo_image_surface_get_data(surface.get());
         int stride=cairo_image_surface_get_stride(surface.get());
@@ -3296,6 +3471,25 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_mfun(QUERY,vector_image_instance_composition,"int","instanceComposition");
     QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_set_node_time,"int","setNodeTime");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float","first");
+    QUERY->add_arg(QUERY,"float","second");
+    QUERY->add_arg(QUERY,"float","third");
+    QUERY->add_mfun(QUERY,vector_image_get_node_time,"int","getNodeTime");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,vector_image_repeat_timed_instance,"int","repeatTimedInstance");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","count");
+    QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_export_at,"int","exportPixelsAt");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","seconds");
+    QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_mfun(QUERY,vector_image_create_composition,"int","createComposition");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_mfun(QUERY,vector_image_update_composition,"int","updateComposition");
