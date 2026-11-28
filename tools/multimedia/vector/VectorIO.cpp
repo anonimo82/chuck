@@ -101,7 +101,7 @@ struct VectorImageState {
     void resetDocumentProperties() noexcept {
         fps=24.0; duration=0.0; title.clear(); description.clear();
     }
-    std::vector<std::string> shapes;
+    std::vector<std::string> shapes, gradients;
     std::array<double,6> controls{{0,0,1,1,0,1}};
     void reset() { controls={{0,0,1,1,0,1}}; }
     bool setSvg(const std::string &svg) {
@@ -112,7 +112,7 @@ struct VectorImageState {
         std::string copy=svg;
         handle=std::move(candidate);
         markup=std::move(copy);
-        canvasW=canvasH=0; shapes.clear();
+        canvasW=canvasH=0; shapes.clear(); gradients.clear();
         resetDocumentProperties(); reset();
         return true;
     }
@@ -127,16 +127,27 @@ struct VectorImageState {
         if(!in.read(svg.data(),static_cast<std::streamsize>(n))) return false;
         return setSvg(svg);
     }
-    static std::string document(int w,int h,const std::vector<std::string> &items) {
+    static std::string document(int w,int h,const std::vector<std::string> &items,const std::vector<std::string> &defs) {
         std::string svg="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+std::to_string(w)+
             "\" height=\""+std::to_string(h)+"\" viewBox=\"0 0 "+std::to_string(w)+" "+std::to_string(h)+"\">\n";
+        if(!defs.empty()) {
+            svg+="<defs>\n";
+            for(const auto &def:defs) {
+                if(svg.size()+def.size()+32>16*1024*1024) return {};
+                svg+=def; svg+='\n';
+            }
+            svg+="</defs>\n";
+        }
         for(const auto &item:items) {
-            if(item.size()>16*1024*1024-svg.size()-16) return {};
+            if(svg.size()+item.size()+16>16*1024*1024) return {};
             svg+=item; svg+='\n';
         }
         svg+="</svg>\n"; return svg;
     }
     bool replaceShapes(int w,int h,std::vector<std::string> next) {
+        return replaceDocument(w,h,std::move(next),gradients);
+    }
+    bool replaceDocument(int w,int h,std::vector<std::string> next,std::vector<std::string> defs) {
         size_t nodes=0;
         for(const auto &item:next) {
             int depth=0;
@@ -151,12 +162,12 @@ struct VectorImageState {
             }
             if(depth!=0) return false;
         }
-        auto svg=document(w,h,next);
+        auto svg=document(w,h,next,defs);
         if(svg.empty()) return false;
         Handle candidate(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
         if(!candidate) return false;
         handle=std::move(candidate); markup=std::move(svg);
-        canvasW=w; canvasH=h; shapes=std::move(next);
+        canvasW=w; canvasH=h; shapes=std::move(next); gradients=std::move(defs);
         return true;
     }
     bool addShape(std::string shape) {
@@ -261,7 +272,7 @@ CK_DLL_MFUN(vector_image_reset) {
     if(auto *p=vectorState(SELF,API)) p->reset();
 }
 CK_DLL_MFUN(vector_image_clear) {
-    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->canvasW=p->canvasH=0; p->resetDocumentProperties(); p->reset(); }
+    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->gradients.clear(); p->canvasW=p->canvasH=0; p->resetDocumentProperties(); p->reset(); }
 }
 CK_DLL_MFUN(vector_image_get_x) {
     RETURN->v_float=vectorGet(vectorState(SELF,API),0);
@@ -320,7 +331,7 @@ CK_DLL_MFUN(vector_image_create) {
     RETURN->v_int=0;
     try {
         auto *p=vectorState(SELF,API); auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
-        if(p && w>=1 && w<=4096 && h>=1 && h<=4096 && p->replaceShapes(w,h,{})) {
+        if(p && w>=1 && w<=4096 && h>=1 && h<=4096 && p->replaceDocument(w,h,{},{})) {
             p->resetDocumentProperties(); p->reset(); RETURN->v_int=1;
         }
     } catch(...) {}
@@ -1026,7 +1037,7 @@ CK_DLL_MFUN(vector_image_copy_from) {
         if(p==src) { RETURN->v_int=1; return; }
         VectorImageState next;
         if(!next.setSvg(src->markup)) return;
-        next.shapes=src->shapes;
+        next.shapes=src->shapes; next.gradients=src->gradients;
         next.canvasW=src->canvasW; next.canvasH=src->canvasH;
         next.controls=src->controls;
         next.fps=src->fps; next.duration=src->duration;
@@ -1147,6 +1158,8 @@ bool readPaint(const std::string &s,const std::string &name,t_CKINT fallback,dou
     std::string value;
     if(!shapeAttribute(s,name,value)) { v=fallback; return true; }
     if(value=="none") { v=-1; return true; }
+    if(value.size()>9&&value.compare(0,8,"url(#ckg")==0&&value.back()==')'&&
+       value.substr(8,value.size()-9).find_first_not_of("0123456789")==std::string::npos) { v=-2; return true; }
     if(value.size()!=7||value[0]!='#') return false;
     unsigned rgb=0;
     for(size_t k=1;k<7;++k) {
@@ -1168,14 +1181,17 @@ bool readStyle(const std::string &s,ShapePaint &v) {
 bool validPaint(double v) { return std::isfinite(v)&&v>=-1&&v<=0xffffff&&std::floor(v)==v; }
 bool validAlpha(double v) { return std::isfinite(v)&&v>=0&&v<=1; }
 bool setStyle(VectorImageState *p,t_CKINT i,const ShapePaint &v) {
-    if(!shapeAt(p,i)||!validPaint(v[0])||!validPaint(v[2])||
+    auto *old=shapeAt(p,i); ShapePaint previous;
+    if(!old||!readStyle(*old,previous)||
+       !(validPaint(v[0])||(v[0]==-2&&previous[0]==-2))||
+       !(validPaint(v[2])||(v[2]==-2&&previous[2]==-2))||
        !validAlpha(v[1])||!validAlpha(v[3])||!validAlpha(v[5])||
        !coord(v[4])||v[4]<=0) return false;
     auto next=p->shapes; auto &s=next[i];
     if(shapeTag(s)=="g"||(shapeTag(s)=="line"&&v[0]!=-1)) return false;
-    if(!putAttribute(s,"fill",paintAttribute(static_cast<t_CKINT>(v[0])))||
+    if((v[0]!=-2&&!putAttribute(s,"fill",paintAttribute(static_cast<t_CKINT>(v[0]))))||
        !putAttribute(s,"fill-opacity",numberAttribute(v[1]))||
-       !putAttribute(s,"stroke",paintAttribute(static_cast<t_CKINT>(v[2])))||
+       (v[2]!=-2&&!putAttribute(s,"stroke",paintAttribute(static_cast<t_CKINT>(v[2]))))||
        !putAttribute(s,"stroke-opacity",numberAttribute(v[3]))||
        !putAttribute(s,"stroke-width",numberAttribute(v[4]))||
        !putAttribute(s,"opacity",numberAttribute(v[5]))) return false;
@@ -1200,6 +1216,46 @@ bool readAdvancedPaint(const std::string &s,std::array<double,4> &v) {
     return v[0]>=0&&v[1]>=0&&v[2]>=0&&readNumber(s,"stroke-miterlimit",4,v[3])&&v[3]>=1&&v[3]<=1000000;
 }
 }
+CK_DLL_MFUN(vector_image_gradient) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),target=GET_NEXT_INT(ARGS),kind=GET_NEXT_INT(ARGS);
+        auto geometry=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto stops=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto *s=shapeAt(p,i);
+        if(!s||shapeTag(*s)=="g"||(target==0&&shapeTag(*s)=="line")||
+           target<0||target>1||kind<0||kind>1||!geometry||!stops||p->gradients.size()>=256) return;
+        int n=kind==0?4:3;
+        if(API->object->array_float_size(geometry)!=n) return;
+        double g[4]={};
+        for(int k=0;k<n;++k) {
+            g[k]=API->object->array_float_get_idx(geometry,k);
+            if(!std::isfinite(g[k])||g[k]<0||g[k]>1) return;
+        }
+        if((kind==0&&g[0]==g[2]&&g[1]==g[3])||(kind==1&&g[2]<=0)) return;
+        auto count=API->object->array_float_size(stops);
+        if(count<6||count>768||count%3) return;
+        std::string id="ckg"+std::to_string(p->gradients.size());
+        auto o=svgStream();
+        if(kind==0) o<<"<linearGradient id=\""<<id<<"\" x1=\""<<g[0]<<"\" y1=\""<<g[1]<<"\" x2=\""<<g[2]<<"\" y2=\""<<g[3]<<"\">";
+        else o<<"<radialGradient id=\""<<id<<"\" cx=\""<<g[0]<<"\" cy=\""<<g[1]<<"\" r=\""<<g[2]<<"\">";
+        double previous=-1;
+        for(t_CKINT k=0;k<count;k+=3) {
+            double offset=API->object->array_float_get_idx(stops,k),
+                rgb=API->object->array_float_get_idx(stops,k+1),
+                alpha=API->object->array_float_get_idx(stops,k+2);
+            if(!validAlpha(offset)||offset<previous||!validPaint(rgb)||rgb<0||!validAlpha(alpha)) return;
+            previous=offset;
+            o<<"<stop offset=\""<<offset<<"\" stop-color=\""<<paintAttribute(static_cast<t_CKINT>(rgb))
+             <<"\" stop-opacity=\""<<alpha<<"\"/>";
+        }
+        o<<(kind==0?"</linearGradient>":"</radialGradient>");
+        auto defs=p->gradients; defs.push_back(o.str()); auto next=p->shapes;
+        if(!putAttribute(next[i],target==0?"fill":"stroke","url(#"+id+")")) return;
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,std::move(next),std::move(defs));
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_get_advanced_paint) {
     RETURN->v_int=0;
     try {
@@ -1645,7 +1701,7 @@ bool adoptEditable(VectorImageState *p,const std::string &svg) {
     if(!p) return false;
     EditableParser parser{svg}; int w=0,h=0; std::vector<std::string> items;
     if(!parser.parse(w,h,items)) return false;
-    if(!p->replaceShapes(w,h,std::move(items))) return false;
+    if(!p->replaceDocument(w,h,std::move(items),{})) return false;
     p->resetDocumentProperties(); p->reset(); return true;
 }
 }
@@ -1724,7 +1780,7 @@ CK_DLL_MFUN(vector_image_waveform) {
             o<<"M "<<x<<' '<<top<<" H "<<x+step<<" V "<<bottom<<" H "<<x<<" Z ";
         }
         o<<"\""<<style(rgb,alpha,false)<<"/>";
-        if(p->replaceShapes(w,h,{o.str()})) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
+        if(p->replaceDocument(w,h,{o.str()},{})) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_alpha) {
@@ -1779,7 +1835,7 @@ CK_DLL_MFUN(vector_image_import_selection) {
         }
         std::vector<std::string> shapes;
         if(runs)shapes.push_back("<path d=\""+o.str()+"\""+style(rgb,alpha,false)+"/>");
-        if(p->replaceShapes(w,h,std::move(shapes))){p->resetDocumentProperties(); p->reset(); RETURN->v_int=1;}
+        if(p->replaceDocument(w,h,std::move(shapes),{})){p->resetDocumentProperties(); p->reset(); RETURN->v_int=1;}
     }catch(...){}
 }
 
@@ -1815,7 +1871,7 @@ CK_DLL_MFUN(vector_image_import_pixels) {
             }
             x=end;
         }
-        if(p->replaceShapes(w,h,std::move(shapes))) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
+        if(p->replaceDocument(w,h,std::move(shapes),{})) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_import_triangles) {
@@ -1843,7 +1899,7 @@ CK_DLL_MFUN(vector_image_import_triangles) {
             o<<"\""<<style(static_cast<t_CKINT>(rgb),1.0,false)<<"/>";
             shapes.push_back(o.str());
         }
-        if(p->replaceShapes(w,h,std::move(shapes))) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
+        if(p->replaceDocument(w,h,std::move(shapes),{})) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_export_pitches) {
@@ -1930,7 +1986,7 @@ CK_DLL_MFUN(vector_image_import_rects) {
              <<"\" height=\""<<v[3]<<"\""<<style(static_cast<t_CKINT>(v[4]),v[5],false)<<"/>";
             shapes.push_back(o.str());
         }
-        if(p->replaceShapes(w,h,std::move(shapes))) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
+        if(p->replaceDocument(w,h,std::move(shapes),{})) { p->resetDocumentProperties(); p->reset(); RETURN->v_int=1; }
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_audio_samples) {
@@ -2182,6 +2238,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","scaleY");
     QUERY->add_arg(QUERY,"float","pivotX");
     QUERY->add_arg(QUERY,"float","pivotY");
+    QUERY->add_mfun(QUERY,vector_image_gradient,"int","setGradient");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"float[]","geometry");
+    QUERY->add_arg(QUERY,"float[]","stops");
     QUERY->add_mfun(QUERY,vector_image_get_advanced_paint,"int","getAdvancedPaint");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float[]","values");
