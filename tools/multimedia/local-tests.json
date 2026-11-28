@@ -2,6 +2,7 @@
   "version": 1,
   "groups": [
     "keyframe-advanced",
-    "keyframe-bezier"
+    "keyframe-bezier",
+    "keyframe-controls"
   ]
 }
