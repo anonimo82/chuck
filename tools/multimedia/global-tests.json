@@ -134,6 +134,7 @@
     "raster-pattern-fill",
     "raster-gradient-fill",
     "raster-clone-selection",
-    "raster-local-retouch"
+    "raster-local-retouch",
+    "raster-tonal-adjustments"
   ]
 }
