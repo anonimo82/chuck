@@ -2,6 +2,7 @@
   "version": 1,
   "groups": [
     "vector-document-foundation",
-    "vector-document-properties"
+    "vector-document-properties",
+    "vector-object-hierarchy"
   ]
 }

@@ -159,6 +159,7 @@
     "raster-gap-recovery",
     "raster-final-consolidation",
     "vector-document-foundation",
-    "vector-document-properties"
+    "vector-document-properties",
+    "vector-object-hierarchy"
   ]
 }

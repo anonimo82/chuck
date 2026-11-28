@@ -954,6 +954,81 @@ bool groupChildren(const std::string &s,std::vector<std::string> &out) {
     return pos==end&&!out.empty();
 }
 }
+namespace {
+bool hierarchyPath(Chuck_DL_Api::ArrayInt a,CK_DL_API API,std::vector<t_CKINT> &path) {
+    if(!a) return false;
+    auto n=API->object->array_int_size(a);
+    if(n<1||n>17) return false;
+    for(t_CKINT i=0;i<n;++i) {
+        auto v=API->object->array_int_get_idx(a,i);
+        if(v<0||v>=4096) return false;
+        path.push_back(v);
+    }
+    return true;
+}
+std::string packGroup(const std::vector<std::string> &children) {
+    std::string s="<g>"; for(const auto &v:children) s+=v; return s+"</g>";
+}
+bool nodeAt(const std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,std::string &out) {
+    auto i=static_cast<size_t>(path[d]);
+    if(i>=items.size()) return false;
+    if(d+1==path.size()) { out=items[i]; return true; }
+    std::vector<std::string> children;
+    return groupChildren(items[i],children)&&nodeAt(children,path,d+1,out);
+}
+// Edit a sibling list at the specified parent path; never mutate the live document before validation.
+bool editHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,int op,t_CKINT target) {
+    auto i=static_cast<size_t>(path[d]);
+    if(i>=items.size()) return false;
+    if(d+1<path.size()) {
+        std::vector<std::string> children;
+        if(!groupChildren(items[i],children)||!editHierarchy(children,path,d+1,op,target)||children.empty()) return false;
+        items[i]=packGroup(children); return true;
+    }
+    if(op==0) items.erase(items.begin()+i);
+    else if(op==1) { auto copy=items[i]; items.insert(items.begin()+i+1,std::move(copy)); }
+    else if(op==2) {
+        if(target<0||static_cast<size_t>(target)>=items.size()) return false;
+        auto copy=std::move(items[i]); items.erase(items.begin()+i); items.insert(items.begin()+target,std::move(copy));
+    } else return false;
+    return true;
+}
+}
+CK_DLL_MFUN(vector_image_node_type) {
+    std::string result;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node;
+        if(p&&p->canvasW&&hierarchyPath(a,API,path)&&nodeAt(p->shapes,path,0,node)) result=shapeTag(node);
+    } catch(...) {}
+    RETURN->v_string=API->object->create_string(VM,result.c_str(),FALSE);
+}
+CK_DLL_MFUN(vector_image_node_children) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||!nodeAt(p->shapes,path,0,node)) return;
+        std::vector<std::string> children;
+        RETURN->v_int=groupChildren(node,children)?static_cast<t_CKINT>(children.size()):0;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_edit_node) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto op=GET_NEXT_INT(ARGS),target=GET_NEXT_INT(ARGS);
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||op<0||op>2||!hierarchyPath(a,API,path)) return;
+        auto next=p->shapes;
+        if(editHierarchy(next,path,0,static_cast<int>(op),target))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(vector_image_duplicate_shape) {
     RETURN->v_int=-1;
     try {
@@ -1627,6 +1702,14 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_move_shape,"int","moveShape");
     QUERY->add_arg(QUERY,"int","from");
     QUERY->add_arg(QUERY,"int","to");
+    QUERY->add_mfun(QUERY,vector_image_node_type,"string","nodeType");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_node_children,"int","nodeChildren");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_edit_node,"int","editNode");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","operation");
+    QUERY->add_arg(QUERY,"int","target");
     QUERY->add_mfun(QUERY,vector_image_group_shapes,"int","groupShapes");
     QUERY->add_arg(QUERY,"int","first");
     QUERY->add_arg(QUERY,"int","count");
