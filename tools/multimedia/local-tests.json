@@ -1,13 +1,6 @@
 {
   "version": 1,
   "groups": [
-    "raster-tonal-adjustments",
-    "raster-chromatic-adjustments",
-    "raster-auto-tone",
-    "raster-spatial-filters",
-    "raster-aperture-filters",
-    "raster-transform-denoise",
-    "raster-procedural-noise",
-    "raster-procedural-patterns"
+    "raster-geometric-distortions"
   ]
 }
