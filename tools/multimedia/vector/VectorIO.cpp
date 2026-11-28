@@ -107,7 +107,7 @@ struct VectorImageState {
     void resetDocumentProperties() noexcept {
         fps=24.0; duration=0.0; title.clear(); description.clear();
     }
-    std::vector<std::string> shapes, gradients, masks;
+    std::vector<std::string> shapes, gradients, masks, compositions;
     std::array<double,6> controls{{0,0,1,1,0,1}};
     void reset() { controls={{0,0,1,1,0,1}}; }
     bool setSvg(const std::string &svg) {
@@ -118,7 +118,7 @@ struct VectorImageState {
         std::string copy=svg;
         handle=std::move(candidate);
         markup=std::move(copy);
-        canvasW=canvasH=0; shapes.clear(); gradients.clear(); masks.clear();
+        canvasW=canvasH=0; shapes.clear(); gradients.clear(); masks.clear(); compositions.clear();
         resetDocumentProperties(); reset();
         return true;
     }
@@ -133,16 +133,20 @@ struct VectorImageState {
         if(!in.read(svg.data(),static_cast<std::streamsize>(n))) return false;
         return setSvg(svg);
     }
-    static std::string document(int w,int h,const std::vector<std::string> &items,const std::vector<std::string> &defs,const std::vector<std::string> &maskDefs) {
-        std::string svg="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""+std::to_string(w)+
+    static std::string document(int w,int h,const std::vector<std::string> &items,const std::vector<std::string> &defs,const std::vector<std::string> &maskDefs,const std::vector<std::string> &compositionDefs) {
+        std::string svg="<svg xmlns=\"http://www.w3.org/2000/svg\""+(compositionDefs.empty()?std::string{}:std::string(" xmlns:xlink=\"http://www.w3.org/1999/xlink\""))+" width=\""+std::to_string(w)+
             "\" height=\""+std::to_string(h)+"\" viewBox=\"0 0 "+std::to_string(w)+" "+std::to_string(h)+"\">\n";
-        if(!defs.empty()||!maskDefs.empty()) {
+        if(!defs.empty()||!maskDefs.empty()||!compositionDefs.empty()) {
             svg+="<defs>\n";
             for(const auto &def:defs) {
                 if(svg.size()+def.size()+32>16*1024*1024) return {};
                 svg+=def; svg+='\n';
             }
             for(const auto &def:maskDefs) {
+                if(svg.size()+def.size()+32>16*1024*1024) return {};
+                svg+=def; svg+='\n';
+            }
+            for(const auto &def:compositionDefs) {
                 if(svg.size()+def.size()+32>16*1024*1024) return {};
                 svg+=def; svg+='\n';
             }
@@ -157,7 +161,11 @@ struct VectorImageState {
     bool replaceShapes(int w,int h,std::vector<std::string> next) {
         return replaceDocument(w,h,std::move(next),gradients,masks);
     }
-    bool replaceDocument(int w,int h,std::vector<std::string> next,std::vector<std::string> defs,std::vector<std::string> maskDefs={}) {
+    bool replaceDocument(int w,int h,std::vector<std::string> next,std::vector<std::string> defs) {
+        const std::vector<std::string> empty;
+        return replaceDocument(w,h,std::move(next),std::move(defs),{},&empty);
+    }
+    bool replaceDocument(int w,int h,std::vector<std::string> next,std::vector<std::string> defs,std::vector<std::string> maskDefs,const std::vector<std::string> *newCompositions=nullptr) {
         size_t nodes=0;
         for(const auto &item:next) {
             int depth=0;
@@ -172,12 +180,13 @@ struct VectorImageState {
             }
             if(depth!=0) return false;
         }
-        auto svg=document(w,h,next,defs,maskDefs);
+        auto comp=newCompositions?*newCompositions:compositions;
+        auto svg=document(w,h,next,defs,maskDefs,comp);
         if(svg.empty()) return false;
         Handle candidate(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
         if(!candidate) return false;
         handle=std::move(candidate); markup=std::move(svg);
-        canvasW=w; canvasH=h; shapes=std::move(next); gradients=std::move(defs); masks=std::move(maskDefs);
+        canvasW=w; canvasH=h; shapes=std::move(next); gradients=std::move(defs); masks=std::move(maskDefs); compositions=std::move(comp);
         return true;
     }
     bool addShape(std::string shape) {
@@ -283,7 +292,7 @@ CK_DLL_MFUN(vector_image_reset) {
     if(auto *p=vectorState(SELF,API)) p->reset();
 }
 CK_DLL_MFUN(vector_image_clear) {
-    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->gradients.clear(); p->masks.clear(); p->canvasW=p->canvasH=0; p->resetDocumentProperties(); p->reset(); }
+    if(auto *p=vectorState(SELF,API)) { p->handle.reset(); p->markup.clear(); p->shapes.clear(); p->gradients.clear(); p->masks.clear(); p->compositions.clear(); p->canvasW=p->canvasH=0; p->resetDocumentProperties(); p->reset(); }
 }
 CK_DLL_MFUN(vector_image_get_x) {
     RETURN->v_float=vectorGet(vectorState(SELF,API),0);
@@ -1126,7 +1135,7 @@ CK_DLL_MFUN(vector_image_set_path_mask) {
         auto raw=GET_NEXT_STRING_SAFE(ARGS);
         auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
         auto *s=shapeAt(p,i); std::string d;
-        if(!s||shapeTag(*s)=="g"||kind<0||kind>2||rgb<0||!validPaint(rgb)||
+        if(!s||shapeTag(*s)=="g"||shapeTag(*s)=="use"||kind<0||kind>2||rgb<0||!validPaint(rgb)||
            !validAlpha(alpha)||!canonicalPath(raw,d)||p->masks.size()>=256) return;
         std::string id="ckm"+std::to_string(p->masks.size());
         auto o=svgStream();
@@ -1216,6 +1225,7 @@ CK_DLL_MFUN(vector_image_compact_masks) {
     RETURN->v_int=-1;
     try {
         auto *p=vectorState(SELF,API);
+        if(p&&!p->compositions.empty()) return;
         if(p&&std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)) return;
         if(!p||!p->canvasW) return;
         auto next=p->shapes; std::vector<std::string> masks;
@@ -1418,7 +1428,7 @@ CK_DLL_MFUN(vector_image_copy_from) {
         if(p==src) { RETURN->v_int=1; return; }
         VectorImageState next;
         if(!next.setSvg(src->markup)) return;
-        next.shapes=src->shapes; next.gradients=src->gradients; next.masks=src->masks;
+        next.shapes=src->shapes; next.gradients=src->gradients; next.masks=src->masks; next.compositions=src->compositions;
         next.canvasW=src->canvasW; next.canvasH=src->canvasH;
         next.controls=src->controls;
         next.fps=src->fps; next.duration=src->duration;
@@ -1554,7 +1564,7 @@ bool readPaint(const std::string &s,const std::string &name,t_CKINT fallback,dou
 }
 using ShapePaint=std::array<double,6>;
 bool readStyle(const std::string &s,ShapePaint &v) {
-    if(shapeTag(s)=="g") return false;
+    if(shapeTag(s)=="g"||shapeTag(s)=="use") return false;
     return readPaint(s,"fill",shapeTag(s)=="line"?-1:0,v[0])&&
         readNumber(s,"fill-opacity",1,v[1])&&readPaint(s,"stroke",-1,v[2])&&
         readNumber(s,"stroke-opacity",1,v[3])&&readNumber(s,"stroke-width",1,v[4])&&
@@ -1591,7 +1601,7 @@ int enumAttribute(const std::string &s,const char *key,const char *const *values
     return -1;
 }
 bool readAdvancedPaint(const std::string &s,std::array<double,4> &v) {
-    if(shapeTag(s)=="g") return false;
+    if(shapeTag(s)=="g"||shapeTag(s)=="use") return false;
     v[0]=enumAttribute(s,"fill-rule",fillRules,2);
     v[1]=enumAttribute(s,"stroke-linecap",lineCaps,3);
     v[2]=enumAttribute(s,"stroke-linejoin",lineJoins,3);
@@ -1760,6 +1770,7 @@ CK_DLL_MFUN(vector_image_compact_gradients) {
     RETURN->v_int=-1;
     try {
         auto *p=vectorState(SELF,API);
+        if(p&&!p->compositions.empty()) return;
         if(p&&std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)) return;
         if(!p||!p->canvasW) return;
         auto next=p->shapes; std::vector<std::string> defs;
@@ -2132,6 +2143,71 @@ CK_DLL_MFUN(vector_image_change_layer) {
     } catch(...) {}
 }
 
+namespace {
+bool compositionContent(const VectorImageState *p,const std::vector<t_CKINT> &path,size_t limit,std::string &node) {
+    if(!nodeAt(p->shapes,path,0,node)||hasLockedLayer(node)) return false;
+    size_t pos=0;
+    const std::string key=" xlink:href=\"#ckc";
+    while((pos=node.find(key,pos))!=std::string::npos) {
+        pos+=key.size(); auto end=node.find('"',pos);
+        if(end==std::string::npos||end==pos||end-pos>3) return false;
+        auto id=node.substr(pos,end-pos);
+        if(id.find_first_not_of("0123456789")!=std::string::npos||std::stoul(id)>=limit) return false;
+        pos=end+1;
+    }
+    return true;
+}
+std::string compositionDefinition(size_t id,const std::string &node) {
+    return "<g id=\"ckc"+std::to_string(id)+"\">"+node+"</g>";
+}
+}
+CK_DLL_MFUN(vector_image_create_composition) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node;
+        if(!p||!p->canvasW||p->compositions.size()>=16||!hierarchyPath(a,API,path)||
+           !compositionContent(p,path,p->compositions.size(),node)) return;
+        auto defs=p->compositions; auto id=defs.size();
+        defs.push_back(compositionDefinition(id,node));
+        if(p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs))
+            RETURN->v_int=static_cast<t_CKINT>(id);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_update_composition) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto id=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path; std::string node;
+        if(!p||!p->canvasW||id<0||static_cast<size_t>(id)>=p->compositions.size()||
+           std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)||
+           !hierarchyPath(a,API,path)||!compositionContent(p,path,static_cast<size_t>(id),node)) return;
+        auto defs=p->compositions; defs[id]=compositionDefinition(static_cast<size_t>(id),node);
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs);
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_composition_count) {
+    auto *p=vectorState(SELF,API);
+    RETURN->v_int=p&&p->canvasW?static_cast<t_CKINT>(p->compositions.size()):-1;
+}
+CK_DLL_MFUN(vector_image_add_instance) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto id=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto position=GET_NEXT_INT(ARGS);
+        std::vector<t_CKINT> parent;
+        if(!p||!p->canvasW||id<0||static_cast<size_t>(id)>=p->compositions.size()||!a||
+           (API->object->array_int_size(a)!=0&&!hierarchyPath(a,API,parent))) return;
+        auto next=p->shapes;
+        auto node="<use xlink:href=\"#ckc"+std::to_string(id)+"\"/>";
+        if(insertHierarchy(next,parent,0,position,node))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
+}
+
 // GLX-13: materialize progressive copies in document coordinates.
 CK_DLL_MFUN(vector_image_repeat_shape) {
     RETURN->v_int=-1;
@@ -2450,6 +2526,7 @@ struct EditableParser {
         std::string view; bool ns=false; w=h=0;
         for(const auto &p:a) {
             if(p.first=="xmlns") ns=p.second=="http://www.w3.org/2000/svg";
+            else if(p.first=="xmlns:xlink") { if(p.second!="http://www.w3.org/1999/xlink") return false; }
             else if(p.first=="width") { if(!dimension(p.second,w)) return false; }
             else if(p.first=="height") { if(!dimension(p.second,h)) return false; }
             else if(p.first=="viewBox") view=p.second;
@@ -2470,7 +2547,8 @@ bool adoptEditable(VectorImageState *p,const std::string &svg) {
     if(!p) return false;
     EditableParser parser{svg}; int w=0,h=0; std::vector<std::string> items;
     if(!parser.parse(w,h,items)) return false;
-    if(!p->replaceDocument(w,h,std::move(items),std::move(parser.defs),std::move(parser.maskDefs))) return false;
+    const std::vector<std::string> empty;
+    if(!p->replaceDocument(w,h,std::move(items),std::move(parser.defs),std::move(parser.maskDefs),&empty)) return false;
     p->resetDocumentProperties(); p->reset(); return true;
 }
 }
@@ -3115,6 +3193,16 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_move_shape,"int","moveShape");
     QUERY->add_arg(QUERY,"int","from");
     QUERY->add_arg(QUERY,"int","to");
+    QUERY->add_mfun(QUERY,vector_image_create_composition,"int","createComposition");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_update_composition,"int","updateComposition");
+    QUERY->add_arg(QUERY,"int","id");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_composition_count,"int","compositionCount");
+    QUERY->add_mfun(QUERY,vector_image_add_instance,"int","addCompositionInstance");
+    QUERY->add_arg(QUERY,"int","id");
+    QUERY->add_arg(QUERY,"int[]","parent");
+    QUERY->add_arg(QUERY,"int","position");
     QUERY->add_mfun(QUERY,vector_image_create_layer,"int","createLayer");
     QUERY->add_arg(QUERY,"int[]","parent");
     QUERY->add_arg(QUERY,"int","position");
