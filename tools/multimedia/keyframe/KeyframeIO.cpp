@@ -260,6 +260,37 @@ CK_DLL_SFUN(control_select) {
     if((flag==0||flag==1)&&std::isfinite(a)&&std::isfinite(b)) RETURN->v_float=flag?b:a;
 }
 
+
+namespace {
+double envelope_held(double t,double attack,double decay,double sustain) {
+    if(t<attack) return t/attack;
+    t-=attack;
+    if(t<decay) { double u=t/decay; return (1-u)+u*sustain; }
+    return sustain;
+}
+}
+CK_DLL_SFUN(control_adsr) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto t=GET_NEXT_FLOAT(ARGS),a=GET_NEXT_FLOAT(ARGS),d=GET_NEXT_FLOAT(ARGS);
+    auto s=GET_NEXT_FLOAT(ARGS),r=GET_NEXT_FLOAT(ARGS),off=GET_NEXT_FLOAT(ARGS);
+    if(!std::isfinite(t)||!std::isfinite(a)||!std::isfinite(d)||
+       !std::isfinite(s)||!std::isfinite(r)||!std::isfinite(off)||
+       a<0||d<0||r<0||off<0||s<0||s>1) return;
+    if(t<0){RETURN->v_float=0;return;}
+    if(t<off){RETURN->v_float=envelope_held(t,a,d,s);return;}
+    double elapsed=t-off;
+    if(r==0||elapsed>=r){RETURN->v_float=0;return;}
+    RETURN->v_float=envelope_held(off,a,d,s)*(1-elapsed/r);
+}
+CK_DLL_SFUN(control_time_transform) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto t=GET_NEXT_FLOAT(ARGS),origin=GET_NEXT_FLOAT(ARGS);
+    auto rate=GET_NEXT_FLOAT(ARGS),offset=GET_NEXT_FLOAT(ARGS);
+    if(!std::isfinite(t)||!std::isfinite(origin)||!std::isfinite(rate)||!std::isfinite(offset))return;
+    double v=rate==0?offset:std::fma(t-origin,rate,offset);
+    if(std::isfinite(v)) RETURN->v_float=v;
+}
+
 CK_DLL_QUERY(KeyframeIO) {
     QUERY->setname(QUERY,"KeyframeIO");
     QUERY->begin_class(QUERY,"KeyframeIO","Object");
@@ -359,5 +390,17 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_arg(QUERY,"int","gateState");
     QUERY->add_arg(QUERY,"float","offValue");
     QUERY->add_arg(QUERY,"float","onValue");
+    QUERY->add_sfun(QUERY,control_adsr,"float","adsrAt");
+    QUERY->add_arg(QUERY,"float","timeSeconds");
+    QUERY->add_arg(QUERY,"float","attackSeconds");
+    QUERY->add_arg(QUERY,"float","decaySeconds");
+    QUERY->add_arg(QUERY,"float","sustainLevel");
+    QUERY->add_arg(QUERY,"float","releaseSeconds");
+    QUERY->add_arg(QUERY,"float","releaseAtSeconds");
+    QUERY->add_sfun(QUERY,control_time_transform,"float","localTime");
+    QUERY->add_arg(QUERY,"float","timeSeconds");
+    QUERY->add_arg(QUERY,"float","originSeconds");
+    QUERY->add_arg(QUERY,"float","playbackRate");
+    QUERY->add_arg(QUERY,"float","offsetSeconds");
     return QUERY->end_class(QUERY);
 }
