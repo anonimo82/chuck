@@ -105,6 +105,7 @@
     "color-indexed",
     "value-curves",
     "resource-primitives",
-    "file-state"
+    "file-state",
+    "state-cache"
   ]
 }
