@@ -5,6 +5,7 @@
     "keyframe-bezier",
     "keyframe-controls",
     "keyframe-envelope",
-    "keyframe-multicomponent"
+    "keyframe-multicomponent",
+    "keyframe-motion-path"
   ]
 }

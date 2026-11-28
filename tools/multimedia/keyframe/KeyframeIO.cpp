@@ -376,6 +376,92 @@ CK_DLL_MFUN(multi_value) {
     if(channel_index(c,i)&&c->channels[i].sample(t,v)) RETURN->v_float=v;
 }
 
+
+namespace {
+struct MotionPath {
+    size_t dim=0;
+    std::vector<double> points, distances;
+};
+t_CKUINT pathOffset=0;
+MotionPath *motion_path(Chuck_Object *self,CK_DL_API API) {
+    return reinterpret_cast<MotionPath *>(static_cast<uintptr_t>(OBJ_MEMBER_UINT(self,pathOffset)));
+}
+}
+CK_DLL_CTOR(path_ctor) {
+    OBJ_MEMBER_UINT(SELF,pathOffset)=reinterpret_cast<uintptr_t>(new(std::nothrow) MotionPath);
+}
+CK_DLL_DTOR(path_dtor) {
+    delete motion_path(SELF,API); OBJ_MEMBER_UINT(SELF,pathOffset)=0;
+}
+CK_DLL_MFUN(path_set) {
+    RETURN->v_int=0;
+    try {
+        auto *p=motion_path(SELF,API);
+        auto d=GET_NEXT_INT(ARGS);
+        auto input=reinterpret_cast<ControlArray>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!input||(d!=2&&d!=3))return;
+        auto n=API->object->array_float_size(input);
+        if(n<2*d||n%d||n/d>100000)return;
+        MotionPath next; next.dim=d; next.points.resize(n);
+        next.distances.resize(n/d,0.0);
+        for(t_CKINT i=0;i<n;i++){
+            double x=API->object->array_float_get_idx(input,i);
+            if(!std::isfinite(x))return;
+            next.points[i]=x;
+        }
+        for(size_t i=1;i<next.distances.size();i++){
+            double length=0;
+            for(size_t j=0;j<next.dim;j++)
+                length=std::hypot(length,next.points[i*d+j]-next.points[(i-1)*d+j]);
+            double sum=next.distances[i-1]+length;
+            if(!std::isfinite(sum))return;
+            next.distances[i]=sum;
+        }
+        *p=std::move(next); RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(path_length) {
+    RETURN->v_float=std::numeric_limits<double>::quiet_NaN();
+    auto *p=motion_path(SELF,API);
+    if(p&&!p->distances.empty())RETURN->v_float=p->distances.back();
+}
+CK_DLL_MFUN(path_count) {
+    auto *p=motion_path(SELF,API);
+    RETURN->v_int=p?static_cast<t_CKINT>(p->distances.size()):-1;
+}
+CK_DLL_MFUN(path_sample) {
+    RETURN->v_int=0;
+    auto *p=motion_path(SELF,API);
+    auto u=GET_NEXT_FLOAT(ARGS);
+    auto mode=GET_NEXT_INT(ARGS);
+    auto out=reinterpret_cast<ControlArray>(GET_NEXT_OBJECT(ARGS));
+    if(!p||p->distances.empty()||!out||!std::isfinite(u)||(mode!=0&&mode!=1)||
+       API->object->array_float_size(out)!=static_cast<t_CKINT>(p->dim))return;
+    size_t n=p->distances.size(), i=0;
+    double w=0;
+    if(u>=1){i=n-2;w=1;}
+    else if(u>0){
+        if(mode==0){
+            double t=u*(n-1);
+            i=std::min(static_cast<size_t>(t),n-2);w=t-i;
+        }else if(p->distances.back()>0){
+            double t=u*p->distances.back();
+            auto it=std::upper_bound(p->distances.begin(),p->distances.end(),t);
+            if(it==p->distances.end()){i=n-2;w=1;}
+            else{
+                i=static_cast<size_t>(it-p->distances.begin()-1);
+                w=(t-p->distances[i])/(p->distances[i+1]-p->distances[i]);
+            }
+        }
+    }
+    double values[3];
+    for(size_t j=0;j<p->dim;j++){
+        if(!keyframes::interpolate(p->points[i*p->dim+j],p->points[(i+1)*p->dim+j],w,keyframes::Mode::Linear,values[j]))return;
+    }
+    for(size_t j=0;j<p->dim;j++)API->object->array_float_set_idx(out,j,values[j]);
+    RETURN->v_int=1;
+}
+
 CK_DLL_QUERY(KeyframeIO) {
     QUERY->setname(QUERY,"KeyframeIO");
     QUERY->begin_class(QUERY,"KeyframeIO","Object");
@@ -510,5 +596,20 @@ CK_DLL_QUERY(KeyframeIO) {
     QUERY->add_mfun(QUERY,multi_value,"float","channelValueAt");
     QUERY->add_arg(QUERY,"int","channelIndex");
     QUERY->add_arg(QUERY,"float","timeSeconds");
+    if(!QUERY->end_class(QUERY)) return FALSE;
+    QUERY->begin_class(QUERY,"KeyframeMotionPath","Object");
+    pathOffset=QUERY->add_mvar(QUERY,"int","@pathNative",FALSE);
+    if(pathOffset==CK_INVALID_OFFSET)return FALSE;
+    QUERY->add_ctor(QUERY,path_ctor);
+    QUERY->add_dtor(QUERY,path_dtor);
+    QUERY->add_mfun(QUERY,path_set,"int","setPoints");
+    QUERY->add_arg(QUERY,"int","dimensionCount");
+    QUERY->add_arg(QUERY,"float[]","points");
+    QUERY->add_mfun(QUERY,path_length,"float","length");
+    QUERY->add_mfun(QUERY,path_count,"int","pointCount");
+    QUERY->add_mfun(QUERY,path_sample,"int","sample");
+    QUERY->add_arg(QUERY,"float","progress");
+    QUERY->add_arg(QUERY,"int","distanceMode");
+    QUERY->add_arg(QUERY,"float[]","outputValues");
     return QUERY->end_class(QUERY);
 }
