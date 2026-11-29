@@ -3161,8 +3161,7 @@ bool parseNodeCurve(const std::string &raw,keyframes::Curve &curve) {
     keyframes::Curve candidate;
     while(true) {
         in>>std::ws; if(in.eof()) break;
-        double t,v; int m;
-        if(!(in>>t>>v>>m)||m<0||m>4||!candidate.append(t,v,static_cast<keyframes::Mode>(m))) return false;
+        if(!keyframes::readNumericKey(in,candidate))return false;
     }
     if(candidate.keys.empty()) return false;
     curve=std::move(candidate); return true;
@@ -3262,9 +3261,7 @@ bool parseGradientCurves(const std::string &raw,const GradientData &d,GradientCu
            !gradientCurveProperty(d,stop,property))return false;
         keyframes::Curve c;
         for(int i=0;i<n;++i) {
-            double t,v;int mode;
-            if(!(in>>t>>v>>mode)||mode<0||mode>4||!gradientCurveValue(stop,property,v)||
-               !c.append(t,v,static_cast<keyframes::Mode>(mode)))return false;
+            if(!keyframes::readNumericKey(in,c)||!gradientCurveValue(stop,property,c.keys.back().value))return false;
         }
         if(!curves.emplace(std::make_pair(stop,property),std::move(c)).second)return false;
     }
@@ -3274,7 +3271,7 @@ std::string encodeGradientCurves(const GradientCurves &curves) {
     auto o=svgStream();
     for(const auto &entry:curves) {
         o<<entry.first.first<<' '<<entry.first.second<<' '<<entry.second.keys.size()<<' ';
-        for(const auto &k:entry.second.keys)o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
+        for(const auto &k:entry.second.keys)keyframes::writeNumericKey(o,k);
     }
     return o.str();
 }
@@ -3530,8 +3527,7 @@ bool parseModifierCurves(const std::string &raw,ModifierCurves &curves) {
         if(!(in>>index>>property>>count)||index<0||index>=16||property<0||property>2||count<1||count>65536)return false;
         keyframes::Curve c;
         for(int i=0;i<count;++i){
-            double t,v;int m;
-            if(!(in>>t>>v>>m)||m<0||m>4||!coord(v)||!c.append(t,v,static_cast<keyframes::Mode>(m)))return false;
+            if(!keyframes::readNumericKey(in,c)||!coord(c.keys.back().value))return false;
         }
         if(!curves.emplace(std::make_pair(index,property),std::move(c)).second)return false;
     }
@@ -3641,7 +3637,7 @@ bool editModifierCurve(std::vector<std::string> &items,const std::vector<t_CKINT
     auto o=svgStream();o<<std::setprecision(17);
     for(const auto &entry:curves){
         o<<entry.first.first<<' '<<entry.first.second<<' '<<entry.second.keys.size()<<' ';
-        for(const auto &k:entry.second.keys)o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
+        for(const auto &k:entry.second.keys)keyframes::writeNumericKey(o,k);
     }
     if(o.str().size()>1024*1024||!setHeaderAttribute(node,modifierCurveKey,o.str()))return false;
     auto sampled=node;return sampleModifiers(node,0,sampled);
@@ -3850,7 +3846,7 @@ CK_DLL_MFUN(vector_image_set_path_morph_curve) {
             if(target.size()>65536||!canonicalPath(target,canonical)||canonical.size()>65536)return;
             keyframes::Curve c;if(!keyframes::load(file,c)||c.keys.empty())return;
             auto o=svgStream();o<<std::setprecision(17);
-            for(const auto &k:c.keys){if(!validAlpha(k.value))return;o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';}
+            for(const auto &k:c.keys){if(!validAlpha(k.value))return;keyframes::writeNumericKey(o,k);}
             raw=o.str();if(raw.size()>1024*1024)return;
         }
         auto next=p->shapes;
@@ -3869,7 +3865,7 @@ CK_DLL_MFUN(vector_image_set_mask_morph) {
             if(target.size()>65536||!canonicalPath(target,canonical)||canonical.size()>65536)return;
             keyframes::Curve c;if(!keyframes::load(file,c)||c.keys.empty())return;
             auto o=svgStream();o<<std::setprecision(17);
-            for(const auto &k:c.keys){if(!validAlpha(k.value))return;o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';}
+            for(const auto &k:c.keys){if(!validAlpha(k.value))return;keyframes::writeNumericKey(o,k);}
             raw=o.str();if(raw.size()>1024*1024)return;
         }
         auto next=p->shapes;
@@ -3887,7 +3883,7 @@ CK_DLL_MFUN(vector_image_set_mask_curve) {
         if(!file.empty()) {
             keyframes::Curve c;if(!keyframes::load(file,c))return;
             auto o=svgStream();o<<std::setprecision(17);
-            for(const auto &k:c.keys){if(!validAlpha(k.value))return;o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';}
+            for(const auto &k:c.keys){if(!validAlpha(k.value))return;keyframes::writeNumericKey(o,k);}
             raw=o.str();if(raw.size()>1024*1024)return;
         }
         auto next=p->shapes;
@@ -3922,7 +3918,7 @@ CK_DLL_MFUN(vector_image_set_node_curve) {
             auto o=svgStream(); o<<std::setprecision(17);
             for(const auto &k:curve.keys) {
                 if(!curveValueValid(static_cast<int>(property),k.value)) return;
-                o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
+                keyframes::writeNumericKey(o,k);
             }
             raw=o.str(); if(raw.size()>1024*1024) return;
         }
@@ -4014,7 +4010,7 @@ CK_DLL_MFUN(vector_image_set_repeater_curve) {
             keyframes::Curve c;
             if(!keyframes::load(file,c)||!validRepeaterCurve(static_cast<int>(property),c))return;
             auto o=svgStream();o<<std::setprecision(17);
-            for(const auto &k:c.keys)o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
+            for(const auto &k:c.keys)keyframes::writeNumericKey(o,k);
             raw=o.str();if(raw.size()>1024*1024)return;
         }
         auto next=p->shapes;
@@ -4647,7 +4643,13 @@ bool lottieCurve(std::ostringstream &o,const keyframes::Curve &c,double fps,doub
         if(i)o<<',';
         o<<"{\"t\":"<<k.time*fps<<",\"s\":["<<k.value*factor<<']';
         if(i+1<c.keys.size()) {
-            if(k.outgoing==keyframes::Mode::Step)o<<",\"h\":1";
+            if(k.exit.active||c.keys[i+1].enter.active){
+                auto h=k.exit.active?k.exit:keyframes::Handle{1.0/3,1.0/3,true};
+                auto e=c.keys[i+1].enter.active?c.keys[i+1].enter:keyframes::Handle{2.0/3,2.0/3,true};
+                o<<",\"e\":["<<c.keys[i+1].value*factor<<"],\"o\":{\"x\":"<<h.x<<",\"y\":"<<h.y
+                 <<"},\"i\":{\"x\":"<<e.x<<",\"y\":"<<e.y<<'}';
+            }
+            else if(k.outgoing==keyframes::Mode::Step)o<<",\"h\":1";
             else {
                 double y1=1.0/3,y2=2.0/3;
                 if(k.outgoing==keyframes::Mode::Smooth){y1=0;y2=1;}
@@ -4798,7 +4800,7 @@ bool androidNode(const std::string &node,size_t index,double duration,bool anima
         base[k]=c.keys.front().value;
         if(c.keys.size()==1)continue;
         // Android's default interpolation is accelerate-decelerate; specify linear explicitly.
-        for(size_t j=0;j+1<c.keys.size();++j)if(c.keys[j].outgoing!=keyframes::Mode::Linear)return false;
+        for(size_t j=0;j+1<c.keys.size();++j)if(c.keys[j].outgoing!=keyframes::Mode::Linear||c.keys[j].exit.active||c.keys[j+1].enter.active)return false;
         hasAnimation=true;
         a<<"<objectAnimator android:propertyName=\""<<names[k]<<"\" android:duration=\""<<std::llround(duration*1000)
          <<"\" android:interpolator=\"@android:interpolator/linear\" android:valueType=\"floatType\">"
