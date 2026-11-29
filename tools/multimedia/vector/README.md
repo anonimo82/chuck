@@ -148,3 +148,7 @@ setPathModifiers(path,modifiers) accepts up to 16 consecutive five-number record
 ### Repeater animation
 
 `setRepeaterCurve(int[] path, int property, string file)` attaches a scalar keyframe curve to an existing live repeater. Property 0 is additional copy count (rounded, 0–255); properties 1–7 are dx, dy, rotation, scale x/y, anchor x/y. Empty file clears the selected curve. Replacing or removing the repeater clears all its curves. Invalid sampled transforms fail without altering source; editable SVG and timed sampling preserve curves.
+
+### Temporal path morphing
+
+`setPathMorphCurve(int[] path, string target, string file)` binds a scalar 0–1 keyframe curve and a compatible target path to the editable source. Both strings empty clear it. Sampling interpolates M/L/Q/C/Z geometry before path modifiers and repeating, without altering the editable source. SVG round-trip preserves the binding. Source and target require identical subpath/segment topology; incompatible subsequent geometry edits can invalidate sampling. Static rendering remains the source geometry. Mask morphing shares the interpolation helper.
