@@ -2690,6 +2690,23 @@ bool transformAt(std::vector<std::string> &items,const std::vector<t_CKINT> &pat
 namespace {
 // Bounds in document coordinates, using the same SVG renderer as export.
 bool layoutBounds(const VectorImageState *p,const std::string &node,RsvgRectangle &bounds) {
+    // librsvg may report empty ink geometry for embedded raster images.
+    // Editable images have a known destination rectangle and affine transform.
+    if(shapeTag(node)=="image") {
+        std::vector<double> v;ShapeMatrix m;
+        if(!parseGeometry(node,v)||v.size()!=4||v[2]<=0||v[3]<=0||!readTransform(node,m))return false;
+        double loX=std::numeric_limits<double>::infinity(),loY=loX;
+        double hiX=-loX,hiY=-loY;
+        for(int j=0;j<4;++j){
+            double x=v[0]+((j&1)?v[2]:0),y=v[1]+((j&2)?v[3]:0);
+            double tx=m[0]*x+m[2]*y+m[4],ty=m[1]*x+m[3]*y+m[5];
+            if(!coord(tx)||!coord(ty))return false;
+            loX=std::min(loX,tx);hiX=std::max(hiX,tx);
+            loY=std::min(loY,ty);hiY=std::max(hiY,ty);
+        }
+        bounds={loX,loY,hiX-loX,hiY-loY};
+        return coord(bounds.width)&&coord(bounds.height)&&(bounds.width>0||bounds.height>0);
+    }
     auto svg=VectorImageState::document(p->canvasW,p->canvasH,{node},p->gradients,p->masks,p->compositions);
     if(svg.empty())return false;
     Handle h(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
