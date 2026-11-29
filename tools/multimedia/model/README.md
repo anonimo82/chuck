@@ -56,6 +56,24 @@ Model3D.createMesh(float[] xyz,int[] triangles) replaces the model with one inde
 
 ## Procedural mesh editing
 
+`ModelIO.composeTransform(translation, rotation, scale, pivot, matrix)`
+writes a row-major 3×4 affine matrix to exactly 12 floats. Rotation is a
+quaternion in XYZW order. A finite nonzero quaternion is normalized.
+For a point `v`, the result is `translation + pivot + R * S * (v - pivot)`.
+Translation and pivot use mesh-local units.
+
+`ModelIO.multiplyTransforms(left, right, matrix)` composes two matrices
+in that layout. Points undergo `right` first and then `left`. The output
+may alias an input. Both utilities return 1 on success and 0 without
+writing on failure. Matrix entries must be finite and within ±1e9.
+
+`exportTransformedVertices(mesh, matrix, vertices)` applies the matrix
+to rest mesh-local positions, for an imported or generated mesh of up to
+one million vertices. Pass exactly three output floats per vertex. The
+method preserves source vertices and shading attributes, and leaves the
+output unchanged on failure. To edit generated geometry in place, use
+`transformMesh(mesh, matrix)`, which invalidates normals and tangents.
+
 addMesh(float[] xyz,int[] triangles) appends an indexed triangle mesh to a generated scene and returns its zero-based index or -1. Maximum 256 meshes, one million total vertices and one million total triangles. setVertex(mesh,index,x,y,z) edits a specific generated mesh; existing setVertex(index,x,y,z) still edits mesh zero. transformMesh(mesh,float[] matrix) applies a row-major 3x4 affine matrix to local vertex positions. Both invalidate normals and tangents. computeNormals(mesh) calculates area-weighted smooth unit vertex normals from triangle winding; fails without changing existing normals if any vertex has zero net normal. hasNormals(mesh) and exportNormals(mesh,float[] xyz) support imported and generated meshes. setUV(mesh,float[] uv) assigns channel-zero 2D coordinates (two values per vertex, no wrapping/clamping); exportUV(mesh,float[] uv) reads that channel in either scene type. UV changes invalidate tangents. Arrays must have exact lengths; all geometry edits apply to generated scenes only, preserving existing global model controls. No material editing, skeletal weighting or automatic UV unwrapping yet. No new dependencies. 43 new checks plus independent OBJ assertions await compilation and Windows testing.
 
 ## Materials, vertex colors and bind-pose skinning

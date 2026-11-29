@@ -18391,7 +18391,36 @@ check(isolated.copyMeshFrom(meshSource,1));
 float properties[6];
 check(isolated.exportMaterial(0,properties) && properties[0]==0.25 && properties[2]==0.75);
 check(isolated.meshes()==1 && isolated.materialAt(0)==0 && isolated.vertexAt(0,1,0)==7.0);
-""", 60, path)
+float pivotMatrix[12], shiftMatrix[12], combined[12], vertices[9], shortMatrix[11];
+check(ModelIO.composeTransform(@(3.0,4.0,5.0),@(0.0,0.0,1.0,1.0),
+      @(2.0,3.0,1.0),@(1.0,0.0,0.0),pivotMatrix));
+check(ModelIO.composeTransform(@(1.0,-2.0,1.0),@(0.0,0.0,0.0,1.0),
+      @(1.0,1.0,1.0),@(0.0,0.0,0.0),shiftMatrix));
+check(!ModelIO.composeTransform(@(0.0,0.0,0.0),@(0.0,0.0,0.0,0.0),
+       @(1.0,1.0,1.0),@(0.0,0.0,0.0),pivotMatrix) &&
+      Math.fabs(pivotMatrix[3]-4.0)<0.00001);
+check(!ModelIO.composeTransform(@(0.0,0.0,0.0),@(0.0,0.0,0.0,1.0),
+       @(1.0,1.0,1.0),@(0.0,0.0,0.0),shortMatrix));
+check(imported.load(me.dir()+"scene.gltf"));
+check(imported.exportTransformedVertices(0,pivotMatrix,vertices));
+check(Math.fabs(vertices[0]-4.0)<0.00001 && Math.fabs(vertices[1]-2.0)<0.00001 &&
+      vertices[2]==5.0);
+check(Math.fabs(vertices[3]-4.0)<0.00001 && Math.fabs(vertices[4]-4.0)<0.00001 &&
+      Math.fabs(vertices[6]-1.0)<0.00001);
+check(imported.vertexAt(0,1,0)==1.0 && imported.hasNormals(0));
+check(ModelIO.multiplyTransforms(shiftMatrix,pivotMatrix,combined));
+check(imported.exportTransformedVertices(0,combined,vertices) &&
+      Math.fabs(vertices[0]-5.0)<0.00001 && Math.fabs(vertices[1])<0.00001 &&
+      vertices[2]==6.0);
+check(ModelIO.multiplyTransforms(shiftMatrix,pivotMatrix,pivotMatrix) &&
+      pivotMatrix[3]==combined[3] && pivotMatrix[7]==combined[7]);
+check(!ModelIO.multiplyTransforms(shortMatrix,pivotMatrix,combined) &&
+      combined[11]==6.0);
+check(!imported.exportTransformedVertices(0,shortMatrix,vertices) && vertices[2]==6.0);
+check(isolated.createMesh(xyz,tris) && isolated.computeNormals(0) &&
+      isolated.transformMesh(0,combined) &&
+      Math.fabs(isolated.vertexAt(0,0,0)-5.0)<0.00001 && !isolated.hasNormals(0));
+""", 75, path)
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         chugl_dir = os.environ.get("CHUGL_CHUGIN_DIR")
         if chugl_dir:
