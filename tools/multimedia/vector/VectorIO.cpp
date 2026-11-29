@@ -5478,6 +5478,28 @@ CK_DLL_MFUN(vector_image_replace_png) {
         if(replaceAttribute(next[i],"xlink:href",uri))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_get_embedded_image_size) {
+    RETURN->v_int=0;
+    try {
+        auto *node=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!node||shapeTag(*node)!="image"||!out||API->object->array_int_size(out)!=2)return;
+        std::string uri;
+        if(!shapeAttribute(*node,"xlink:href",uri)||!embeddedPngValid(uri))return;
+        const std::string prefix="data:image/png;base64,";
+        gsize bytes=0;
+        std::unique_ptr<guchar,decltype(&g_free)> raw(g_base64_decode(uri.c_str()+prefix.size(),&bytes),g_free);
+        if(!raw||bytes<33)return;
+        auto be=[&](size_t p)->uint32_t {
+            return (uint32_t(raw.get()[p])<<24)|(uint32_t(raw.get()[p+1])<<16)|
+                   (uint32_t(raw.get()[p+2])<<8)|uint32_t(raw.get()[p+3]);
+        };
+        auto width=be(16),height=be(20);
+        API->object->array_int_set_idx(out,0,static_cast<t_CKINT>(width));
+        API->object->array_int_set_idx(out,1,static_cast<t_CKINT>(height));
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_get_image_rect) {
     RETURN->v_int=0;
     try {
@@ -6503,6 +6525,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_replace_png,"int","replaceEmbeddedPng");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_get_embedded_image_size,"int","getEmbeddedImageSize");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int[]","size");
     QUERY->add_mfun(QUERY,vector_image_get_image_rect,"int","getImageRect");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float[]","values");
