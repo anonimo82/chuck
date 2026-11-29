@@ -5368,6 +5368,19 @@ CK_DLL_MFUN(vector_image_add_embedded_image) {
         RETURN->v_int=p->addShape(o.str());
     }catch(...) {}
 }
+CK_DLL_MFUN(vector_image_set_image_rect) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        auto *s=shapeAt(p,i);
+        if(!s||shapeTag(*s)!="image"||!coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0)return;
+        auto next=p->shapes;
+        const char *keys[]={"x","y","width","height"};double values[]={x,y,w,h};
+        for(int j=0;j<4;++j){auto o=svgStream();o<<values[j];if(!replaceAttribute(next[i],keys[j],o.str()))return;}
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_replace_embedded_image) {
     RETURN->v_int=0;
     try {
@@ -6326,6 +6339,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","pixelWidth");
     QUERY->add_arg(QUERY,"int","pixelHeight");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_set_image_rect,"int","setImageRect");
+    QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
