@@ -57,3 +57,25 @@ check(model.sampleAnimation(0,2.0,0) && bridge.refresh() &&
       Math.fabs(bridge.instances[0].posWorld().x-2.0)<0.00001 &&
       bridge.instances[1].posWorld().y==2.0 && bridge.instances[1].posWorld().x==0.0,
       "refresh keeps instance transforms independent");
+bridge.instances[0] @=> GMesh removed;
+bridge.instances[1] @=> GMesh survivor;
+check(!bridge.removeInstance(-1) && !bridge.removeInstance(2) &&
+      bridge.instances.size()==2, "invalid removals preserve instances");
+check(bridge.removeInstance(0) && removed.parent()==null, "detach selected instance");
+check(bridge.instances.size()==1 && bridge.instances[0]==survivor &&
+      survivor.parent()==bridge.nodes[4], "preserve surviving attachment");
+check(bridge.geometryViews.size()==1 && bridge.appearances.size()==1 &&
+      survivor.geometry()==removed.geometry(), "retain resources while shared");
+check(bridge.refresh() && model.nodeMeshes(1)==1 && model.nodeMeshes(4)==1,
+      "refresh works and source attachments remain");
+check(bridge.removeInstance(0) && survivor.parent()==null &&
+      bridge.instances.size()==0 && bridge.geometryViews.size()==0 &&
+      bridge.appearances.size()==0 && bridge.refresh(), "drop final resource pair");
+check(!bridge.removeInstance(0) && bridge.bind(model) && bridge.instances.size()==2,
+      "rebind reconstructs source attachments");
+bridge.instances[1] @=> survivor;
+check(bridge.removeInstance(0) && bridge.geometryViews.size()==1 &&
+      bridge.geometryViews[0].geometry==survivor.geometry() && bridge.refresh(),
+      "compact independent resources");
+check(bridge.removeInstance(0) && bridge.geometryViews.size()==0 &&
+      survivor.parent()==null, "remove instance after resource compaction");
