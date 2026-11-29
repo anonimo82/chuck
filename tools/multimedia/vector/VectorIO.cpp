@@ -136,7 +136,7 @@ struct VectorImageState {
         return setSvg(svg);
     }
     static std::string document(int w,int h,const std::vector<std::string> &items,const std::vector<std::string> &defs,const std::vector<std::string> &maskDefs,const std::vector<std::string> &compositionDefs) {
-        std::string svg="<svg xmlns=\"http://www.w3.org/2000/svg\""+(compositionDefs.empty()?std::string{}:std::string(" xmlns:xlink=\"http://www.w3.org/1999/xlink\""))+" width=\""+std::to_string(w)+
+        std::string svg="<svg xmlns=\"http://www.w3.org/2000/svg\""+std::string(" xmlns:xlink=\"http://www.w3.org/1999/xlink\"")+" width=\""+std::to_string(w)+
             "\" height=\""+std::to_string(h)+"\" viewBox=\"0 0 "+std::to_string(w)+" "+std::to_string(h)+"\">\n";
         if(!defs.empty()||!maskDefs.empty()||!compositionDefs.empty()) {
             svg+="<defs>\n";
@@ -474,7 +474,7 @@ bool shapeAttribute(const std::string &s,const std::string &name,std::string &va
 bool parseGeometry(const std::string &s,std::vector<double> &values) {
     auto tag=shapeTag(s);
     std::vector<std::string> names;
-    if(tag=="rect") names={"x","y","width","height"};
+    if(tag=="rect"||tag=="image") names={"x","y","width","height"};
     else if(tag=="circle") names={"cx","cy","r"};
     else if(tag=="line") names={"x1","y1","x2","y2","stroke-width"};
     else if(tag=="polygon") {
@@ -511,7 +511,7 @@ bool replaceAttribute(std::string &s,const std::string &name,const std::string &
 bool updateGeometry(std::string &s,const std::vector<double> &v) {
     auto tag=shapeTag(s);
     std::vector<std::string> names;
-    if(tag=="rect") { if(v.size()!=4||v[2]<=0||v[3]<=0) return false; names={"x","y","width","height"}; }
+    if(tag=="rect"||tag=="image") { if(v.size()!=4||v[2]<=0||v[3]<=0) return false; names={"x","y","width","height"}; }
     else if(tag=="circle") { if(v.size()!=3||v[2]<=0) return false; names={"cx","cy","r"}; }
     else if(tag=="line") { if(v.size()!=5||v[4]<=0) return false; names={"x1","y1","x2","y2","stroke-width"}; }
     else if(tag=="polygon") {
@@ -2718,6 +2718,53 @@ CK_DLL_MFUN(vector_image_ungroup_shape) {
 namespace {
 // Strict editable subset. Never adopt arbitrary XML into the generated-shape
 // string representation; normalize only whitelisted elements and attributes.
+// Bounded embedded PNG resources. No external URI resolution in editable SVG.
+struct EmbeddedPngReader { const unsigned char *data; size_t size,pos=0; };
+cairo_status_t embeddedPngRead(void *closure,unsigned char *data,unsigned int length) {
+    auto *r=static_cast<EmbeddedPngReader*>(closure);
+    if(length>r->size-r->pos) return CAIRO_STATUS_READ_ERROR;
+    std::memcpy(data,r->data+r->pos,length);r->pos+=length;return CAIRO_STATUS_SUCCESS;
+}
+bool embeddedPngValid(const std::string &uri) {
+    const std::string prefix="data:image/png;base64,";
+    if(uri.compare(0,prefix.size(),prefix)!=0||uri.size()>12*1024*1024||uri.size()<=prefix.size()) return false;
+    auto payload=uri.substr(prefix.size());
+    if(payload.size()%4||payload.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")!=std::string::npos) return false;
+    gsize n=0;
+    std::unique_ptr<guchar,decltype(&g_free)> data(g_base64_decode(payload.c_str(),&n),g_free);
+    if(!data||n<33||std::memcmp(data.get(),"\x89PNG\r\n\x1a\n",8)!=0||std::memcmp(data.get()+12,"IHDR",4)!=0) return false;
+    auto be=[&](size_t p)->uint32_t {return (uint32_t(data.get()[p])<<24)|(uint32_t(data.get()[p+1])<<16)|(uint32_t(data.get()[p+2])<<8)|data.get()[p+3];};
+    auto w=be(16),h=be(20);
+    if(!w||!h||w>4096||h>4096||uint64_t(w)*h>4194304) return false;
+    EmbeddedPngReader reader{data.get(),n};
+    std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)> surface(cairo_image_surface_create_from_png_stream(embeddedPngRead,&reader),cairo_surface_destroy);
+    return surface&&cairo_surface_status(surface.get())==CAIRO_STATUS_SUCCESS;
+}
+cairo_status_t embeddedPngWrite(void *closure,const unsigned char *data,unsigned int length) {
+    auto *bytes=static_cast<std::vector<unsigned char>*>(closure);
+    if(length>9*1024*1024-bytes->size()) return CAIRO_STATUS_WRITE_ERROR;
+    try {bytes->insert(bytes->end(),data,data+length);} catch(...) {return CAIRO_STATUS_WRITE_ERROR;}
+    return CAIRO_STATUS_SUCCESS;
+}
+bool embeddedPngPixels(t_CKINT w,t_CKINT h,Chuck_DL_Api::ArrayInt a,CK_DL_API API,std::string &uri) {
+    if(!a||w<1||h<1||w>4096||h>4096||w*h>4194304||API->object->array_int_size(a)!=w*h*4) return false;
+    std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)> surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,static_cast<int>(w),static_cast<int>(h)),cairo_surface_destroy);
+    if(!surface||cairo_surface_status(surface.get())!=CAIRO_STATUS_SUCCESS) return false;
+    auto *data=cairo_image_surface_get_data(surface.get());auto stride=cairo_image_surface_get_stride(surface.get());
+    for(t_CKINT y=0;y<h;++y) for(t_CKINT x=0;x<w;++x) {
+        unsigned v[4];
+        for(int c=0;c<4;++c) {auto z=API->object->array_int_get_idx(a,(y*w+x)*4+c);if(z<0||z>255)return false;v[c]=static_cast<unsigned>(z);}
+        uint32_t pixel=(v[3]<<24)|(((v[0]*v[3]+127)/255)<<16)|(((v[1]*v[3]+127)/255)<<8)|((v[2]*v[3]+127)/255);
+        std::memcpy(data+static_cast<size_t>(y)*stride+x*4,&pixel,4);
+    }
+    cairo_surface_mark_dirty(surface.get());
+    std::vector<unsigned char> png;
+    if(cairo_surface_write_to_png_stream(surface.get(),embeddedPngWrite,&png)!=CAIRO_STATUS_SUCCESS) return false;
+    std::unique_ptr<gchar,decltype(&g_free)> base64(g_base64_encode(png.data(),png.size()),g_free);
+    if(!base64) return false;
+    uri="data:image/png;base64,"+std::string(base64.get());
+    return uri.size()<=12*1024*1024;
+}
 struct EditableParser {
     const std::string &source;
     size_t pos=0,nodes=0;
@@ -2754,6 +2801,7 @@ struct EditableParser {
         }
     }
     static bool allowed(const std::string &tag,const std::string &key) {
+        if(tag=="image") return key=="x"||key=="y"||key=="width"||key=="height"||key=="xlink:href"||key=="transform"||key=="opacity"||key=="preserveAspectRatio"||key=="mask"||key=="clip-path";
         if(key=="fill"||key=="fill-opacity"||key=="stroke"||key=="stroke-opacity"||
            key=="stroke-width"||key=="opacity"||key=="transform"||key=="fill-rule"||
            key=="stroke-linecap"||key=="stroke-linejoin"||key=="stroke-miterlimit"||key=="clip-path"||key=="mask") return true;
@@ -2890,6 +2938,14 @@ struct EditableParser {
         }
     }
     bool leafValid(std::string &s,const std::string &tag) {
+        if(tag=="image") {
+            std::string uri,aspect; ShapeMatrix m;double opacity;
+            std::vector<double> geometry;
+            return shapeAttribute(s,"xlink:href",uri)&&embeddedPngValid(uri)&&
+                shapeAttribute(s,"preserveAspectRatio",aspect)&&aspect=="none"&&
+                readTransform(s,m)&&validTransform(m)&&readNumber(s,"opacity",1,opacity)&&validAlpha(opacity)&&
+                maskReferences(s)&&parseGeometry(s,geometry)&&updateGeometry(s,geometry);
+        }
         ShapeMatrix m; ShapePaint v; std::array<double,4> advanced;
         if(!maskReferences(s)||!readAdvancedPaint(s,advanced)||!readTransform(s,m)||!validTransform(m)||!readStyle(s,v)||
            !gradientReference(s,"fill",v[0])||!gradientReference(s,"stroke",v[2])||!validAlpha(v[1])||
@@ -2965,7 +3021,7 @@ struct EditableParser {
             return readTransform(out,m)&&validTransform(m)&&temporalValues(out,true,v)&&
                    (timing.empty()||setTemporalHeader(out,true,v));
         }
-        if(tag!="rect"&&tag!="circle"&&tag!="line"&&tag!="polygon"&&tag!="path") return false;
+        if(tag!="rect"&&tag!="circle"&&tag!="line"&&tag!="polygon"&&tag!="path"&&tag!="image") return false;
         if(!take("/>")) return false;
         out="<"+tag;
         for(const auto &p:a) {
@@ -3180,6 +3236,28 @@ CK_DLL_MFUN(vector_image_import_selection) {
     }catch(...){}
 }
 
+CK_DLL_MFUN(vector_image_add_embedded_image) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),dw=GET_NEXT_FLOAT(ARGS),dh=GET_NEXT_FLOAT(ARGS);
+        std::string uri;
+        if(!p||!p->canvasW||!coord(x)||!coord(y)||!coord(dw)||!coord(dh)||dw<=0||dh<=0||!embeddedPngPixels(w,h,a,API,uri))return;
+        auto o=svgStream();o<<"<image x=\""<<x<<"\" y=\""<<y<<"\" width=\""<<dw<<"\" height=\""<<dh<<"\" preserveAspectRatio=\"none\" xlink:href=\""<<uri<<"\"/>";
+        RETURN->v_int=p->addShape(o.str());
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_replace_embedded_image) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS),w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));auto *s=shapeAt(p,i);std::string uri;
+        if(!s||shapeTag(*s)!="image"||!embeddedPngPixels(w,h,a,API,uri))return;
+        auto next=p->shapes;
+        if(replaceAttribute(next[i],"xlink:href",uri))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
+}
 CK_DLL_MFUN(vector_image_import_pixels) {
     RETURN->v_int=0;
     try {
@@ -3809,6 +3887,19 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","threshold");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_add_embedded_image,"int","addEmbeddedImage");
+    QUERY->add_arg(QUERY,"int","pixelWidth");
+    QUERY->add_arg(QUERY,"int","pixelHeight");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_replace_embedded_image,"int","replaceEmbeddedImage");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","pixelWidth");
+    QUERY->add_arg(QUERY,"int","pixelHeight");
+    QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_mfun(QUERY,vector_image_import_pixels,"int","importPixels");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
