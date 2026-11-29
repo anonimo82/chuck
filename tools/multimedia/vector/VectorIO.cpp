@@ -2046,7 +2046,7 @@ CK_DLL_MFUN(vector_image_gradient) {
 namespace {
 struct GradientData {
     int kind=0;
-    std::vector<double> geometry,stops;
+    std::vector<double> geometry,stops,focus;
 };
 bool readGradientDefinition(const std::string &def,GradientData &out) {
     out.kind=def.compare(0,15,"<linearGradient")==0?0:1;
@@ -2056,6 +2056,15 @@ bool readGradientDefinition(const std::string &def,GradientData &out) {
         double v;
         if(!readNumber(def,key,-1,v)||!validAlpha(v)) return false;
         out.geometry.push_back(v);
+    }
+    if(out.kind==1) {
+        std::string fx,fy;bool x=shapeAttribute(def,"fx",fx),y=shapeAttribute(def,"fy",fy);
+        if(x!=y)return false;
+        if(x) {
+            double a,b;
+            if(!readNumber(def,"fx",-1,a)||!readNumber(def,"fy",-1,b)||!validAlpha(a)||!validAlpha(b))return false;
+            out.focus={a,b};
+        }
     }
     size_t pos=0;
     while((pos=def.find("<stop ",pos))!=std::string::npos) {
@@ -2096,7 +2105,11 @@ bool writeGradient(VectorImageState *p,t_CKINT index,t_CKINT target,size_t resou
     }
     auto o=svgStream(); const auto &g=d.geometry;
     if(d.kind==0) o<<"<linearGradient id=\""<<id<<"\" x1=\""<<g[0]<<"\" y1=\""<<g[1]<<"\" x2=\""<<g[2]<<"\" y2=\""<<g[3]<<"\">";
-    else o<<"<radialGradient id=\""<<id<<"\" cx=\""<<g[0]<<"\" cy=\""<<g[1]<<"\" r=\""<<g[2]<<"\">";
+    else {
+        o<<"<radialGradient id=\""<<id<<"\" cx=\""<<g[0]<<"\" cy=\""<<g[1]<<"\" r=\""<<g[2]<<"\"";
+        if(!d.focus.empty())o<<" fx=\""<<d.focus[0]<<"\" fy=\""<<d.focus[1]<<"\"";
+        o<<">";
+    }
     for(size_t k=0;k<d.stops.size();k+=3)
         o<<"<stop offset=\""<<d.stops[k]<<"\" stop-color=\""<<paintAttribute(static_cast<t_CKINT>(d.stops[k+1]))
          <<"\" stop-opacity=\""<<d.stops[k+2]<<"\"/>";
@@ -2143,6 +2156,33 @@ CK_DLL_MFUN(vector_image_set_gradient_stop) {
         d.stops[k]=offset; d.stops[k+1]=rgb; d.stops[k+2]=alpha;
         RETURN->v_int=writeGradient(p,i,t,r,d);
     } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_get_gradient_focus) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS),target=GET_NEXT_INT(ARGS);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        GradientData d;size_t resource;
+        if(!out||API->object->array_float_size(out)!=2||!readGradient(p,i,target,d,resource)||d.kind!=1)return;
+        for(size_t k=0;k<2;++k)API->object->array_float_set_idx(out,k,d.focus.empty()?d.geometry[k]:d.focus[k]);
+        RETURN->v_int=1;
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_gradient_focus) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS),target=GET_NEXT_INT(ARGS);
+        auto in=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        GradientData d;size_t resource;
+        if(!p||std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)||!in||
+           !readGradient(p,i,target,d,resource)||d.kind!=1)return;
+        auto n=API->object->array_float_size(in);
+        if(n==0)d.focus.clear();
+        else if(n==2) {
+            double x=API->object->array_float_get_idx(in,0),y=API->object->array_float_get_idx(in,1);
+            if(!validAlpha(x)||!validAlpha(y))return;
+            d.focus={x,y};
+        } else return;
+        RETURN->v_int=writeGradient(p,i,target,resource,d);
+    }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_set_gradient_geometry) {
     RETURN->v_int=0;
@@ -3181,7 +3221,7 @@ bool sampleCurves(const std::string &node,double time,std::string &sampled) {
 using GradientCurves=std::map<std::pair<int,int>,keyframes::Curve>;
 const char *gradientCurveNames[]={"data-ck-gradient-fill","data-ck-gradient-stroke"};
 bool gradientCurveProperty(const GradientData &d,int stop,int property) {
-    return stop==-1?property>=0&&static_cast<size_t>(property)<d.geometry.size():
+    return stop==-1?property>=0&&(static_cast<size_t>(property)<d.geometry.size()||(d.kind==1&&(property==3||property==4))):
         stop>=0&&static_cast<size_t>(stop)<d.stops.size()/3&&property>=0&&property<=4;
 }
 bool gradientCurveValue(int stop,int property,double value) {
@@ -3239,7 +3279,11 @@ bool sampleGradientCurves(const std::string &original,double t,const std::vector
         for(const auto &entry:curves) {
             int stop=entry.first.first,property=entry.first.second;
             double value;if(!entry.second.sample(t,value)||!std::isfinite(value))return false;
-            if(stop==-1)d.geometry[property]=std::max(0.0,std::min(1.0,value));
+            if(stop==-1) {
+                double v=std::max(0.0,std::min(1.0,value));
+                if(d.kind==1&&property>=3){if(d.focus.empty())d.focus={d.geometry[0],d.geometry[1]};d.focus[property-3]=v;}
+                else d.geometry[property]=v;
+            }
             else {
                 size_t k=static_cast<size_t>(stop)*3;
                 if(property==0||property==4)d.stops[k+(property==4?2:0)]=std::max(0.0,std::min(1.0,value));
@@ -3257,7 +3301,11 @@ bool sampleGradientCurves(const std::string &original,double t,const std::vector
         if(defs.size()>=4096)return false;
         std::string id="ckg"+std::to_string(defs.size());auto o=svgStream();
         if(d.kind==0)o<<"<linearGradient id=\""<<id<<"\" x1=\""<<g[0]<<"\" y1=\""<<g[1]<<"\" x2=\""<<g[2]<<"\" y2=\""<<g[3]<<"\">";
-        else o<<"<radialGradient id=\""<<id<<"\" cx=\""<<g[0]<<"\" cy=\""<<g[1]<<"\" r=\""<<g[2]<<"\">";
+        else {
+        o<<"<radialGradient id=\""<<id<<"\" cx=\""<<g[0]<<"\" cy=\""<<g[1]<<"\" r=\""<<g[2]<<"\"";
+        if(!d.focus.empty())o<<" fx=\""<<d.focus[0]<<"\" fy=\""<<d.focus[1]<<"\"";
+        o<<">";
+    }
         for(size_t k=0;k<d.stops.size();k+=3)o<<"<stop offset=\""<<d.stops[k]<<"\" stop-color=\""<<paintAttribute(static_cast<t_CKINT>(d.stops[k+1]))<<"\" stop-opacity=\""<<d.stops[k+2]<<"\"/>";
         o<<(d.kind==0?"</linearGradient>":"</radialGradient>");defs.push_back(o.str());
         if(!nodeHeaderAttribute(sampled,target?"stroke":"fill","url(#"+id+")"))return false;
@@ -3735,13 +3783,17 @@ struct EditableParser {
             for(const auto &p:a) header+=" "+p.first+"=\""+p.second+"\"";
             header+=">";
             std::string actual;
-            if(a.size()!=keys.size()+1||!shapeAttribute(header,"id",actual)||actual!=id) return false;
+            std::string fx,fy;bool hasX=shapeAttribute(header,"fx",fx),hasY=shapeAttribute(header,"fy",fy);
+            if(hasX!=hasY||(linear&&hasX)||a.size()!=keys.size()+1+(hasX?2:0)||!shapeAttribute(header,"id",actual)||actual!=id)return false;
+            double focusX=0,focusY=0;
+            if(hasX&&(!readNumber(header,"fx",-1,focusX)||!readNumber(header,"fy",-1,focusY)||!validAlpha(focusX)||!validAlpha(focusY)))return false;
             double g[4]={};
             for(size_t i=0;i<keys.size();++i)
                 if(!readNumber(header,keys[i],-1,g[i])||!validAlpha(g[i])) return false;
             if((linear&&g[0]==g[2]&&g[1]==g[3])||(!linear&&g[2]<=0)) return false;
             auto o=svgStream(); o<<"<"<<tag<<" id=\""<<id<<"\"";
             for(size_t i=0;i<keys.size();++i) o<<" "<<keys[i]<<"=\""<<g[i]<<"\"";
+            if(hasX)o<<" fx=\""<<focusX<<"\" fy=\""<<focusY<<"\"";
             o<<">";
             double previous=-1; size_t count=0;
             while(true) {
@@ -5159,6 +5211,14 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","stop");
     QUERY->add_arg(QUERY,"int","property");
     QUERY->add_arg(QUERY,"string","file");
+    QUERY->add_mfun(QUERY,vector_image_get_gradient_focus,"int","getGradientFocus");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"float[]","focus");
+    QUERY->add_mfun(QUERY,vector_image_set_gradient_focus,"int","setGradientFocus");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"float[]","focus");
     QUERY->add_mfun(QUERY,vector_image_set_gradient_geometry,"int","setGradientGeometry");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","target");
