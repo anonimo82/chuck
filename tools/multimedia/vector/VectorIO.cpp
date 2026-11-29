@@ -5509,6 +5509,23 @@ bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,i
 }
 }
 // Inspect exact visible RGB frequencies before passing a palette to tracePixels.
+CK_DLL_MFUN(vector_image_trace_color_frequency) {
+    RETURN->v_int=-1;
+    try {
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto rgb=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS);
+        if(!a||rgb<0||rgb>0xffffff||threshold<0||threshold>255)return;
+        auto n=API->object->array_int_size(a);
+        if(n<4||n%4||n>4194304)return;
+        t_CKINT count=0;
+        for(t_CKINT i=0;i<n;i+=4){
+            int v[4];
+            for(int c=0;c<4;++c){auto z=API->object->array_int_get_idx(a,i+c);if(z<0||z>255)return;v[c]=static_cast<int>(z);}
+            if(v[3]&&v[3]>=threshold&&((v[0]<<16)|(v[1]<<8)|v[2])==rgb)++count;
+        }
+        RETURN->v_int=count;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_detect_palette) {
     RETURN->v_int=-1;
     try {
@@ -6430,6 +6447,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","pixelWidth");
     QUERY->add_arg(QUERY,"int","pixelHeight");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_mfun(QUERY,vector_image_trace_color_frequency,"int","traceColorFrequency");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"int","alphaThreshold");
     QUERY->add_mfun(QUERY,vector_image_detect_palette,"int","detectTracePalette");
     QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_arg(QUERY,"int","alphaThreshold");
