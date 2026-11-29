@@ -1,8 +1,6 @@
 {
   "version": 1,
   "groups": [
-    "vector-trace-contour-recovery",
-    "vector-shared-linked-recovery",
-    "vector-font-interop-recovery"
+    "vector-final-consolidation"
   ]
 }
