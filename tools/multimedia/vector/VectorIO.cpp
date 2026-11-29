@@ -22,6 +22,12 @@
 #include <cstring>
 #include <map>
 #include <zlib.h>
+#include <mutex>
+#if __has_include(<MagickWand/MagickWand.h>)
+#include <MagickWand/MagickWand.h>
+#else
+#include <wand/MagickWand.h>
+#endif
 
 namespace {
 using Handle = std::unique_ptr<RsvgHandle, decltype(&g_object_unref)>;
@@ -3609,6 +3615,75 @@ CK_DLL_MFUN(vector_image_export_smil) {
         RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char *>(svg.data()),svg.size());
     }catch(...){}
 }
+namespace {
+using AnimationWand=std::unique_ptr<MagickWand,decltype(&DestroyMagickWand)>;
+AnimationWand animationWand() {
+    static std::once_flag init;
+    std::call_once(init,[]{MagickWandGenesis();});
+    return AnimationWand(NewMagickWand(),DestroyMagickWand);
+}
+bool exportRasterAnimation(VectorImageState *p,const std::string &path,t_CKINT w,t_CKINT h,double start,double step,t_CKINT count,t_CKINT loops,t_CKINT quality) {
+    const bool gif=path.size()>=4&&path.substr(path.size()-4)==".gif";
+    const bool webp=path.size()>=5&&path.substr(path.size()-5)==".webp";
+    if(!p||(!gif&&!webp)||!temporalRange(w,h,start,step,count)||count<2||count>512||
+       static_cast<uint64_t>(w)*h*count>16777216||loops<0||loops>65535||quality<0||quality>100||
+       step<(gif?0.01:0.001)||step>60)return false;
+    const char *format=gif?"GIF":"WEBP";
+    const size_t ticks=gif?100:1000;
+    auto list=animationWand();if(!list)return false;
+    if(MagickSetFormat(list.get(),format)==MagickFalse)return false;
+    std::vector<unsigned char> rgba(static_cast<size_t>(w)*h*4);
+    for(t_CKINT i=0;i<count;++i) {
+        auto handle=sampledHandle(p,start+step*i);if(!handle)return false;
+        auto surface=p->rasterize(static_cast<int>(w),static_cast<int>(h),handle.get());
+        if(!surface)return false;
+        cairo_surface_flush(surface.get());
+        const auto *data=cairo_image_surface_get_data(surface.get());
+        int stride=cairo_image_surface_get_stride(surface.get());
+        if(!data||stride<w*4)return false;
+        for(t_CKINT y=0;y<h;++y)for(t_CKINT x=0;x<w;++x){
+            uint32_t pixel;
+            std::memcpy(&pixel,data+static_cast<size_t>(y)*stride+x*4,4);
+            unsigned a=pixel>>24;
+            size_t j=(static_cast<size_t>(y)*w+x)*4;
+            for(int c=0;c<3;++c){
+                unsigned premul=(pixel>>(16-8*c))&255;
+                rgba[j+c]=a?static_cast<unsigned char>(std::min(255u,(premul*255+a/2)/a)):0;
+            }
+            rgba[j+3]=gif?(a>=128?255:0):static_cast<unsigned char>(a);
+        }
+        auto frame=animationWand();if(!frame)return false;
+        auto delay=std::llround((i+1)*step*ticks)-std::llround(i*step*ticks);
+        if(delay<1||MagickConstituteImage(frame.get(),w,h,"RGBA",CharPixel,rgba.data())==MagickFalse||
+           MagickSetImageDepth(frame.get(),8)==MagickFalse||
+           MagickSetImageFormat(frame.get(),format)==MagickFalse||
+           MagickSetImagePage(frame.get(),w,h,0,0)==MagickFalse||
+           MagickSetImageTicksPerSecond(frame.get(),ticks)==MagickFalse||
+           MagickSetImageDelay(frame.get(),static_cast<size_t>(delay))==MagickFalse||
+           MagickSetImageIterations(frame.get(),static_cast<size_t>(loops))==MagickFalse||
+           MagickSetImageDispose(frame.get(),BackgroundDispose)==MagickFalse||
+           MagickSetImageCompressionQuality(frame.get(),static_cast<size_t>(quality))==MagickFalse||
+           MagickAddImage(list.get(),frame.get())==MagickFalse)return false;
+    }
+    MagickSetFirstIterator(list.get());
+    size_t size=0;
+    std::unique_ptr<unsigned char,decltype(&MagickRelinquishMemory)> blob(MagickGetImagesBlob(list.get(),&size),MagickRelinquishMemory);
+    if(!blob||size<12||size>128*1024*1024)return false;
+    if(gif&&std::memcmp(blob.get(),"GIF",3)!=0)return false;
+    if(webp&&(std::memcmp(blob.get(),"RIFF",4)!=0||std::memcmp(blob.get()+8,"WEBP",4)!=0))return false;
+    return writeNew(path,blob.get(),size);
+}
+}
+CK_DLL_MFUN(vector_image_export_raster_animation) {
+    RETURN->v_int=0;
+    try{
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        double start=GET_NEXT_FLOAT(ARGS),step=GET_NEXT_FLOAT(ARGS);
+        auto count=GET_NEXT_INT(ARGS),loops=GET_NEXT_INT(ARGS),quality=GET_NEXT_INT(ARGS);
+        RETURN->v_int=exportRasterAnimation(p,path,w,h,start,step,count,loops,quality);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_render_at) {
     RETURN->v_int=0;
     try {
@@ -4476,6 +4551,15 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","step");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"int","repeat");
+    QUERY->add_mfun(QUERY,vector_image_export_raster_animation,"int","exportRasterAnimation");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_arg(QUERY,"float","step");
+    QUERY->add_arg(QUERY,"int","count");
+    QUERY->add_arg(QUERY,"int","loops");
+    QUERY->add_arg(QUERY,"int","quality");
     QUERY->add_mfun(QUERY,vector_image_render_at,"int","renderAt");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","width");
