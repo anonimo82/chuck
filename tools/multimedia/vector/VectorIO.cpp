@@ -2491,6 +2491,21 @@ bool hierarchyPath(Chuck_DL_Api::ArrayInt a,CK_DL_API API,std::vector<t_CKINT> &
     }
     return true;
 }
+bool documentUnhex(const std::string &value,std::string &out,size_t limit);
+bool setHeaderAttribute(std::string &node,const std::string &key,const std::string &value) {
+    auto end=node.find('>');if(end==std::string::npos)return false;
+    auto prefix=" "+key+"=\"";
+    auto pos=node.find(prefix);
+    if(pos<end) {
+        auto close=node.find('"',pos+prefix.size());if(close>=end)return false;
+        node.erase(pos,close+1-pos);end=node.find('>');
+    }
+    if(!value.empty()) {
+        if(end>0&&node[end-1]=='/')--end;
+        node.insert(end,prefix+value+"\"");
+    }
+    return true;
+}
 std::string packGroup(const std::vector<std::string> &children,const std::string &original) {
     std::string s=original.substr(0,original.find('>')+1); for(const auto &v:children) s+=v; return s+"</g>";
 }
@@ -2500,6 +2515,14 @@ bool nodeAt(const std::vector<std::string> &items,const std::vector<t_CKINT> &pa
     if(d+1==path.size()) { out=items[i]; return true; }
     std::vector<std::string> children;
     return groupChildren(items[i],children)&&nodeAt(children,path,d+1,out);
+}
+bool renameHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,const std::string &encoded) {
+    auto i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    if(depth+1==path.size())return setHeaderAttribute(items[i],"data-ck-name",encoded);
+    std::vector<std::string> children;
+    if(!groupChildren(items[i],children)||!renameHierarchy(children,path,depth+1,encoded))return false;
+    items[i]=packGroup(children,items[i]);return true;
 }
 // Edit a sibling list at the specified parent path; never mutate the live document before validation.
 bool editHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,int op,t_CKINT target) {
@@ -2654,6 +2677,28 @@ CK_DLL_MFUN(vector_image_node_transform) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(vector_image_node_name) {
+    std::string result;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;std::string node,encoded;
+        if(p&&p->canvasW&&hierarchyPath(a,API,path)&&nodeAt(p->shapes,path,0,node)&&shapeAttribute(node,"data-ck-name",encoded))
+            documentUnhex(encoded,result,1024);
+    }catch(...) {}
+    RETURN->v_string=API->object->create_string(VM,result.c_str(),FALSE);
+}
+CK_DLL_MFUN(vector_image_set_node_name) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto name=GET_NEXT_STRING_SAFE(ARGS);std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||name.size()>1024||
+           !g_utf8_validate(name.c_str(),static_cast<gssize>(name.size()),nullptr))return;
+        auto next=p->shapes;
+        if(renameHierarchy(next,path,0,textHex(name)))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
+}
 CK_DLL_MFUN(vector_image_node_type) {
     std::string result;
     try {
@@ -2753,32 +2798,20 @@ bool changeLayer(std::vector<std::string> &items,const std::vector<t_CKINT> &pat
         node=packGroup(children,node); return true;
     }
     bool layer=layerNode(node);
-    std::string display;
-    bool hidden=shapeAttribute(node,"display",display)&&display=="none";
-    bool locked=ownLockedLayer(node);
-    std::string start,end;
-    shapeAttribute(node,"data-ck-start",start);
-    shapeAttribute(node,"data-ck-end",end);
     if(mode==0) {
-        if(hasLockedLayer(node)) return false;
-        if(children.empty()) return false;
-        node="<g>";
+        if(hasLockedLayer(node)||children.empty())return false;
+        for(const auto *key:{"data-ck-layer","display","data-ck-locked","data-ck-start","data-ck-end"})
+            if(!setHeaderAttribute(node,key,""))return false;
     } else if(mode==1) {
-        if(layer) return true;
-        node="<g data-ck-layer=\"1\">";
+        if(layer)return true;
+        if(!setHeaderAttribute(node,"data-ck-layer","1"))return false;
     } else {
-        if(!layer) return false;
-        if(mode==2||mode==3) hidden=mode==2;
-        else locked=mode==4;
-        node="<g data-ck-layer=\"1\"";
-        if(hidden) node+=" display=\"none\"";
-        if(locked) node+=" data-ck-locked=\"1\"";
-        if(!start.empty()) node+=" data-ck-start=\""+start+"\"";
-        if(!end.empty()) node+=" data-ck-end=\""+end+"\"";
-        node+=">";
+        if(!layer)return false;
+        if(mode==2||mode==3) {
+            if(!setHeaderAttribute(node,"display",mode==2?"none":""))return false;
+        } else if(!setHeaderAttribute(node,"data-ck-locked",mode==4?"1":""))return false;
     }
-    for(const auto &child:children) node+=child;
-    node+="</g>"; return true;
+    return true;
 }
 }
 CK_DLL_MFUN(vector_image_create_layer) {
@@ -3507,8 +3540,14 @@ struct EditableParser {
         if(++nodes>4096||!take("<")) return false;
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
-        std::string animation;
+        std::string animation,nodeName;
         for(auto it=a.begin();it!=a.end();) {
+            if(it->first=="data-ck-name") {
+                std::string decoded;
+                if(!documentUnhex(it->second,decoded,1024))return false;
+                if(!decoded.empty())nodeName=" data-ck-name=\""+it->second+"\"";
+                it=a.erase(it);continue;
+            }
             if(!curveProperty(it->first)) { ++it; continue; }
             keyframes::Curve curve;
             if(!parseNodeCurve(it->second,curve)) return false;
@@ -3530,7 +3569,7 @@ struct EditableParser {
             out=layer?"<g data-ck-layer=\"1\"":"<g";
             if(hidden) out+=" display=\"none\"";
             if(locked) out+=" data-ck-locked=\"1\"";
-            out+=timing; out+=animation; out+=">";
+            out+=timing; out+=animation; out+=nodeName; out+=">";
             if(!timing.empty()) { std::array<double,3> v; if(!temporalValues(out,false,v)||!setTemporalHeader(out,false,v)) return false; }
             size_t count=0;
             while(true) {
@@ -3556,7 +3595,7 @@ struct EditableParser {
             if(!found) return false;
             out="<use xlink:href=\""+href+"\"";
             if(!transform.empty()) out+=" transform=\""+transform+"\"";
-            out+=timing; out+=animation; out+="/>";
+            out+=timing; out+=animation; out+=nodeName; out+="/>";
             ShapeMatrix m; std::array<double,3> v;
             return readTransform(out,m)&&validTransform(m)&&temporalValues(out,true,v)&&
                    (timing.empty()||setTemporalHeader(out,true,v));
@@ -3587,7 +3626,7 @@ struct EditableParser {
             if(hasText||shapeAttribute(out,"data-ck-primitive",primitive)||!shapeAttribute(out,"d",path)||
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
-        out.insert(out.size()-2,animation); return true;
+        out.insert(out.size()-2,animation+nodeName); return true;
     }
     static bool dimension(const std::string &s,int &n) {
         if(s.empty()||s.size()>4||s.find_first_not_of("0123456789")!=std::string::npos) return false;
@@ -5042,6 +5081,11 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_node_transform,"int","getNodeTransform");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_mfun(QUERY,vector_image_node_name,"string","nodeName");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_set_node_name,"int","setNodeName");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"string","name");
     QUERY->add_mfun(QUERY,vector_image_node_type,"string","nodeType");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_mfun(QUERY,vector_image_node_children,"int","nodeChildren");

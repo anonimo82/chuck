@@ -4,6 +4,7 @@
     "vector-document-persistence",
     "vector-parametric-primitives",
     "vector-closed-path-nodes",
-    "vector-persistent-node-modes"
+    "vector-persistent-node-modes",
+    "vector-hierarchy-names"
   ]
 }
