@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "model-scene-copy"
+    "model-scene-copy",
+    "model-primitives"
   ]
 }
