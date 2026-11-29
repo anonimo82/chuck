@@ -70,6 +70,26 @@ Model3D.createMesh(float[] xyz,int[] triangles) replaces the model with one inde
 
 ## Procedural mesh editing
 
+`createPolygonMesh(xyz, faceSizes, corners)` creates one editable mesh
+with triangles, quads or n-gons. `faceSizes` contains one corner count per
+face. `corners` concatenates the zero-based vertex indices in winding
+order. Each face has 3–4096 distinct vertices. Limits are one million
+vertices and faces and three million corners. Coordinates use the same
+limits as `createMesh`. This validates topology indices and buffer sizes.
+The caller supplies valid polygon geometry and winding.
+
+`setFaceIndices(mesh, face, corners)` replaces one generated face while
+preserving its index, mesh vertices, UVs, materials and other vertex
+attributes. A successful edit invalidates normals and tangents. Both
+mutators return 1 on success and preserve the model on rejection.
+
+`edges(mesh)` counts unique face edges, or returns -1 on failure.
+`exportEdges(mesh, output)` writes exactly two indices per edge, with
+each pair sorted and pairs in first-occurrence face order. Imported and
+generated topology are supported, with a limit of three million corners.
+An invalid output array preserves its contents. The existing
+`exportTriangles` requires triangular faces.
+
 `ModelIO.composeTransform(translation, rotation, scale, pivot, matrix)`
 writes a row-major 3×4 affine matrix to exactly 12 floats. Rotation is a
 quaternion in XYZW order. A finite nonzero quaternion is normalized.
