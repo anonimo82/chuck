@@ -140,3 +140,7 @@ setPathModifiers(path,modifiers) accepts up to 16 consecutive five-number record
 ### Animated path modifier parameters
 
 `setModifierCurve(int[] path, int modifier, int property, string file)` assigns a shared scalar keyframe curve to a zero-based modifier in the non-destructive chain. Property 0/1/2 correspond to a/b/c: trim start/end/offset; zigzag amplitude/teeth (rounded); offset distance/miter; inflate amount (0 only). Empty file clears the curve. Replacing the chain clears all modifier curves. Editable SVG preserves the curves; timed sampling evaluates them before applying the chain. Invalid sampled combinations or geometry fail rather than modifying the source. Samples remain fixed.
+
+### Non-destructive repeater
+
+`setRepeater(int[] path, int copies, float[] params)` stores a live repeater on the source node. The original plus 1–255 additional copies are rendered by timed sampling; parameters are dx, dy, rotation degrees, scale ratios x/y, anchor x/y. `setRepeater(path, 0, empty)` removes it. Copies use a parent-space affine wrapper around the sampled subtree; editable SVG preserves the metadata, and static SVG rendering still shows the original. Expansion is bounded by the temporal node/size limits. Locked subtrees cannot be edited. Animation of repeater parameters is a subsequent increment.
