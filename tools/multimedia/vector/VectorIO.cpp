@@ -1831,7 +1831,7 @@ bool writeGradient(VectorImageState *p,t_CKINT index,t_CKINT target,size_t resou
     auto next=p->shapes; auto defs=p->gradients;
     std::string id="ckg"+std::to_string(resource),reference="url(#"+id+")";
     size_t uses=0;
-    for(const auto &item:next) {
+    for(const auto *items:{&next,&p->compositions}) for(const auto &item:*items) {
         size_t pos=0;
         while((pos=item.find(reference,pos))!=std::string::npos) { ++uses; pos+=reference.size(); }
     }
@@ -1907,6 +1907,89 @@ CK_DLL_MFUN(vector_image_set_gradient_geometry) {
     } catch(...) {}
 }
 
+namespace {
+// A solid shared paint is an SVG gradient with two identical stops.
+// It travels through existing resource serialization without a parallel table.
+std::string solidResource(size_t id,t_CKINT rgb,double alpha) {
+    auto o=svgStream();
+    o<<"<linearGradient id=\"ckg"<<id<<"\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\">";
+    for(int i=0;i<2;++i)o<<"<stop offset=\""<<i<<"\" stop-color=\""<<paintAttribute(rgb)<<"\" stop-opacity=\""<<alpha<<"\"/>";
+    o<<"</linearGradient>";return o.str();
+}
+bool sharedSolid(const std::string &def,t_CKINT &rgb,double &alpha) {
+    if(def.compare(0,15,"<linearGradient")!=0)return false;
+    size_t pos=0;double prevRGB=-1,prevAlpha=-1;int n=0;
+    while((pos=def.find("<stop ",pos))!=std::string::npos) {
+        auto end=def.find("/>",pos);if(end==std::string::npos)return false;
+        double r,a;auto stop=def.substr(pos,end+2-pos);
+        if(!readPaint(stop,"stop-color",-1,r)||r<0||!validPaint(r)||!readNumber(stop,"stop-opacity",-1,a)||!validAlpha(a))return false;
+        if(n&&(r!=prevRGB||a!=prevAlpha))return false;
+        prevRGB=r;prevAlpha=a;++n;pos=end+2;
+    }
+    if(n!=2)return false;
+    rgb=static_cast<t_CKINT>(prevRGB);alpha=prevAlpha;return true;
+}
+bool resourceTarget(VectorImageState *p,t_CKINT index,t_CKINT target) {
+    auto *s=shapeAt(p,index);
+    if(!s||target<0||target>1||hasLockedLayer(*s))return false;
+    auto tag=shapeTag(*s);
+    return tag!="g"&&tag!="use"&&tag!="image"&&!(target==0&&tag=="line");
+}
+bool sharedUnlocked(const VectorImageState *p) {
+    return p&&p->canvasW&&!std::any_of(p->shapes.begin(),p->shapes.end(),hasLockedLayer)&&
+        !std::any_of(p->compositions.begin(),p->compositions.end(),hasLockedLayer);
+}
+}
+CK_DLL_MFUN(vector_image_create_shared_color) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);auto rgb=GET_NEXT_INT(ARGS);double alpha=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->canvasW||!color(rgb,alpha)||p->gradients.size()>=256)return;
+        auto defs=p->gradients;auto id=defs.size();defs.push_back(solidResource(id,rgb,alpha));
+        if(p->replaceDocument(p->canvasW,p->canvasH,p->shapes,std::move(defs),p->masks))RETURN->v_int=static_cast<t_CKINT>(id);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_link_paint) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto index=GET_NEXT_INT(ARGS),target=GET_NEXT_INT(ARGS),id=GET_NEXT_INT(ARGS);
+        if(!resourceTarget(p,index,target)||id<0||static_cast<size_t>(id)>=p->gradients.size())return;
+        auto next=p->shapes;
+        if(putAttribute(next[index],target==0?"fill":"stroke","url(#ckg"+std::to_string(id)+")"))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_paint_resource) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);auto index=GET_NEXT_INT(ARGS),target=GET_NEXT_INT(ARGS);
+        GradientData d;size_t id;
+        if(readGradient(p,index,target,d,id))RETURN->v_int=static_cast<t_CKINT>(id);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_update_shared_color) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS),rgb=GET_NEXT_INT(ARGS);double alpha=GET_NEXT_FLOAT(ARGS);
+        t_CKINT old;double oldAlpha;
+        if(!sharedUnlocked(p)||id<0||static_cast<size_t>(id)>=p->gradients.size()||!color(rgb,alpha)||
+            !sharedSolid(p->gradients[id],old,oldAlpha))return;
+        auto defs=p->gradients;defs[id]=solidResource(static_cast<size_t>(id),rgb,alpha);
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,std::move(defs),p->masks);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_unlink_color) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto index=GET_NEXT_INT(ARGS),target=GET_NEXT_INT(ARGS);
+        GradientData d;size_t id;t_CKINT rgb;double alpha,local;
+        if(!resourceTarget(p,index,target)||!readGradient(p,index,target,d,id)||!sharedSolid(p->gradients[id],rgb,alpha))return;
+        auto next=p->shapes;const char *key=target==0?"fill":"stroke",*opacity=target==0?"fill-opacity":"stroke-opacity";
+        if(!readNumber(next[index],opacity,1,local)||!validAlpha(local)||
+            !putAttribute(next[index],key,paintAttribute(rgb))||!putAttribute(next[index],opacity,numberAttribute(local*alpha)))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_gradient_count) {
     auto *p=vectorState(SELF,API);
     RETURN->v_int=p&&p->canvasW?static_cast<t_CKINT>(p->gradients.size()):-1;
@@ -4005,6 +4088,23 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","target");
     QUERY->add_arg(QUERY,"float[]","geometry");
+    QUERY->add_mfun(QUERY,vector_image_create_shared_color,"int","createSharedColor");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_link_paint,"int","linkPaint");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"int","resource");
+    QUERY->add_mfun(QUERY,vector_image_paint_resource,"int","paintResource");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_mfun(QUERY,vector_image_update_shared_color,"int","updateSharedColor");
+    QUERY->add_arg(QUERY,"int","resource");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_unlink_color,"int","unlinkColor");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","target");
     QUERY->add_mfun(QUERY,vector_image_gradient_count,"int","gradientCount");
     QUERY->add_mfun(QUERY,vector_image_compact_gradients,"int","compactGradients");
     QUERY->add_mfun(QUERY,vector_image_gradient,"int","setGradient");
