@@ -2,6 +2,7 @@
   "version": 1,
   "groups": [
     "vector-document-persistence",
-    "vector-parametric-primitives"
+    "vector-parametric-primitives",
+    "vector-closed-path-nodes"
   ]
 }

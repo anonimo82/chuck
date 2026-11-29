@@ -831,8 +831,19 @@ CK_DLL_MFUN(vector_image_split_path_segment) {
         auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),seg=GET_NEXT_INT(ARGS);
         double t=GET_NEXT_FLOAT(ARGS);
         std::vector<PathSub> subs;
-        if(!std::isfinite(t)||t<=0||t>=1||!pathSubs(p,i,subs)||!subIndex(subs,sub)||!segIndex(subs[sub],seg)) return;
-        auto &segments=subs[sub].segments; auto s=segments[seg],a=s,b=s;
+        if(!std::isfinite(t)||t<=0||t>=1||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
+        auto &path=subs[sub]; auto &segments=path.segments;
+        if(path.closed&&seg>=0&&static_cast<size_t>(seg)==segments.size()&&!segments.empty()) {
+            const auto &last=segments.back();int n=segmentArity(last.cmd);
+            double x=last.v[n-2],y=last.v[n-1];
+            if(x==path.x&&y==path.y)return;
+            PathSegment middle{'L',x,y,{}};
+            middle.v[0]=(1-t)*x+t*path.x;middle.v[1]=(1-t)*y+t*path.y;
+            segments.push_back(middle);
+            RETURN->v_int=commitPathSubs(p,i,subs);return;
+        }
+        if(!segIndex(path,seg))return;
+        auto s=segments[seg],a=s,b=s;
         int degree=segmentArity(s.cmd)/2;
         std::array<std::array<double,2>,4> points{};
         points[0]={{s.startX,s.startY}};
@@ -855,11 +866,15 @@ CK_DLL_MFUN(vector_image_remove_path_node) {
     try {
         auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS);
         std::vector<PathSub> subs;
-        if(!pathSubs(p,i,subs)||!subIndex(subs,sub)||node<=0||
+        if(!pathSubs(p,i,subs)||!subIndex(subs,sub)||node<0||
            static_cast<size_t>(node)>subs[sub].segments.size()) return;
         auto &s=subs[sub];
         if(s.segments.size()<=1) return;
-        s.segments.erase(s.segments.begin()+node-1);
+        if(node==0) {
+            const auto &first=s.segments.front();int n=segmentArity(first.cmd);
+            s.x=first.v[n-2];s.y=first.v[n-1];
+            s.segments.erase(s.segments.begin());
+        } else s.segments.erase(s.segments.begin()+node-1);
         RETURN->v_int=commitPathSubs(p,i,subs);
     } catch(...) {}
 }
@@ -878,6 +893,29 @@ void cubicSegment(PathSegment &s) {
     }
     s.cmd='C';
 }
+// Materialize a nonzero implicit closing edge only when a handle needs it.
+bool tangentSegment(PathSub &s,t_CKINT node,t_CKINT side,size_t &index) {
+    if(node<0||static_cast<size_t>(node)>s.segments.size()||s.segments.empty())return false;
+    size_t n=s.segments.size();
+    const auto &last=s.segments.back();int arity=segmentArity(last.cmd);
+    double x=last.v[arity-2],y=last.v[arity-1];
+    bool coincident=x==s.x&&y==s.y;
+    if(side==0&&node==0) {
+        if(!s.closed)return false;
+        if(!coincident) {
+            PathSegment edge{'L',x,y,{}};edge.v[0]=s.x;edge.v[1]=s.y;
+            s.segments.push_back(edge);
+        }
+        index=s.segments.size()-1;return true;
+    }
+    if(side==1&&static_cast<size_t>(node)==n) {
+        if(!s.closed)return false;
+        if(coincident){index=0;return true;}
+        PathSegment edge{'L',x,y,{}};edge.v[0]=s.x;edge.v[1]=s.y;
+        s.segments.push_back(edge);index=n;return true;
+    }
+    index=static_cast<size_t>(side==0?node-1:node);return true;
+}
 bool pathNodePoint(const PathSub &s,t_CKINT node,double &x,double &y) {
     if(node<0||static_cast<size_t>(node)>s.segments.size()) return false;
     if(node==0) { x=s.x; y=s.y; }
@@ -894,8 +932,9 @@ CK_DLL_MFUN(vector_image_set_path_tangent) {
         if(!coord(x)||!coord(y)||(side!=0&&side!=1)||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
         auto &s=subs[sub];
         if(!pathNodePoint(s,node,nx,ny)) return;
-        if((side==0&&node==0)||(side==1&&static_cast<size_t>(node)==s.segments.size())) return;
-        auto &a=s.segments[side==0?node-1:node]; cubicSegment(a);
+        size_t index;
+        if(!tangentSegment(s,node,side,index))return;
+        auto &a=s.segments[index]; cubicSegment(a);
         int k=side==0?2:0; a.v[k]=x; a.v[k+1]=y;
         RETURN->v_int=commitPathSubs(p,i,subs);
     } catch(...) {}
@@ -907,11 +946,12 @@ CK_DLL_MFUN(vector_image_path_node_mode) {
         std::vector<PathSub> subs; double x,y;
         if(mode<0||mode>2||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
         auto &s=subs[sub];
-        if(!pathNodePoint(s,node,x,y)||node==0||static_cast<size_t>(node)>=s.segments.size()) return;
-        // Corner: leave independent handles untouched. Smooth: align outgoing handle
-        // with incoming direction and retain its length. Symmetric: equal lengths.
+        if(!pathNodePoint(s,node,x,y))return;
+        size_t incoming,outgoing;
+        if(!tangentSegment(s,node,0,incoming)||!tangentSegment(s,node,1,outgoing)||incoming==outgoing)return;
+        // Corner leaves independent handles untouched; smooth aligns, symmetric equalizes.
         if(mode==0) { RETURN->v_int=1; return; }
-        auto &a=s.segments[node-1]; auto &b=s.segments[node];
+        auto &a=s.segments[incoming]; auto &b=s.segments[outgoing];
         cubicSegment(a); cubicSegment(b);
         double dx=x-a.v[2],dy=y-a.v[3],len=std::hypot(dx,dy);
         double out=std::hypot(b.v[0]-x,b.v[1]-y);
@@ -928,8 +968,9 @@ CK_DLL_MFUN(vector_image_remove_path_tangent) {
         std::vector<PathSub> subs; double x,y;
         if((side!=0&&side!=1)||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
         auto &s=subs[sub];
-        if(!pathNodePoint(s,node,x,y)||(side==0&&node==0)||(side==1&&static_cast<size_t>(node)==s.segments.size())) return;
-        auto &a=s.segments[side==0?node-1:node]; cubicSegment(a);
+        size_t index;
+        if(!pathNodePoint(s,node,x,y)||!tangentSegment(s,node,side,index))return;
+        auto &a=s.segments[index]; cubicSegment(a);
         int k=side==0?2:0; a.v[k]=x; a.v[k+1]=y;
         RETURN->v_int=commitPathSubs(p,i,subs);
     } catch(...) {}

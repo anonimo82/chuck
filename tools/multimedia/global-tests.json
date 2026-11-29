@@ -194,6 +194,7 @@
     "vector-animated-raster",
     "vector-resource-recovery",
     "vector-document-persistence",
-    "vector-parametric-primitives"
+    "vector-parametric-primitives",
+    "vector-closed-path-nodes"
   ]
 }
