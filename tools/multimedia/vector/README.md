@@ -152,3 +152,7 @@ setPathModifiers(path,modifiers) accepts up to 16 consecutive five-number record
 ### Temporal path morphing
 
 `setPathMorphCurve(int[] path, string target, string file)` binds a scalar 0–1 keyframe curve and a compatible target path to the editable source. Both strings empty clear it. Sampling interpolates M/L/Q/C/Z geometry before path modifiers and repeating, without altering the editable source. SVG round-trip preserves the binding. Source and target require identical subpath/segment topology; incompatible subsequent geometry edits can invalidate sampling. Static rendering remains the source geometry. Mask morphing shares the interpolation helper.
+
+### Custom temporal Bezier handles
+
+Curve files accept optional six fields after the mode: `enterActive enterX enterY exitActive exitX exitY` (flags 0/1, X normalized 0–1, Y bounded and may overshoot). Legacy three-field lines remain valid. All vector curve bindings preserve these handles in editable SVG. Lottie serializes temporal controls; Android animated vector rejects custom handles rather than exporting linear motion. Sampled SMIL uses the shared evaluator.
