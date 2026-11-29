@@ -3128,6 +3128,75 @@ CK_DLL_MFUN(vector_image_export) {
     } catch(...) {}
 }
 
+namespace {
+bool temporalPng(cairo_surface_t *surface,const std::string &path) {
+    if(!surface||path.size()<4||path.substr(path.size()-4)!=".png") return false;
+    FILE *out=mediaio::openNew(path.c_str());
+    if(!out) return false;
+    bool ok=cairo_surface_write_to_png_stream(surface,writePng,out)==CAIRO_STATUS_SUCCESS;
+    if(std::fclose(out)!=0) ok=false;
+    if(!ok) std::remove(path.c_str());
+    return ok;
+}
+bool temporalRange(t_CKINT w,t_CKINT h,double start,double step,t_CKINT count) {
+    return w>=1&&w<=4096&&h>=1&&h<=4096&&count>=1&&count<=4096&&
+        std::isfinite(start)&&std::isfinite(step)&&start>=0&&step>0&&
+        start+step*(count-1)<=1e9&&static_cast<uint64_t>(w)*h*count<=268435456;
+}
+}
+CK_DLL_MFUN(vector_image_render_at) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);double time=GET_NEXT_FLOAT(ARGS);
+        if(!p||w<1||w>4096||h<1||h>4096)return;
+        auto handle=sampledHandle(p,time);if(!handle)return;
+        auto surface=p->rasterize(static_cast<int>(w),static_cast<int>(h),handle.get());
+        RETURN->v_int=temporalPng(surface.get(),path);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_render_sequence) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto prefix=GET_NEXT_STRING_SAFE(ARGS);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);double start=GET_NEXT_FLOAT(ARGS),step=GET_NEXT_FLOAT(ARGS);
+        auto count=GET_NEXT_INT(ARGS);
+        if(!p||prefix.empty()||!temporalRange(w,h,start,step,count))return;
+        // Report the number actually written; existing files are never overwritten.
+        for(t_CKINT i=0;i<count;++i) {
+            auto name=svgStream();name<<prefix<<std::setw(6)<<std::setfill('0')<<i<<".png";
+            auto handle=sampledHandle(p,start+step*i);if(!handle)return;
+            auto surface=p->rasterize(static_cast<int>(w),static_cast<int>(h),handle.get());
+            if(!temporalPng(surface.get(),name.str()))return;
+            ++RETURN->v_int;
+        }
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_render_spritesheet) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);double start=GET_NEXT_FLOAT(ARGS),step=GET_NEXT_FLOAT(ARGS);
+        auto count=GET_NEXT_INT(ARGS),columns=GET_NEXT_INT(ARGS);
+        if(!p||!temporalRange(w,h,start,step,count)||columns<1||columns>count)return;
+        auto rows=(count+columns-1)/columns;
+        if(w*columns>4096||h*rows>4096)return;
+        std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)> sheet(
+            cairo_image_surface_create(CAIRO_FORMAT_ARGB32,static_cast<int>(w*columns),static_cast<int>(h*rows)),cairo_surface_destroy);
+        if(cairo_surface_status(sheet.get())!=CAIRO_STATUS_SUCCESS)return;
+        std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(sheet.get()),cairo_destroy);
+        for(t_CKINT i=0;i<count;++i) {
+            auto handle=sampledHandle(p,start+step*i);if(!handle)return;
+            auto surface=p->rasterize(static_cast<int>(w),static_cast<int>(h),handle.get());
+            if(!surface)return;
+            double x=static_cast<double>((i%columns)*w),y=static_cast<double>((i/columns)*h);
+            cairo_save(cr.get());cairo_rectangle(cr.get(),x,y,w,h);cairo_clip(cr.get());
+            cairo_set_source_surface(cr.get(),surface.get(),x,y);cairo_paint(cr.get());cairo_restore(cr.get());
+            if(cairo_status(cr.get())!=CAIRO_STATUS_SUCCESS)return;
+        }
+        RETURN->v_int=temporalPng(sheet.get(),path);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_export_at) {
     RETURN->v_int=0;
     try {
@@ -3809,6 +3878,26 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_render_at,"int","renderAt");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","seconds");
+    QUERY->add_mfun(QUERY,vector_image_render_sequence,"int","renderSequence");
+    QUERY->add_arg(QUERY,"string","prefix");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_arg(QUERY,"float","step");
+    QUERY->add_arg(QUERY,"int","count");
+    QUERY->add_mfun(QUERY,vector_image_render_spritesheet,"int","renderSpritesheet");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_arg(QUERY,"float","step");
+    QUERY->add_arg(QUERY,"int","count");
+    QUERY->add_arg(QUERY,"int","columns");
     QUERY->add_mfun(QUERY,vector_image_export_at,"int","exportPixelsAt");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
