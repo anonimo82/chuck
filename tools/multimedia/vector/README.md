@@ -144,3 +144,7 @@ setPathModifiers(path,modifiers) accepts up to 16 consecutive five-number record
 ### Non-destructive repeater
 
 `setRepeater(int[] path, int copies, float[] params)` stores a live repeater on the source node. The original plus 1–255 additional copies are rendered by timed sampling; parameters are dx, dy, rotation degrees, scale ratios x/y, anchor x/y. `setRepeater(path, 0, empty)` removes it. Copies use a parent-space affine wrapper around the sampled subtree; editable SVG preserves the metadata, and static SVG rendering still shows the original. Expansion is bounded by the temporal node/size limits. Locked subtrees cannot be edited. Animation of repeater parameters is a subsequent increment.
+
+### Repeater animation
+
+`setRepeaterCurve(int[] path, int property, string file)` attaches a scalar keyframe curve to an existing live repeater. Property 0 is additional copy count (rounded, 0–255); properties 1–7 are dx, dy, rotation, scale x/y, anchor x/y. Empty file clears the selected curve. Replacing or removing the repeater clears all its curves. Invalid sampled transforms fail without altering source; editable SVG and timed sampling preserve curves.
