@@ -2316,6 +2316,19 @@ CK_DLL_MFUN(vector_image_paint_resource) {
         if(readGradient(p,index,target,d,id))RETURN->v_int=static_cast<t_CKINT>(id);
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_get_shared_color) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        t_CKINT rgb;double alpha;
+        if(!p||!p->canvasW||id<0||static_cast<size_t>(id)>=p->gradients.size()||!out||
+           API->object->array_float_size(out)!=2||!sharedSolid(p->gradients[id],rgb,alpha))return;
+        API->object->array_float_set_idx(out,0,static_cast<double>(rgb));
+        API->object->array_float_set_idx(out,1,alpha);
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_update_shared_color) {
     RETURN->v_int=0;
     try {
@@ -5018,23 +5031,40 @@ bool androidDocument(const VectorImageState *p,bool animated,double duration,std
 }
 }
 // Dry-run the existing exporters without creating a destination file.
+namespace {
+const char *exportDiagnostic(const VectorImageState *p,const std::string &format,double fps,double duration) {
+    std::string data;
+    if(!p||!p->canvasW)return "invalid-document";
+    if(format=="android")return androidDocument(p,false,0,data)?"ok":"unsupported-content";
+    if(format=="android-animated")return androidDocument(p,true,duration,data)?"ok":"unsupported-content-or-timing";
+    if(format=="lottie")return lottieDocument(p,fps,duration,data)?"ok":"unsupported-content-or-timing";
+    if(format=="tgs"){
+        if(p->canvasW!=512||p->canvasH!=512)return "invalid-canvas";
+        if(!std::isfinite(duration)||duration<=0||duration>3)return "invalid-duration";
+        if(!lottieDocument(p,60,duration,data))return "unsupported-content-or-timing";
+        std::vector<unsigned char> bytes;
+        if(!lottieGzip(data,bytes))return "compression-failed";
+        return bytes.size()<=65536?"ok":"size-limit";
+    }
+    return "unknown-format";
+}
+}
 CK_DLL_MFUN(vector_image_check_export) {
     RETURN->v_int=0;
     try {
-        auto *p=vectorState(SELF,API);
-        auto format=GET_NEXT_STRING_SAFE(ARGS);
+        auto *p=vectorState(SELF,API);auto format=GET_NEXT_STRING_SAFE(ARGS);
         double fps=GET_NEXT_FLOAT(ARGS),duration=GET_NEXT_FLOAT(ARGS);
-        std::string data;
-        if(!p||!p->canvasW)return;
-        if(format=="android")RETURN->v_int=androidDocument(p,false,0,data);
-        else if(format=="android-animated")RETURN->v_int=androidDocument(p,true,duration,data);
-        else if(format=="lottie")RETURN->v_int=lottieDocument(p,fps,duration,data);
-        else if(format=="tgs"){
-            std::vector<unsigned char> bytes;
-            RETURN->v_int=p->canvasW==512&&p->canvasH==512&&duration<=3&&
-                lottieDocument(p,60,duration,data)&&lottieGzip(data,bytes)&&bytes.size()<=65536;
-        }
+        RETURN->v_int=std::strcmp(exportDiagnostic(p,format,fps,duration),"ok")==0;
     }catch(...){}
+}
+CK_DLL_MFUN(vector_image_export_diagnostic) {
+    const char *result="internal-error";
+    try {
+        auto *p=vectorState(SELF,API);auto format=GET_NEXT_STRING_SAFE(ARGS);
+        double fps=GET_NEXT_FLOAT(ARGS),duration=GET_NEXT_FLOAT(ARGS);
+        result=exportDiagnostic(p,format,fps,duration);
+    }catch(...){}
+    RETURN->v_string=API->object->create_string(VM,result,FALSE);
 }
 CK_DLL_MFUN(vector_image_export_android) {
     RETURN->v_int=0;
@@ -5183,6 +5213,30 @@ CK_DLL_MFUN(vector_image_export_raster_animation) {
         RETURN->v_int=exportRasterAnimation(p,path,w,h,start,step,count,loops,quality);
     }catch(...){}
 }
+namespace {
+Handle sampledSelectionHandle(const VectorImageState *p,double t,Chuck_DL_Api::ArrayInt a,CK_DL_API API) {
+    if(!p||!p->canvasW||!a||!std::isfinite(t)||t<0||t>1e9)return Handle(nullptr,g_object_unref);
+        auto n=API->object->array_int_size(a);if(n<1||n>256)return Handle(nullptr,g_object_unref);
+        std::vector<size_t> ids;
+        for(t_CKINT j=0;j<n;++j){
+            auto i=API->object->array_int_get_idx(a,j);
+            if(i<0||static_cast<size_t>(i)>=p->shapes.size()||std::find(ids.begin(),ids.end(),static_cast<size_t>(i))!=ids.end())return Handle(nullptr,g_object_unref);
+            ids.push_back(static_cast<size_t>(i));
+        }
+        std::sort(ids.begin(),ids.end());
+        std::vector<std::string> items;auto defs=p->gradients;auto masks=p->masks;size_t budget=0,total=0;
+        for(auto i:ids){
+            std::string out;
+            if(!sampleNode(p,p->shapes[i],t,0,budget,out,defs,masks)||out.size()>16*1024*1024-total)return Handle(nullptr,g_object_unref);
+            total+=out.size();if(!out.empty())items.push_back(std::move(out));
+        }
+        auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,defs,masks,{});
+        if(svg.empty())return Handle(nullptr,g_object_unref);
+        Handle handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
+        return handle;
+
+}
+}
 CK_DLL_MFUN(vector_image_render_selection_at) {
     RETURN->v_int=0;
     try {
@@ -5190,26 +5244,29 @@ CK_DLL_MFUN(vector_image_render_selection_at) {
         auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);double t=GET_NEXT_FLOAT(ARGS);
         auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
         if(!p||!p->canvasW||!a||w<1||w>4096||h<1||h>4096||!std::isfinite(t)||t<0||t>1e9)return;
-        auto n=API->object->array_int_size(a);if(n<1||n>256)return;
-        std::vector<size_t> ids;
-        for(t_CKINT j=0;j<n;++j){
-            auto i=API->object->array_int_get_idx(a,j);
-            if(i<0||static_cast<size_t>(i)>=p->shapes.size()||std::find(ids.begin(),ids.end(),static_cast<size_t>(i))!=ids.end())return;
-            ids.push_back(static_cast<size_t>(i));
-        }
-        std::sort(ids.begin(),ids.end());
-        std::vector<std::string> items;auto defs=p->gradients;auto masks=p->masks;size_t budget=0,total=0;
-        for(auto i:ids){
-            std::string out;
-            if(!sampleNode(p,p->shapes[i],t,0,budget,out,defs,masks)||out.size()>16*1024*1024-total)return;
-            total+=out.size();if(!out.empty())items.push_back(std::move(out));
-        }
-        auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,defs,masks,{});
-        if(svg.empty())return;
-        Handle handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
-        if(!handle)return;
+        auto handle=sampledSelectionHandle(p,t,a,API);if(!handle)return;
         auto surface=p->rasterize(static_cast<int>(w),static_cast<int>(h),handle.get());
         RETURN->v_int=temporalPng(surface.get(),path);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_export_selection_pixels) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);double t=GET_NEXT_FLOAT(ARGS);
+        auto ids=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!a||w<1||w>4096||h<1||h>4096||API->object->array_int_size(a)!=w*h*4)return;
+        auto handle=sampledSelectionHandle(p,t,ids,API);if(!handle)return;
+        auto surface=p->rasterize(w,h,handle.get());if(!surface)return;
+        auto *data=cairo_image_surface_get_data(surface.get());if(!data)return;
+        int stride=cairo_image_surface_get_stride(surface.get());
+        for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+            uint32_t v;std::memcpy(&v,data+static_cast<size_t>(y)*stride+x*4,4);
+            unsigned alpha=v>>24;t_CKINT k=(static_cast<t_CKINT>(y)*w+x)*4;
+            for(int c=0;c<3;++c){unsigned q=(v>>(16-8*c))&255;API->object->array_int_set_idx(a,k+c,alpha?std::min(255u,(q*255+alpha/2)/alpha):0);}
+            API->object->array_int_set_idx(a,k+3,alpha);
+        }
+        RETURN->v_int=1;
     }catch(...){}
 }
 CK_DLL_MFUN(vector_image_render_at) {
@@ -5385,6 +5442,75 @@ CK_DLL_MFUN(vector_image_add_embedded_image) {
         RETURN->v_int=p->addShape(o.str());
     }catch(...) {}
 }
+namespace {
+bool embeddedPngFile(const std::string &path,std::string &uri) {
+    std::ifstream in(path,std::ios::binary|std::ios::ate);
+    if(!in)return false;
+    auto n=in.tellg();
+    if(n<33||n>9*1024*1024)return false;
+    std::vector<unsigned char> bytes(static_cast<size_t>(n));
+    in.seekg(0);
+    if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size())))return false;
+    std::unique_ptr<gchar,decltype(&g_free)> b64(g_base64_encode(bytes.data(),bytes.size()),g_free);
+    if(!b64)return false;
+    uri="data:image/png;base64,"+std::string(b64.get());
+    return embeddedPngValid(uri);
+}
+}
+CK_DLL_MFUN(vector_image_import_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        std::string uri;
+        if(!p||!p->canvasW||!coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0||!embeddedPngFile(path,uri))return;
+        auto o=svgStream();o<<"<image x=\""<<x<<"\" y=\""<<y<<"\" width=\""<<w<<"\" height=\""<<h<<"\" preserveAspectRatio=\"none\" xlink:href=\""<<uri<<"\"/>";
+        RETURN->v_int=p->addShape(o.str());
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_replace_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto *s=shapeAt(p,i);std::string uri;
+        if(!s||shapeTag(*s)!="image"||!embeddedPngFile(path,uri))return;
+        auto next=p->shapes;
+        if(replaceAttribute(next[i],"xlink:href",uri))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_get_embedded_image_size) {
+    RETURN->v_int=0;
+    try {
+        auto *node=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!node||shapeTag(*node)!="image"||!out||API->object->array_int_size(out)!=2)return;
+        std::string uri;
+        if(!shapeAttribute(*node,"xlink:href",uri)||!embeddedPngValid(uri))return;
+        const std::string prefix="data:image/png;base64,";
+        gsize bytes=0;
+        std::unique_ptr<guchar,decltype(&g_free)> raw(g_base64_decode(uri.c_str()+prefix.size(),&bytes),g_free);
+        if(!raw||bytes<33)return;
+        auto be=[&](size_t p)->uint32_t {
+            return (uint32_t(raw.get()[p])<<24)|(uint32_t(raw.get()[p+1])<<16)|
+                   (uint32_t(raw.get()[p+2])<<8)|uint32_t(raw.get()[p+3]);
+        };
+        auto width=be(16),height=be(20);
+        API->object->array_int_set_idx(out,0,static_cast<t_CKINT>(width));
+        API->object->array_int_set_idx(out,1,static_cast<t_CKINT>(height));
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_get_image_rect) {
+    RETURN->v_int=0;
+    try {
+        auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<double> v;
+        if(!s||shapeTag(*s)!="image"||!out||API->object->array_float_size(out)!=4||!parseGeometry(*s,v)||v.size()!=4)return;
+        for(int j=0;j<4;++j)API->object->array_float_set_idx(out,j,v[j]);
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_set_image_rect) {
     RETURN->v_int=0;
     try {
@@ -5462,6 +5588,23 @@ bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,i
 }
 }
 // Inspect exact visible RGB frequencies before passing a palette to tracePixels.
+CK_DLL_MFUN(vector_image_trace_color_frequency) {
+    RETURN->v_int=-1;
+    try {
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto rgb=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS);
+        if(!a||rgb<0||rgb>0xffffff||threshold<0||threshold>255)return;
+        auto n=API->object->array_int_size(a);
+        if(n<4||n%4||n>4194304)return;
+        t_CKINT count=0;
+        for(t_CKINT i=0;i<n;i+=4){
+            int v[4];
+            for(int c=0;c<4;++c){auto z=API->object->array_int_get_idx(a,i+c);if(z<0||z>255)return;v[c]=static_cast<int>(z);}
+            if(v[3]&&v[3]>=threshold&&((v[0]<<16)|(v[1]<<8)|v[2])==rgb)++count;
+        }
+        RETURN->v_int=count;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_detect_palette) {
     RETURN->v_int=-1;
     try {
@@ -6089,6 +6232,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_paint_resource,"int","paintResource");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_mfun(QUERY,vector_image_get_shared_color,"int","getSharedColor");
+    QUERY->add_arg(QUERY,"int","id");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,vector_image_update_shared_color,"int","updateSharedColor");
     QUERY->add_arg(QUERY,"int","resource");
     QUERY->add_arg(QUERY,"int","rgb");
@@ -6187,6 +6333,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_export_diagnostic,"string","exportDiagnostic");
+    QUERY->add_arg(QUERY,"string","format");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"float","duration");
     QUERY->add_mfun(QUERY,vector_image_check_export,"int","checkExport");
     QUERY->add_arg(QUERY,"string","format");
     QUERY->add_arg(QUERY,"float","fps");
@@ -6218,6 +6368,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"int","loops");
     QUERY->add_arg(QUERY,"int","quality");
+    QUERY->add_mfun(QUERY,vector_image_export_selection_pixels,"int","exportSelectionPixelsAt");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","seconds");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_mfun(QUERY,vector_image_render_selection_at,"int","renderSelectionAt");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","width");
@@ -6360,6 +6516,21 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_replace_png,"int","replaceEmbeddedPng");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_get_embedded_image_size,"int","getEmbeddedImageSize");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int[]","size");
+    QUERY->add_mfun(QUERY,vector_image_get_image_rect,"int","getImageRect");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,vector_image_set_image_rect,"int","setImageRect");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
@@ -6371,6 +6542,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","pixelWidth");
     QUERY->add_arg(QUERY,"int","pixelHeight");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_mfun(QUERY,vector_image_trace_color_frequency,"int","traceColorFrequency");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"int","alphaThreshold");
     QUERY->add_mfun(QUERY,vector_image_detect_palette,"int","detectTracePalette");
     QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_arg(QUERY,"int","alphaThreshold");

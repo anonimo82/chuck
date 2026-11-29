@@ -172,3 +172,17 @@ Curve files accept optional six fields after the mode: `enterActive enterX enter
 `detectTracePalette(int[] pixels,int alphaThreshold,int[] colors)` returns the number of exact visible RGB colors written, up to the output capacity (1–256); frequency descending, RGB ascending on ties, unused entries -1; invalid input returns -1. Pass only populated entries to tracePixels. No adaptive quantization.
 
 `shiftSelection(int[] indices,float dx,float dy)` translates distinct root objects atomically. `renderSelectionAt(path,width,height,seconds,int[] indices)` renders selected root objects in document order, without changing the source or overwriting files. `checkExport(format,fps,duration)` dry-runs android, android-animated, lottie or tgs; returns 1 on compatibility and 0 otherwise, without writing files. No detailed diagnostic yet. External image links and remaining resource/tracing/export capabilities are not covered by this increment.
+
+## GLX integration recovery — macro-PR #395
+
+The following VectorImage APIs extend existing features without new dependencies:
+
+- `getImageRect(int index, float[4] values)` reads the SVG placement rectangle (x, y, width, height) of an embedded image.
+- `getEmbeddedImageSize(int index, int[2] size)` reads the original intrinsic PNG pixel dimensions, independent of SVG placement. The stored resource must be a valid embedded PNG. Invalid indices, output lengths, or images return 0 without changing the output.
+- `importEmbeddedPng(string path, float x, float y, float width, float height)` and `replaceEmbeddedPng(int index, string path)` insert or replace validated local PNG bytes. Replacement retains the image's existing SVG rectangle and other attributes; operations are transactional and do not follow remote URLs.
+- `traceColorFrequency(int[] rgba, int rgb, int alphaThreshold)` counts exact RGB matches among pixels with nonzero alpha meeting the threshold. Input is straight RGBA8, threshold is 0–255; invalid inputs return -1.
+- `getSharedColor(int id, float[2] values)` returns packed RGB and alpha for a two-stop uniform shared-color resource. It does not mutate the resource.
+- `exportDiagnostic(string format, float fps, float duration)` reports exporter compatibility as a textual reason, including `ok`, `unknown-format`, `invalid-document`, `invalid-canvas`, `invalid-duration`, `unsupported-content`, `unsupported-content-or-timing`, `compression-failed`, or `size-limit` when applicable.
+- `exportSelectionPixelsAt(int width, int height, float seconds, int[] indices, int[] pixels)` renders only selected distinct top-level objects at a sampled time, into exactly width*height*4 straight RGBA8 values. Invalid selection, time or output size returns 0. The source document remains unchanged.
+
+All operations are synchronous and not real-time safe. Image placement, original pixel size, and selection output are deliberately separate concepts. The regression group `vector-integration-recovery-next` contains 59 ChucK assertions and belongs to both Local and Full manifests. Execute the Windows Local mode from the repository root to validate the compiled chugin; registration alone does not establish a PASS.
