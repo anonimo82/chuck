@@ -18284,7 +18284,11 @@ def model_scene_copy():
                 {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC3"},
             ],
             "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 4},
-                                         "indices": 1}]}],
+                                         "indices": 1, "material": 0}]}],
+            "images": [{"uri": "data:image/png;base64,"
+                       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII="}],
+            "textures": [{"source": 0}],
+            "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
             "nodes": [
                 {"name": "Root", "children": [1, 4]},
                 {"name": "Moving", "mesh": 0, "children": [2, 3]},
@@ -18359,7 +18363,36 @@ check(Math.fabs(light[13]-0.15)<0.00001 && Math.fabs(light[14]-0.5)<0.00001);
 check(importedCopy.exportCamera(-1,camera)==-1 && camera[12]==30.0);
 check(importedCopy.exportLight(1,light)==-1 && light[7]==1.0);
 check(importedCopy.exportCamera(0,light)==-1 && light[7]==1.0);
-""", 38, path)
+Model3D isolated, meshSource;
+check(!isolated.copyMeshFrom(absent,0));
+check(!isolated.copyMeshFrom(source,0) && !isolated.loaded());
+check(isolated.copyMeshFrom(importedCopy,0));
+check(isolated.meshes()==1 && isolated.nodes()==1 && isolated.nodeMeshAt(0,0)==0);
+check(isolated.cameras()==0 && isolated.lights()==0 && isolated.animations()==0);
+check(isolated.hasNormals(0) && isolated.materials()==1);
+check(isolated.embeddedBaseColorFormat(0,0)=="png");
+check(isolated.setVertex(1,4.0,0.0,0.0));
+check(importedCopy.vertexAt(0,1,0)==1.0 && isolated.vertexAt(0,1,0)==4.0);
+[0.0,0.0,1.0,0.0,0.0,1.0] @=> float uv[];
+float uvOut[6];
+check(isolated.setUV(0,uv) && isolated.exportUV(0,uvOut) && uvOut[2]==1.0);
+check(!importedCopy.exportUV(0,uvOut));
+check(!isolated.copyMeshFrom(importedCopy,1) && isolated.vertexAt(0,1,0)==4.0);
+check(isolated.copyMeshFrom(isolated,0));
+check(isolated.exportUV(0,uvOut) && uvOut[2]==1.0);
+importedCopy.clear();
+check(isolated.loaded() && isolated.vertexAt(0,1,0)==4.0);
+check(isolated.exportEmbeddedBaseColor(0,0,me.dir()+"copied.png"));
+check(meshSource.createMesh(xyz,tris) && meshSource.addMesh(xyz,tris)==1);
+check(meshSource.addMaterial("selected",0.25,0.5,0.75,1.0)==1 &&
+      meshSource.assignMaterial(1,1));
+check(meshSource.setVertex(1,1,7.0,0.0,0.0));
+check(isolated.copyMeshFrom(meshSource,1));
+float properties[6];
+check(isolated.exportMaterial(0,properties) && properties[0]==0.25 && properties[2]==0.75);
+check(isolated.meshes()==1 && isolated.materialAt(0)==0 && isolated.vertexAt(0,1,0)==7.0);
+""", 60, path)
+        assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         chugl_dir = os.environ.get("CHUGL_CHUGIN_DIR")
         if chugl_dir:
             script = HERE / "model" / "chugl_scene_components_test.ck"
