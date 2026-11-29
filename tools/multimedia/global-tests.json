@@ -188,6 +188,7 @@
     "vector-layout-alignment",
     "vector-raster-tracing",
     "vector-shared-resources",
-    "vector-smil-export"
+    "vector-smil-export",
+    "vector-lottie-tgs"
   ]
 }
