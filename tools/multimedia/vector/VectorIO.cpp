@@ -5385,6 +5385,42 @@ CK_DLL_MFUN(vector_image_add_embedded_image) {
         RETURN->v_int=p->addShape(o.str());
     }catch(...) {}
 }
+namespace {
+bool embeddedPngFile(const std::string &path,std::string &uri) {
+    std::ifstream in(path,std::ios::binary|std::ios::ate);
+    if(!in)return false;
+    auto n=in.tellg();
+    if(n<33||n>9*1024*1024)return false;
+    std::vector<unsigned char> bytes(static_cast<size_t>(n));
+    in.seekg(0);
+    if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size())))return false;
+    std::unique_ptr<gchar,decltype(&g_free)> b64(g_base64_encode(bytes.data(),bytes.size()),g_free);
+    if(!b64)return false;
+    uri="data:image/png;base64,"+std::string(b64.get());
+    return embeddedPngValid(uri);
+}
+}
+CK_DLL_MFUN(vector_image_import_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        std::string uri;
+        if(!p||!p->canvasW||!coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0||!embeddedPngFile(path,uri))return;
+        auto o=svgStream();o<<"<image x=\""<<x<<"\" y=\""<<y<<"\" width=\""<<w<<"\" height=\""<<h<<"\" preserveAspectRatio=\"none\" xlink:href=\""<<uri<<"\"/>";
+        RETURN->v_int=p->addShape(o.str());
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_replace_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto *s=shapeAt(p,i);std::string uri;
+        if(!s||shapeTag(*s)!="image"||!embeddedPngFile(path,uri))return;
+        auto next=p->shapes;
+        if(replaceAttribute(next[i],"xlink:href",uri))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_get_image_rect) {
     RETURN->v_int=0;
     try {
@@ -6371,6 +6407,15 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_replace_png,"int","replaceEmbeddedPng");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_get_image_rect,"int","getImageRect");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float[]","values");
