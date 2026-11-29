@@ -156,3 +156,7 @@ setPathModifiers(path,modifiers) accepts up to 16 consecutive five-number record
 ### Custom temporal Bezier handles
 
 Curve files accept optional six fields after the mode: `enterActive enterX enterY exitActive exitX exitY` (flags 0/1, X normalized 0–1, Y bounded and may overshoot). Legacy three-field lines remain valid. All vector curve bindings preserve these handles in editable SVG. Lottie serializes temporal controls; Android animated vector rejects custom handles rather than exporting linear motion. Sampled SMIL uses the shared evaluator.
+
+### Motion paths
+
+`setMotionPath(int[] path, string trajectory, string file, int orient, int samples)` binds a single continuous SVG subpath and normalized 0–1 progress curve to a node. Progress is measured by sampled arc length, orient 1 follows the segment tangent (outgoing at corners), orient 0 translates only; samples 2–128 per curved segment. Translation and optional rotation act in parent coordinates before existing transforms. Both strings empty remove the binding. Editable SVG preserves the metadata, timed sampling and sampled SMIL use it; static rendering remains unchanged. Other exporters do not yet implement motion paths.
