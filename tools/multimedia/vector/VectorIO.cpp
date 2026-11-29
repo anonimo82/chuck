@@ -3389,6 +3389,56 @@ bool maskMorphValid(const std::string &node,const std::vector<std::string> &mask
     for(const auto &k:c.keys)if(!validAlpha(k.value))return false;
     return true;
 }
+bool interpolatePathData(const std::vector<PathSub> &x,const std::vector<PathSub> &y,double v,std::string &canonical){
+    if(!compatiblePaths(x,y)||!std::isfinite(v))return false;
+    v=std::max(0.0,std::min(1.0,v));
+    auto mix=[v](double a,double b){return (1-v)*a+v*b;};
+    auto o=svgStream();
+    for(size_t i=0;i<x.size();++i){
+        if(i)o<<' ';
+        o<<"M "<<mix(x[i].x,y[i].x)<<' '<<mix(x[i].y,y[i].y);
+        for(size_t j=0;j<x[i].segments.size();++j){
+            const auto &a=x[i].segments[j];const auto &b=y[i].segments[j];o<<' '<<a.cmd;
+            for(int k=0;k<segmentArity(a.cmd);++k)o<<' '<<mix(a.v[k],b.v[k]);
+        }
+        if(x[i].closed)o<<" Z";
+    }
+    return canonicalPath(o.str(),canonical);
+}
+const char *pathMorphTargetKey="data-ck-path-morph-target";
+const char *pathMorphCurveKey="data-ck-path-morph-curve";
+bool pathMorphValid(const std::string &node){
+    std::string target,raw,source;
+    bool a=shapeAttribute(node,pathMorphTargetKey,target),b=shapeAttribute(node,pathMorphCurveKey,raw);
+    if(!a&&!b)return true;
+    if(a!=b||shapeTag(node)!="path"||target.size()>65536||!shapeAttribute(node,"d",source))return false;
+    std::vector<PathSub> x,y;keyframes::Curve c;
+    if(!readPathSubs(source,x)||!readPathSubs(target,y)||!compatiblePaths(x,y)||!parseNodeCurve(raw,c))return false;
+    for(const auto &k:c.keys)if(!validAlpha(k.value))return false;
+    return true;
+}
+bool samplePathMorph(const std::string &original,double time,std::string &node){
+    std::string target,raw,source,canonical;
+    if(!pathMorphValid(original))return false;
+    if(!shapeAttribute(original,pathMorphTargetKey,target))return true;
+    if(!shapeAttribute(original,pathMorphCurveKey,raw)||!shapeAttribute(node,"d",source))return false;
+    std::vector<PathSub> x,y;keyframes::Curve c;double v;
+    if(!readPathSubs(source,x)||!readPathSubs(target,y)||!parseNodeCurve(raw,c)||!c.sample(time,v)||
+       !interpolatePathData(x,y,v,canonical))return false;
+    return erasePrimitive(node)&&eraseNodeModes(node)&&replaceAttribute(node,"d",canonical);
+}
+bool editPathMorph(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,const std::string &target,const std::string &raw){
+    size_t i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    auto &node=items[i];
+    if(depth+1<path.size()){
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)||!editPathMorph(children,path,depth+1,target,raw))return false;
+        node=packGroup(children,node);return true;
+    }
+    if(shapeTag(node)!="path")return false;
+    return setHeaderAttribute(node,pathMorphTargetKey,target)&&setHeaderAttribute(node,pathMorphCurveKey,raw)&&pathMorphValid(node);
+}
 bool sampleMaskMorph(const std::string &original,double time,const std::vector<std::string> &source,std::vector<std::string> &masks,std::string &node) {
     std::string target,raw;
     bool a=shapeAttribute(original,maskMorphPathKey,target),b=shapeAttribute(original,maskMorphCurveKey,raw);
@@ -3399,19 +3449,8 @@ bool sampleMaskMorph(const std::string &original,double time,const std::vector<s
     if(!maskGeometrySource(node,masks,def,clip)||!maskPathData(def,from))return false;
     std::vector<PathSub> x,y;keyframes::Curve c;double v;
     if(!readPathSubs(from,x)||!readPathSubs(target,y)||!compatiblePaths(x,y)||!parseNodeCurve(raw,c)||!c.sample(time,v)||!std::isfinite(v))return false;
-    v=std::max(0.0,std::min(1.0,v));auto mix=[v](double a,double b){return (1-v)*a+v*b;};
-    auto o=svgStream();
-    for(size_t i=0;i<x.size();++i) {
-        if(i)o<<' ';
-        o<<"M "<<mix(x[i].x,y[i].x)<<' '<<mix(x[i].y,y[i].y);
-        for(size_t j=0;j<x[i].segments.size();++j) {
-            auto &a=x[i].segments[j];auto &b=y[i].segments[j];o<<' '<<a.cmd;
-            for(int k=0;k<segmentArity(a.cmd);++k)o<<' '<<mix(a.v[k],b.v[k]);
-        }
-        if(x[i].closed)o<<" Z";
-    }
     std::string canonical;
-    if(!canonicalPath(o.str(),canonical)||masks.size()>=4096)return false;
+    if(!interpolatePathData(x,y,v,canonical)||masks.size()>=4096)return false;
     auto start=def.find("<path "),end=def.find("/>",start);
     auto path=def.substr(start,end+2-start);
     if(!replaceAttribute(path,"d",canonical))return false;
@@ -3720,7 +3759,7 @@ bool sampleNode(const VectorImageState *p,const std::string &original,double t,s
         return true;
     }
     std::string node;
-    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)||!sampleModifiers(original,t,node)) return false;
+    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)||!samplePathMorph(original,t,node)||!sampleModifiers(original,t,node)) return false;
     auto tag=shapeTag(node);
     if(tag=="g") {
         if(layerNode(node)) {
@@ -3798,6 +3837,25 @@ CK_DLL_MFUN(vector_image_set_modifier_curve) {
         auto next=p->shapes;
         if(editModifierCurve(next,path,0,static_cast<int>(index),static_cast<int>(property),file))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_path_morph_curve) {
+    RETURN->v_int=0;try{
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto target=GET_NEXT_STRING_SAFE(ARGS),file=GET_NEXT_STRING_SAFE(ARGS);
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||target.empty()!=file.empty())return;
+        std::string canonical,raw;
+        if(!file.empty()){
+            if(target.size()>65536||!canonicalPath(target,canonical)||canonical.size()>65536)return;
+            keyframes::Curve c;if(!keyframes::load(file,c)||c.keys.empty())return;
+            auto o=svgStream();o<<std::setprecision(17);
+            for(const auto &k:c.keys){if(!validAlpha(k.value))return;o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';}
+            raw=o.str();if(raw.size()>1024*1024)return;
+        }
+        auto next=p->shapes;
+        if(editPathMorph(next,path,0,canonical,raw))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
 }
 CK_DLL_MFUN(vector_image_set_mask_morph) {
     RETURN->v_int=0;try {
@@ -4342,7 +4400,7 @@ struct EditableParser {
                 if(!parseNodeCurve(it->second,c)||!validRepeaterCurve(repeatProperty,c))return false;
                 repeaterMetadata+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
             }
-            if(it->first==modifierKey||it->first==modifierCurveKey) {
+            if(it->first==modifierKey||it->first==modifierCurveKey||it->first==pathMorphTargetKey||it->first==pathMorphCurveKey) {
                 if(tag!="path")return false;
                 modifierMetadata+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
             }
@@ -4444,7 +4502,7 @@ struct EditableParser {
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
         out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation+modifierMetadata+repeaterMetadata);
-        auto sampled=out;if(!sampleModifiers(out,0,sampled)||!repeaterCurvesValid(out))return false;
+        auto sampled=out;if(!samplePathMorph(out,0,sampled)||!sampleModifiers(out,0,sampled)||!repeaterCurvesValid(out))return false;
         return gradientCurvesValid(out,defs)&&maskCurvesValid(out,maskDefs)&&maskMorphValid(out,maskDefs);
     }
     static bool dimension(const std::string &s,int &n) {
@@ -5715,6 +5773,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","modifier");
     QUERY->add_arg(QUERY,"int","property");
+    QUERY->add_arg(QUERY,"string","file");
+    QUERY->add_mfun(QUERY,vector_image_set_path_morph_curve,"int","setPathMorphCurve");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"string","target");
     QUERY->add_arg(QUERY,"string","file");
     QUERY->add_mfun(QUERY,vector_image_set_mask_morph,"int","setMaskMorph");
     QUERY->add_arg(QUERY,"int[]","path");
