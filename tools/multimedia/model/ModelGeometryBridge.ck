@@ -7,6 +7,7 @@ public class ModelGeometryBridge {
     Geometry geometry;
     int meshIndex;
     int vertexCount;
+    int faceCount;
     int triangleCount;
     int ready;
     int skinned;
@@ -43,27 +44,29 @@ public class ModelGeometryBridge {
         if(model == null) return 0;
         model.meshVertices(index) => int nv;
         model.faces(index) => int nf;
-        if(nv <= 0 || nf <= 0 || nv > 1000000 || nf > 1000000) return 0;
-        if(!model.hasNormals(index)) return 0;
+        model.triangulatedFaces(index) => int nt;
+        if(nv <= 0 || nf <= 0 || nt <= 0 || nv > 1000000 || nt > 1000000) return 0;
         model.bones(index) => int nb;
         if(nb < 0) return 0;
         float xyz[nv*3];
         float nrm[nv*3];
-        int ids[nf*3];
+        int ids[nt*3];
         float tex[nv*2];
-        if(!model.exportTriangles(index, ids)) return 0;
+        if(!model.exportTriangulatedIndices(index, ids)) return 0;
         if(nb > 0) {
             if(!model.exportPosedGeometry(index, xyz, nrm)) return 0;
         } else {
-            if(!model.exportVertices(index, xyz) ||
-               !model.exportNormals(index, nrm)) return 0;
+            if(!model.exportVertices(index, xyz)) return 0;
+            if(!model.exportNormals(index, nrm) &&
+               (nf==nt || !model.exportComputedNormals(index,nrm))) return 0;
         }
         // Missing UVs are represented by zero coordinates.
         model.exportUV(index, tex);
         model @=> source;
         index => meshIndex;
         nv => vertexCount;
-        nf => triangleCount;
+        nf => faceCount;
+        nt => triangleCount;
         nb > 0 => skinned;
         xyz @=> positions;
         nrm @=> normals;
@@ -80,13 +83,15 @@ public class ModelGeometryBridge {
     fun int refresh() {
         if(!ready || source == null) return 0;
         if(source.meshVertices(meshIndex) != vertexCount ||
-           source.faces(meshIndex) != triangleCount ||
+           source.faces(meshIndex) != faceCount ||
+           source.triangulatedFaces(meshIndex) != triangleCount ||
            (source.bones(meshIndex) > 0) != skinned) return 0;
         if(skinned) {
             if(!source.exportPosedGeometry(meshIndex, positions, normals)) return 0;
         } else {
-            if(!source.exportVertices(meshIndex, positions) ||
-               !source.exportNormals(meshIndex, normals)) return 0;
+            if(!source.exportVertices(meshIndex, positions)) return 0;
+            if(!source.exportNormals(meshIndex, normals) &&
+               (faceCount==triangleCount || !source.exportComputedNormals(meshIndex,normals))) return 0;
         }
         // Publish only after both exports succeed. Indices and UVs are static.
         geometry.vertexAttribute(0, 3, positions);

@@ -18570,7 +18570,41 @@ check(imported.load(me.dir()+"quad.obj") && imported.faceSize(0,0)==4);
 int importedEdges[8];
 check(imported.edges(0)==4 && imported.exportEdges(0,importedEdges));
 check(!imported.setFaceIndices(0,0,[0,1,2]) && imported.faceSize(0,0)==4);
-""", 25, path)
+check(imported.triangulatedFaces(0)==2 && imported.triangulatedFaces(1)==-1);
+check(imported.exportTriangulatedIndices(0,oldTriangles) && imported.faceSize(0,0)==4);
+Model3D concave;
+[0.0,0.0,0.0, 2.0,0.0,0.0, 2.0,2.0,0.0,
+ 1.0,1.0,0.0, 0.0,2.0,0.0] @=> float concaveXYZ[];
+check(concave.createPolygonMesh(concaveXYZ,[5],[0,1,2,3,4]));
+check(concave.triangulatedFaces(0)==3);
+int tessellation[9];
+check(concave.exportTriangulatedIndices(0,tessellation));
+0.0 => float doubledArea;
+1 => int positiveWinding;
+for(0 => int i; i<tessellation.size(); 3 +=> i) {
+    3*tessellation[i] => int a;
+    3*tessellation[i+1] => int b;
+    3*tessellation[i+2] => int c;
+    (concaveXYZ[b]-concaveXYZ[a])*(concaveXYZ[c+1]-concaveXYZ[a+1]) -
+      (concaveXYZ[b+1]-concaveXYZ[a+1])*(concaveXYZ[c]-concaveXYZ[a]) => float cross;
+    cross +=> doubledArea;
+    if(cross<=0.0) 0 => positiveWinding;
+}
+check(positiveWinding && doubledArea==6.0);
+float normals[15];
+check(concave.exportComputedNormals(0,normals) && normals[2]==1.0 &&
+      !concave.hasNormals(0) && concave.faceSize(0,0)==5);
+check(concave.computeNormals(0) && concave.hasNormals(0));
+check(concave.setFaceIndices(0,0,[4,3,2,1,0]) &&
+      concave.exportComputedNormals(0,normals) && normals[2]==-1.0);
+check(concave.setVertex(3,1.0,1.0,0.5));
+99 => tessellation[0];
+check(!concave.exportTriangulatedIndices(0,tessellation) && tessellation[0]==99);
+check(!concave.exportComputedNormals(0,normals) && normals[2]==-1.0);
+check(concave.createPolygonMesh(concaveXYZ,[5],[0,2,1,4,3]));
+check(!concave.exportTriangulatedIndices(0,tessellation) && tessellation[0]==99);
+""", 39, path)
+        run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 
 if __name__ == "__main__":
