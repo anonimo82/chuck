@@ -4420,7 +4420,7 @@ struct EditableParser {
         }
     }
     static bool allowed(const std::string &tag,const std::string &key) {
-        if(tag=="image") return key=="x"||key=="y"||key=="width"||key=="height"||key=="xlink:href"||key=="transform"||key=="opacity"||key=="preserveAspectRatio"||key=="mask"||key=="clip-path";
+        if(tag=="image") return key=="x"||key=="y"||key=="width"||key=="height"||key=="xlink:href"||key=="transform"||key=="opacity"||key=="preserveAspectRatio"||key=="data-ck-png-source"||key=="mask"||key=="clip-path";
         if(key=="fill"||key=="fill-opacity"||key=="stroke"||key=="stroke-opacity"||
            key=="stroke-width"||key=="opacity"||key=="transform"||key=="fill-rule"||
            key=="stroke-linecap"||key=="stroke-linejoin"||key=="stroke-miterlimit"||key=="clip-path"||key=="mask") return true;
@@ -4564,6 +4564,10 @@ struct EditableParser {
         if(tag=="image") {
             std::string uri,aspect; ShapeMatrix m;double opacity;
             std::vector<double> geometry;
+            std::string source,decoded;
+            if(shapeAttribute(s,"data-ck-png-source",source)&&
+               (!textUnhex(source,decoded)||decoded.find('\0')!=std::string::npos||
+                !g_utf8_validate(decoded.c_str(),static_cast<gssize>(decoded.size()),nullptr)))return false;
             return shapeAttribute(s,"xlink:href",uri)&&embeddedPngValid(uri)&&
                 shapeAttribute(s,"preserveAspectRatio",aspect)&&aspect=="none"&&
                 readTransform(s,m)&&validTransform(m)&&readNumber(s,"opacity",1,opacity)&&validAlpha(opacity)&&
@@ -5506,6 +5510,24 @@ CK_DLL_MFUN(vector_image_replace_shared_png) {
         auto defs=p->compositions;
         defs[id]=packGroup(children,defs[id]);
         RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs);
+    }catch(...){}
+}
+// Explicit local file association with an embedded rendering snapshot.
+// Never authorize external resource loading in librsvg.
+CK_DLL_MFUN(vector_image_import_linked_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        std::string uri;
+        if(!p||!p->canvasW||path.empty()||path.size()>4096||
+           !g_utf8_validate(path.c_str(),static_cast<gssize>(path.size()),nullptr)||
+           !coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0||
+           !embeddedPngFile(path,uri))return;
+        auto o=svgStream();
+        o<<"<image x=\""<<x<<"\" y=\""<<y<<"\" width=\""<<w<<"\" height=\""<<h
+         <<"\" preserveAspectRatio=\"none\" xlink:href=\""<<uri<<"\" data-ck-png-source=\""<<textHex(path)<<"\"/>";
+        RETURN->v_int=p->addShape(o.str());
     }catch(...){}
 }
 CK_DLL_MFUN(vector_image_import_png) {
@@ -6621,6 +6643,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_replace_shared_png,"int","replaceSharedPng");
     QUERY->add_arg(QUERY,"int","resource");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_import_linked_png,"int","importLinkedPng");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
     QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","x");
