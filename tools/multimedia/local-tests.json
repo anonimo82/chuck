@@ -6,6 +6,7 @@
     "vector-closed-path-nodes",
     "vector-persistent-node-modes",
     "vector-hierarchy-names",
-    "vector-local-hierarchy-transforms"
+    "vector-local-hierarchy-transforms",
+    "vector-paint-curves"
   ]
 }

@@ -112,3 +112,7 @@ nodeName(int[] path) and setNodeName(int[] path,string name) read and update a b
 ## Local hierarchy transforms
 
 setNodeLocalTransform/getNodeLocalTransform/getNodeWorldTransform take an int[] hierarchy path and six float matrix values [a,b,c,d,e,f]. Local matrices apply to groups, layers and leaves; world matrices compose static ancestors in SVG order. Legacy getNodeTransform remains leaf-only; transformNode/resizeContent preserve legacy leaf baking for groups without a local transform and compose an explicit group matrix when present. Editable SVG persists group matrices. Static ungroup bakes the group matrix into direct children; animated transformed subtrees are rejected conservatively. World matrices do not sample keyframes. Transfer retains local coordinates, not world pose. No new dependency.
+
+## Animated paint
+
+setNodeCurve(path,property,file) now supports fill RGB channels 6–8, fill alpha 9, stroke RGB channels 10–12, stroke alpha 13 and stroke width 14. RGB is interpolated per channel in sRGB byte space and clamped/rounded at sampling; alpha is clamped to [0,1], width must remain positive. Curves persist in editable SVG and participate in sampled rendering. Color curves override the corresponding static paint, including gradient paint. Groups, instances and images reject paint curves; lines reject fill curves. Native Lottie/TGS and Android exporters reject paint curves rather than silently flatten them. No new dependency.
