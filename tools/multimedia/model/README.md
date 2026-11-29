@@ -140,7 +140,7 @@ optional component binding.
 
 Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
 the `model-scene-copy` smoke group to also run the 39-check headless ChuGL
-scene probe and the 18-check collection probe. The ordinary native group
+scene probe and the 28-check collection probe. The ordinary native group
 does not require ChuGL.
 
 ## Material properties and optional ChuGL textures
@@ -188,8 +188,18 @@ methods for inspection and treat the underlying arrays as read-only.
 breadth-first collection order and insertion order within each collection.
 It replaces the caller's output on success and leaves it unchanged on
 failure. Each direct list and traversal is bounded at 4096 distinct
-entries per kind. The collection is a logical container for shared
-references. Spatial instantiation of a collection is a separate operation.
+entries per kind.
+
+`instantiateMeshes()` returns a new movable root for a snapshot of the
+collection's mesh members. It creates a separate GMesh for each unique
+member and copies the ancestor transforms needed to preserve initial
+placement, up to 4096 nodes. Meshes share the source Geometry and Material
+objects. Transforms and membership are snapshots. Changes to shared
+resources remain visible to all their users. Non-member ancestors supply
+transforms only, and custom object behavior and unrelated descendants are
+excluded. An empty collection, a non-mesh member, missing resources or
+an exceeded limit returns null. The source hierarchy remains intact.
+Call `detachSubgraph()` on the returned root to dismantle that instance.
 
 ## Explicit animation playback controller
 
