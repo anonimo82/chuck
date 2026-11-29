@@ -204,6 +204,7 @@
     "vector-radial-focus",
     "vector-mask-parameter-curves",
     "vector-mask-morph-curves",
-    "vector-modifier-chain"
+    "vector-modifier-chain",
+    "vector-modifier-curves"
   ]
 }

@@ -136,3 +136,7 @@ setMaskMorph(path,targetPath,curveFile) interpolates the original mask path to a
 ## Non-destructive modifier chain
 
 setPathModifiers(path,modifiers) accepts up to 16 consecutive five-number records [kind,a,b,c,samples]. Kind 0 trim(start,end,offset), 1 zigzag(amplitude,teeth,0), 2 offset(distance,miterLimit,0), 3 inflate(amount,0,0). Empty array removes chain. Evaluation in order at sampled rendering/SMIL, original path and static export unchanged. Editable SVG retains chain. Existing destructive APIs share geometry helpers. Invalid evaluated geometry rejects sampling. Parameter animation follows separately.
+
+### Animated path modifier parameters
+
+`setModifierCurve(int[] path, int modifier, int property, string file)` assigns a shared scalar keyframe curve to a zero-based modifier in the non-destructive chain. Property 0/1/2 correspond to a/b/c: trim start/end/offset; zigzag amplitude/teeth (rounded); offset distance/miter; inflate amount (0 only). Empty file clears the curve. Replacing the chain clears all modifier curves. Editable SVG preserves the curves; timed sampling evaluates them before applying the chain. Invalid sampled combinations or geometry fail rather than modifying the source. Samples remain fixed.
