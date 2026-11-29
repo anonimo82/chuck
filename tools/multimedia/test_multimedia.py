@@ -7566,7 +7566,7 @@ check(a.exportPixels(32,32,pixels));
 check(pixels[(4*32+20)*4+3]==255);
 check(a.editNode(inst,1,0));
 check(a.nodeType(second)=="use");
-check(a.setFill(0,255,1));
+check(a.setShapeFill(0,255,1));
 check(a.updateComposition(0,src));
 check(a.exportPixels(32,32,pixels));
 check(pixels[(4*32+20)*4+2]==255);
