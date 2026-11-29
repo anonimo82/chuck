@@ -35,3 +35,50 @@ check(left.collectObjects(flat) && flat.size()==0, "empty result replaces output
 check(root.collectObjects(flat) && flat.size()==3 && leaf.parent()==parent,
       "shared links and scene graph still intact");
 check(!root.collectObjects(null) && root.objectAt(0)==parent, "reject null output");
+
+ModelSceneCollection renderable, subset;
+check(renderable.instantiateMeshes()==null, "empty collection has no mesh instance");
+GGen sourceRoot;
+sourceRoot.pos(@(4.0,2.0,0.0));
+sourceRoot.rotZ(0.4);
+sourceRoot.sca(@(2.0,1.0,1.0));
+CubeGeometry geometry;
+PhongMaterial material;
+GMesh sourceMesh(geometry,material) --> sourceRoot;
+sourceMesh.pos(@(1.0,3.0,0.0));
+sourceMesh.rotY(0.3);
+sourceMesh.shadowed(0);
+GMesh nestedMesh(geometry,material) --> sourceMesh;
+nestedMesh.pos(@(0.0,0.0,2.0));
+check(renderable.addObject(nestedMesh) && subset.addObject(nestedMesh) &&
+      subset.addObject(sourceMesh) && renderable.addCollection(subset),
+      "collect nested meshes including repeated membership");
+renderable.instantiateMeshes() @=> GGen viewA;
+renderable.instantiateMeshes() @=> GGen viewB;
+check(viewA!=null && viewB!=null && viewA!=viewB &&
+      viewA.numChildren()==1 && viewB.numChildren()==1, "separate instance roots");
+viewA.child().child() $ GMesh @=> GMesh meshA;
+viewB.child().child() $ GMesh @=> GMesh meshB;
+meshA.child() $ GMesh @=> GMesh nestedA;
+check(meshA!=sourceMesh && meshA!=meshB && nestedA.parent()==meshA &&
+      meshA.numChildren()==1, "copy each mesh once under its ancestor");
+check(meshA.geometry()==geometry && meshB.material()==material &&
+      nestedA.geometry()==geometry && meshA.shadowed()==0, "share render resources");
+check((meshA.posWorld()-sourceMesh.posWorld()).magnitude()<0.00001 &&
+      (nestedA.posWorld()-nestedMesh.posWorld()).magnitude()<0.00001,
+      "preserve initial world positions");
+check((nestedA.posLocalToWorld(@(1.0,0.5,0.75))-
+      nestedMesh.posLocalToWorld(@(1.0,0.5,0.75))).magnitude()<0.00001,
+      "preserve composed rotation and nonuniform scale");
+viewA.posX(10.0);
+check(Math.fabs(meshA.posWorld().x-meshB.posWorld().x-10.0)<0.00001 &&
+      sourceMesh.parent()==sourceRoot && nestedMesh.parent()==sourceMesh,
+      "independent placement keeps sources attached");
+sourceMesh.posX(2.0);
+check(meshA.pos().x==1.0 && meshB.pos().x==1.0,
+      "instance transforms are snapshots");
+check(renderable.addObject(extra) && renderable.instantiateMeshes()==null &&
+      viewA.numChildren()==1 && extra.parent()==null,
+      "unsupported member leaves source and existing views untouched");
+viewA.detachSubgraph();
+viewB.detachSubgraph();

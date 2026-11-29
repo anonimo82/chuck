@@ -18397,7 +18397,7 @@ check(isolated.meshes()==1 && isolated.materialAt(0)==0 && isolated.vertexAt(0,1
         if chugl_dir:
             probes = {
                 "chugl_scene_components_test.ck": 39,
-                "chugl_scene_collection_test.ck": 18,
+                "chugl_scene_collection_test.ck": 28,
             }
             for name, expected in probes.items():
                 script = HERE / "model" / name

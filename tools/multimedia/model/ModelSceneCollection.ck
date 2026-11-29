@@ -96,4 +96,59 @@ public class ModelSceneCollection {
         for(auto member : found) output << member;
         return 1;
     }
+
+    fun static int objectIndex(GGen objects[], GGen target) {
+        for(0 => int i; i<objects.size(); i++)
+            if(objects[i]==target) return i;
+        return -1;
+    }
+
+    // Capture the selected meshes and their ancestor transforms under a new root.
+    fun GGen instantiateMeshes() {
+        GGen @ selected[0];
+        if(!collectObjects(selected) || selected.size()==0) return null;
+        GGen @ originals[0];
+        int parents[0];
+        for(auto member : selected) {
+            if(member==null || !member.isa(GMesh)) return null;
+            member $ GMesh @=> GMesh mesh;
+            if(mesh.geometry()==null || mesh.material()==null) return null;
+
+            GGen @ path[0];
+            member @=> GGen cursor;
+            -1 => int parentSlot;
+            while(cursor!=null) {
+                objectIndex(originals,cursor) => parentSlot;
+                if(parentSlot>=0) break;
+                if(originals.size()+path.size()>=4096) return null;
+                path << cursor;
+                cursor.parent() @=> cursor;
+            }
+            for(path.size()-1 => int i; i>=0; i--) {
+                originals << path[i];
+                parents << parentSlot;
+                originals.size()-1 => parentSlot;
+            }
+        }
+
+        GGen instanceRoot;
+        GGen @ copies[0];
+        for(0 => int i; i<originals.size(); i++) {
+            originals[i] @=> GGen original;
+            GGen @ copyNode;
+            if(objectIndex(selected,original)>=0) {
+                original $ GMesh @=> GMesh sourceMesh;
+                GMesh copyMesh(sourceMesh.geometry(),sourceMesh.material());
+                copyMesh.shadowed(sourceMesh.shadowed());
+                copyMesh @=> copyNode;
+            } else new GGen @=> copyNode;
+            copyNode.pos(original.pos());
+            copyNode.rot(original.rot());
+            copyNode.sca(original.sca());
+            if(parents[i]<0) copyNode --> instanceRoot;
+            else copyNode --> copies[parents[i]];
+            copies << copyNode;
+        }
+        return instanceRoot;
+    }
 }
