@@ -1997,6 +1997,117 @@ CK_DLL_MFUN(vector_image_unlink_color) {
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
+namespace {
+bool collectPaletteNode(const std::string &node,std::vector<t_CKINT> &palette) {
+    auto tag=shapeTag(node);
+    if(tag=="g") {
+        std::vector<std::string> children;
+        if(!groupChildren(node,children))return false;
+        for(const auto &child:children)if(!collectPaletteNode(child,palette))return false;
+        return true;
+    }
+    if(tag=="image"||tag=="use")return true;
+    ShapePaint paint;
+    if(!readStyle(node,paint))return false;
+    for(int k:{0,2})if(paint[k]>=0&&validPaint(paint[k]))palette.push_back(static_cast<t_CKINT>(paint[k]));
+    return true;
+}
+bool documentPalette(const VectorImageState *p,std::vector<t_CKINT> &palette) {
+    if(!p||!p->canvasW)return false;
+    for(const auto *items:{&p->shapes,&p->compositions})
+        for(const auto &node:*items)if(!collectPaletteNode(node,palette))return false;
+    for(const auto &def:p->gradients) {
+        size_t pos=0;
+        while((pos=def.find("<stop ",pos))!=std::string::npos) {
+            auto end=def.find("/>",pos);double rgb;
+            if(end==std::string::npos||!readPaint(def.substr(pos,end+2-pos),"stop-color",-1,rgb)||rgb<0||!validPaint(rgb))return false;
+            palette.push_back(static_cast<t_CKINT>(rgb));pos=end+2;
+        }
+    }
+    std::sort(palette.begin(),palette.end());palette.erase(std::unique(palette.begin(),palette.end()),palette.end());
+    return true;
+}
+}
+CK_DLL_MFUN(vector_image_palette_size) {
+    RETURN->v_int=-1;
+    try {
+        std::vector<t_CKINT> palette;
+        if(documentPalette(vectorState(SELF,API),palette))RETURN->v_int=static_cast<t_CKINT>(palette.size());
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_get_palette) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> palette;
+        if(!out||!documentPalette(p,palette)||API->object->array_int_size(out)!=static_cast<t_CKINT>(palette.size()))return;
+        for(size_t i=0;i<palette.size();++i)API->object->array_int_set_idx(out,i,palette[i]);
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_export_palette) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        std::vector<t_CKINT> palette;
+        if(path.size()<4||path.substr(path.size()-4)!=".gpl"||!documentPalette(p,palette)||palette.empty())return;
+        auto o=svgStream();o<<"GIMP Palette\nName: ChucK Vector\nColumns: 8\n#\n";
+        for(auto rgb:palette)o<<((rgb>>16)&255)<<' '<<((rgb>>8)&255)<<' '<<(rgb&255)<<"\t"<<paintAttribute(rgb)<<'\n';
+        auto data=o.str();
+        RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char*>(data.data()),data.size());
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_import_palette) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        if(!p||!p->canvasW||path.size()<4||path.substr(path.size()-4)!=".gpl")return;
+        std::ifstream in(path,std::ios::binary);
+        if(!in)return;
+        in.seekg(0,std::ios::end);auto length=in.tellg();
+        if(length<=0||length>1024*1024)return;
+        in.seekg(0);std::string line;
+        if(!std::getline(in,line))return;
+        if(!line.empty()&&line.back()=='\r')line.pop_back();
+        if(line!="GIMP Palette")return;
+        auto defs=p->gradients;size_t added=0;
+        while(std::getline(in,line)) {
+            if(!line.empty()&&line.back()=='\r')line.pop_back();
+            auto begin=line.find_first_not_of(" \t");
+            if(begin==std::string::npos||line[begin]=='#'||line.compare(begin,5,"Name:")==0||line.compare(begin,8,"Columns:")==0)continue;
+            std::istringstream fields(line);fields.imbue(std::locale::classic());
+            int r,g,b;
+            if(!(fields>>r>>g>>b)||r<0||r>255||g<0||g>255||b<0||b>255||defs.size()>=256)return;
+            defs.push_back(solidResource(defs.size(),(r<<16)|(g<<8)|b,1));++added;
+        }
+        if(!in.eof()||in.bad()||!added)return;
+        if(p->replaceDocument(p->canvasW,p->canvasH,p->shapes,std::move(defs),p->masks))
+            RETURN->v_int=static_cast<t_CKINT>(added);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_update_shared_stop) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS),stop=GET_NEXT_INT(ARGS);
+        double offset=GET_NEXT_FLOAT(ARGS);auto rgb=GET_NEXT_INT(ARGS);double alpha=GET_NEXT_FLOAT(ARGS);
+        if(!sharedUnlocked(p)||id<0||static_cast<size_t>(id)>=p->gradients.size()||stop<0||!validAlpha(offset)||!color(rgb,alpha))return;
+        auto defs=p->gradients;auto &def=defs[id];
+        std::vector<size_t> positions;std::vector<double> offsets;size_t pos=0;
+        while((pos=def.find("<stop ",pos))!=std::string::npos) {
+            auto end=def.find("/>",pos);double v;
+            if(end==std::string::npos||!readNumber(def.substr(pos,end+2-pos),"offset",-1,v)||!validAlpha(v))return;
+            positions.push_back(pos);offsets.push_back(v);pos=end+2;
+        }
+        size_t k=static_cast<size_t>(stop);
+        if(k>=positions.size()||(k>0&&offset<offsets[k-1])||(k+1<offsets.size()&&offset>offsets[k+1]))return;
+        auto end=def.find("/>",positions[k]);auto item=def.substr(positions[k],end+2-positions[k]);
+        if(!replaceAttribute(item,"offset",numberAttribute(offset))||!replaceAttribute(item,"stop-color",paintAttribute(rgb))||
+           !replaceAttribute(item,"stop-opacity",numberAttribute(alpha)))return;
+        def.replace(positions[k],end+2-positions[k],item);
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,std::move(defs),p->masks);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_gradient_count) {
     auto *p=vectorState(SELF,API);
     RETURN->v_int=p&&p->canvasW?static_cast<t_CKINT>(p->gradients.size()):-1;
@@ -4466,6 +4577,19 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_unlink_color,"int","unlinkColor");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_mfun(QUERY,vector_image_palette_size,"int","paletteSize");
+    QUERY->add_mfun(QUERY,vector_image_get_palette,"int","getPalette");
+    QUERY->add_arg(QUERY,"int[]","colors");
+    QUERY->add_mfun(QUERY,vector_image_export_palette,"int","exportPalette");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_import_palette,"int","importPalette");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_update_shared_stop,"int","updateSharedGradientStop");
+    QUERY->add_arg(QUERY,"int","resource");
+    QUERY->add_arg(QUERY,"int","stop");
+    QUERY->add_arg(QUERY,"float","offset");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
     QUERY->add_mfun(QUERY,vector_image_gradient_count,"int","gradientCount");
     QUERY->add_mfun(QUERY,vector_image_compact_gradients,"int","compactGradients");
     QUERY->add_mfun(QUERY,vector_image_gradient,"int","setGradient");
