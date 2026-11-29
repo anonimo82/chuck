@@ -92,3 +92,7 @@ loadEditable(path) and setEditableSvg(svg) explicitly adopt a bounded SVG subset
 ## Editable document property persistence
 
 VectorImage.save preserves title, description, FPS and duration in bounded data-ck attributes on generated editable SVG. loadEditable/setEditableSvg recover these values; legacy editable SVG defaults to empty metadata, 24 FPS and zero duration. Invalid metadata is rejected without replacing the document. Opaque SVG load/save still preserves source markup rather than injecting metadata. No overwrite by default. No new dependency.
+
+## Parametric primitives
+
+New ellipse, rounded rectangle and radial polygon creations retain parameters. primitiveKind(index) returns 0, 1, 2 respectively, or -1; getPrimitive(index,float[]) and setPrimitive(index,float[]) use [x,y,rx,ry], [x,y,width,height,rx,ry], or [x,y,outer,inner,vertices,degrees]. Existing shape types and rendering remain unchanged. Parameters survive editable SVG round-trip; legacy shapes without metadata remain ordinary paths/polygons. Manual geometry editing or primitiveToPath detaches parametric state. No new dependency.

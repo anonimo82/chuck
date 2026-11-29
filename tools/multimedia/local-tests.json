@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "vector-document-persistence"
+    "vector-document-persistence",
+    "vector-parametric-primitives"
   ]
 }

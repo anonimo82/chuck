@@ -506,6 +506,12 @@ bool parseGeometry(const std::string &s,std::vector<double> &values) {
     }
     return true;
 }
+bool erasePrimitive(std::string &s) {
+    const std::string key=" data-ck-primitive=\"";
+    auto start=s.find(key);if(start==std::string::npos)return true;
+    auto end=s.find('"',start+key.size());if(end==std::string::npos)return false;
+    s.erase(start,end+1-start);return true;
+}
 bool replaceAttribute(std::string &s,const std::string &name,const std::string &value) {
     auto key=" "+name+"=\"";
     auto start=s.find(key);
@@ -699,7 +705,7 @@ CK_DLL_MFUN(vector_image_set_path) {
         auto *s=shapeAt(p,i);std::string d;
         if(!s||shapeTag(*s)!="path"||!canonicalPath(raw,d))return;
         auto next=p->shapes;
-        if(!replaceAttribute(next[i],"d",d))return;
+        if(!erasePrimitive(next[i])||!replaceAttribute(next[i],"d",d))return;
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
@@ -780,7 +786,7 @@ bool commitPathSubs(VectorImageState *p,t_CKINT i,const std::vector<PathSub> &su
     std::string d;
     if(!canonicalPath(o.str(),d)) return false;
     auto next=p->shapes;
-    return replaceAttribute(next[i],"d",d)&&p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    return erasePrimitive(next[i])&&replaceAttribute(next[i],"d",d)&&p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
 }
 bool subIndex(const std::vector<PathSub> &subs,t_CKINT sub) {
     return sub>=0&&static_cast<size_t>(sub)<subs.size();
@@ -940,29 +946,15 @@ std::string ellipsePath(double x,double y,double rx,double ry) {
      <<" C "<<x+kx<<' '<<y-ry<<' '<<x+rx<<' '<<y-ky<<' '<<x+rx<<' '<<y<<" Z";
     return o.str();
 }
-bool addPrimitivePath(VectorImageState *p,const std::string &raw,t_CKINT rgb,double alpha) {
-    std::string d;
-    return p&&color(rgb,alpha)&&canonicalPath(raw,d)&&p->addShape("<path d=\""+d+"\""+style(rgb,alpha,false)+"/>");
-}
-}
-CK_DLL_MFUN(vector_image_ellipse) {
-    RETURN->v_int=0;
-    try {
-        auto *p=vectorState(SELF,API); double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),
-            rx=GET_NEXT_FLOAT(ARGS),ry=GET_NEXT_FLOAT(ARGS);
-        auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
-        if(!coord(x)||!coord(y)||!coord(rx)||!coord(ry)||rx<=0||ry<=0) return;
-        RETURN->v_int=addPrimitivePath(p,ellipsePath(x,y,rx,ry),rgb,alpha);
-    } catch(...) {}
-}
-CK_DLL_MFUN(vector_image_rounded_rect) {
-    RETURN->v_int=0;
-    try {
-        auto *p=vectorState(SELF,API); double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),
-            w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS),rx=GET_NEXT_FLOAT(ARGS),ry=GET_NEXT_FLOAT(ARGS);
-        auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
-        if(!coord(x)||!coord(y)||!coord(w)||!coord(h)||!coord(rx)||!coord(ry)||
-           w<=0||h<=0||rx<0||ry<0||rx>w/2||ry>h/2||((rx==0)!=(ry==0))) return;
+bool primitiveGeometry(int kind,const std::vector<double> &v,std::string &value) {
+    for(double q:v) if(!coord(q)) return false;
+    if(kind==0&&v.size()==4) {
+        if(v[2]<=0||v[3]<=0) return false;
+        return canonicalPath(ellipsePath(v[0],v[1],v[2],v[3]),value);
+    }
+    if(kind==1&&v.size()==6) {
+        double x=v[0],y=v[1],w=v[2],h=v[3],rx=v[4],ry=v[5];
+        if(w<=0||h<=0||rx<0||ry<0||rx>w/2||ry>h/2||((rx==0)!=(ry==0))) return false;
         auto o=svgStream();
         double r=x+w,b=y+h,kx=rx*bezierCircleK,ky=ry*bezierCircleK;
         o<<"M "<<x+rx<<' '<<y<<" L "<<r-rx<<' '<<y;
@@ -974,30 +966,108 @@ CK_DLL_MFUN(vector_image_rounded_rect) {
         o<<" L "<<x<<' '<<y+ry;
         if(rx>0) o<<" C "<<x<<' '<<y+ry-ky<<' '<<x+rx-kx<<' '<<y<<' '<<x+rx<<' '<<y;
         o<<" Z";
-        RETURN->v_int=addPrimitivePath(p,o.str(),rgb,alpha);
-    } catch(...) {}
-}
-CK_DLL_MFUN(vector_image_radial_polygon) {
-    RETURN->v_int=0;
-    try {
-        auto *p=vectorState(SELF,API); double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),
-            outer=GET_NEXT_FLOAT(ARGS),inner=GET_NEXT_FLOAT(ARGS);
-        auto vertices=GET_NEXT_INT(ARGS); double degrees=GET_NEXT_FLOAT(ARGS);
-        auto rgb=GET_NEXT_INT(ARGS); double alpha=GET_NEXT_FLOAT(ARGS);
-        if(!coord(x)||!coord(y)||!coord(outer)||!coord(inner)||!coord(degrees)||
-           outer<=0||inner<=0||inner>outer||vertices<3||vertices>1024||!p||!color(rgb,alpha)) return;
+    
+        return canonicalPath(o.str(),value);
+    }
+    if(kind==2&&v.size()==6) {
+        double x=v[0],y=v[1],outer=v[2],inner=v[3],vertices=v[4],degrees=v[5];
+        if(outer<=0||inner<=0||inner>outer||vertices<3||vertices>1024||std::floor(vertices)!=vertices) return false;
         int count=static_cast<int>(vertices)*(inner<outer?2:1);
-        auto o=svgStream(); o<<"<polygon points=\"";
+        auto o=svgStream();
         for(int i=0;i<count;++i) {
             double a=(degrees+360.0*i/count)*3.14159265358979323846/180.0;
             double r=i%2&&inner<outer?inner:outer;
             double px=x+r*std::cos(a),py=y+r*std::sin(a);
-            if(!coord(px)||!coord(py)) return;
+            if(!coord(px)||!coord(py)) return false;
             o<<px<<','<<py<<' ';
         }
-        o<<"\""<<style(rgb,alpha,false)<<"/>";
-        RETURN->v_int=p->addShape(o.str());
-    } catch(...) {}
+        value=o.str();return true;
+    }
+    return false;
+}
+std::string primitiveData(int kind,const std::vector<double> &v) {
+    auto o=svgStream();o<<kind;for(double q:v)o<<' '<<q;return o.str();
+}
+bool readPrimitive(const std::string &node,int &kind,std::vector<double> &v) {
+    std::string raw,expected,actual;
+    if(!shapeAttribute(node,"data-ck-primitive",raw)||raw.size()>512) return false;
+    std::istringstream in(raw);in.imbue(std::locale::classic());
+    if(!(in>>kind)||kind<0||kind>2) return false;
+    v.resize(kind==0?4:6);
+    for(auto &q:v) if(!(in>>q)) return false;
+    in>>std::ws;
+    if(!in.eof()||!primitiveGeometry(kind,v,expected)||
+       shapeTag(node)!=(kind==2?"polygon":"path")||
+       !shapeAttribute(node,kind==2?"points":"d",actual)) return false;
+    if(kind==2) {
+        std::vector<double> a,b;
+        return parseGeometry(node,a)&&parseGeometry("<polygon points=\""+expected+"\"/>",b)&&a==b;
+    }
+    std::string normalized;
+    return canonicalPath(actual,normalized)&&normalized==expected;
+}
+bool addPrimitive(VectorImageState *p,int kind,const std::vector<double> &v,t_CKINT rgb,double alpha) {
+    std::string value;
+    if(!p||!color(rgb,alpha)||!primitiveGeometry(kind,v,value)) return false;
+    return p->addShape(std::string(kind==2?"<polygon points=\"":"<path d=\"")+value+"\""+
+        style(rgb,alpha,false)+" data-ck-primitive=\""+primitiveData(kind,v)+"\"/>");
+}
+}
+CK_DLL_MFUN(vector_image_ellipse) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),rx=GET_NEXT_FLOAT(ARGS),ry=GET_NEXT_FLOAT(ARGS);
+        auto rgb=GET_NEXT_INT(ARGS);double alpha=GET_NEXT_FLOAT(ARGS);
+        RETURN->v_int=addPrimitive(p,0,{x,y,rx,ry},rgb,alpha);
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_rounded_rect) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS),
+            rx=GET_NEXT_FLOAT(ARGS),ry=GET_NEXT_FLOAT(ARGS);
+        auto rgb=GET_NEXT_INT(ARGS);double alpha=GET_NEXT_FLOAT(ARGS);
+        RETURN->v_int=addPrimitive(p,1,{x,y,w,h,rx,ry},rgb,alpha);
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_radial_polygon) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),outer=GET_NEXT_FLOAT(ARGS),inner=GET_NEXT_FLOAT(ARGS);
+        auto vertices=GET_NEXT_INT(ARGS);double degrees=GET_NEXT_FLOAT(ARGS);
+        auto rgb=GET_NEXT_INT(ARGS);double alpha=GET_NEXT_FLOAT(ARGS);
+        RETURN->v_int=addPrimitive(p,2,{x,y,outer,inner,static_cast<double>(vertices),degrees},rgb,alpha);
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_primitive_kind) {
+    RETURN->v_int=-1;try {
+        auto *node=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));int kind;std::vector<double> v;
+        if(node&&readPrimitive(*node,kind,v)) RETURN->v_int=kind;
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_get_primitive) {
+    RETURN->v_int=0;try {
+        auto *node=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        int kind;std::vector<double> v;
+        if(!node||!a||!readPrimitive(*node,kind,v)||API->object->array_float_size(a)!=static_cast<t_CKINT>(v.size())) return;
+        for(size_t i=0;i<v.size();++i) API->object->array_float_set_idx(a,i,v[i]);
+        RETURN->v_int=1;
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_primitive) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto *node=shapeAt(p,i);int kind;std::vector<double> v;
+        if(!node||!a||!readPrimitive(*node,kind,v)||API->object->array_float_size(a)!=static_cast<t_CKINT>(v.size())) return;
+        for(size_t k=0;k<v.size();++k)v[k]=API->object->array_float_get_idx(a,k);
+        std::string value;if(!primitiveGeometry(kind,v,value))return;
+        auto next=p->shapes;
+        if(!replaceAttribute(next[i],kind==2?"points":"d",value)||
+           !replaceAttribute(next[i],"data-ck-primitive",primitiveData(kind,v)))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_primitive_to_path) {
     RETURN->v_int=0;
@@ -1006,7 +1076,12 @@ CK_DLL_MFUN(vector_image_primitive_to_path) {
         auto *s=shapeAt(p,i); std::vector<double> g;
         if(!s) return;
         auto tag=shapeTag(*s);
-        if(tag=="path") { RETURN->v_int=1; return; }
+        if(tag=="path") {
+            std::string v;
+            if(!shapeAttribute(*s,"data-ck-primitive",v)) {RETURN->v_int=1;return;}
+            auto next=p->shapes;if(!erasePrimitive(next[i]))return;
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));return;
+        }
         if(!parseGeometry(*s,g)) return;
         auto o=svgStream();
         if(tag=="rect") {
@@ -1422,7 +1497,7 @@ CK_DLL_MFUN(vector_image_reverse_path) {
         auto *s=shapeAt(p,i);std::string raw,d;
         if(!s||shapeTag(*s)!="path"||!shapeAttribute(*s,"d",raw)||!reversePath(raw,d))return;
         auto next=p->shapes;
-        if(!replaceAttribute(next[i],"d",d))return;
+        if(!erasePrimitive(next[i])||!replaceAttribute(next[i],"d",d))return;
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
@@ -1441,7 +1516,7 @@ CK_DLL_MFUN(vector_image_join_paths) {
            !replaceAttribute(sa,"d","")||!replaceAttribute(sb,"d","")||sa!=sb||
            !canonicalPath(ca+" "+cb,d))return;
         auto next=p->shapes;
-        if(!replaceAttribute(next[a],"d",d))return;
+        if(!erasePrimitive(next[a])||!replaceAttribute(next[a],"d",d))return;
         next.erase(next.begin()+b);
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
@@ -1487,7 +1562,7 @@ CK_DLL_MFUN(vector_image_set_geometry) {
             values.push_back(v);
         }
         auto next=p->shapes;
-        if(updateGeometry(next[i],values)) RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+        if(erasePrimitive(next[i])&&updateGeometry(next[i],values)) RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     } catch(...) {}
 }
 namespace {
@@ -3135,8 +3210,8 @@ struct EditableParser {
         if(tag=="rect") return key=="x"||key=="y"||key=="width"||key=="height";
         if(tag=="circle") return key=="cx"||key=="cy"||key=="r";
         if(tag=="line") return key=="x1"||key=="y1"||key=="x2"||key=="y2";
-        if(tag=="polygon") return key=="points";
-        if(tag=="path") return key=="d"||textAttributes(key);
+        if(tag=="polygon") return key=="points"||key=="data-ck-primitive";
+        if(tag=="path") return key=="d"||textAttributes(key)||key=="data-ck-primitive";
         return false;
     }
     bool gradientReference(const std::string &s,const char *key,double value) {
@@ -3362,6 +3437,11 @@ struct EditableParser {
         if(hasText) {
             std::string t,f;double size,x,y;int weight;bool italic;
             if(!textMetadata(out,t,f,size,weight,italic,x,y)) return false;
+        }
+        std::string primitive;
+        if(shapeAttribute(out,"data-ck-primitive",primitive)) {
+            int kind;std::vector<double> v;
+            if(hasText||!readPrimitive(out,kind,v))return false;
         }
         out.insert(out.size()-2,animation); return true;
     }
@@ -4504,6 +4584,14 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","degrees");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_primitive_kind,"int","primitiveKind");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_get_primitive,"int","getPrimitive");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,vector_image_set_primitive,"int","setPrimitive");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,vector_image_primitive_to_path,"int","primitiveToPath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_trim_path,"int","trimPath");
