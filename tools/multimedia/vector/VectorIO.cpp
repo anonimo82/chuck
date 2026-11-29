@@ -3480,6 +3480,51 @@ bool editMaskCurve(std::vector<std::string> &items,const std::vector<t_CKINT> &p
     return maskCurvesValid(node,masks);
 }
 const char *modifierKey="data-ck-modifiers";
+const char *modifierCurveKey="data-ck-modifier-curves";
+using ModifierCurves=std::map<std::pair<int,int>,keyframes::Curve>;
+bool parseModifierCurves(const std::string &raw,ModifierCurves &curves) {
+    if(raw.size()>1024*1024)return false;
+    std::istringstream in(raw);in.imbue(std::locale::classic());
+    while(true){
+        in>>std::ws;if(in.eof())return true;
+        int index,property,count;
+        if(!(in>>index>>property>>count)||index<0||index>=16||property<0||property>2||count<1||count>65536)return false;
+        keyframes::Curve c;
+        for(int i=0;i<count;++i){
+            double t,v;int m;
+            if(!(in>>t>>v>>m)||m<0||m>4||!coord(v)||!c.append(t,v,static_cast<keyframes::Mode>(m)))return false;
+        }
+        if(!curves.emplace(std::make_pair(index,property),std::move(c)).second)return false;
+    }
+}
+bool modifierValueValid(int kind,int property,double v){
+    if(!std::isfinite(v)||!coord(v))return false;
+    if(kind==0)return property==2||(v>=0&&v<=1);
+    if(kind==1)return property==0?v>=0:property==1&&v>=1&&v<=1024;
+    if(kind==2)return property==0||(property==1&&v>=1&&v<=1000000);
+    return kind==3&&property==0;
+}
+bool resolveModifierCurves(const std::string &raw,const ModifierCurves &curves,double time,std::string &resolved){
+    std::istringstream in(raw);in.imbue(std::locale::classic());
+    auto o=svgStream();o<<std::setprecision(17);
+    size_t used=0;int index=0;
+    while(true){
+        in>>std::ws;if(in.eof())break;
+        int kind,samples;double v[3];
+        if(index>=16||!(in>>kind>>v[0]>>v[1]>>v[2]>>samples))return false;
+        for(int p=0;p<3;++p){
+            auto it=curves.find({index,p});
+            if(it==curves.end())continue;
+            ++used;
+            for(const auto &k:it->second.keys)if(!modifierValueValid(kind,p,k.value))return false;
+            if(!it->second.sample(time,v[p])||!modifierValueValid(kind,p,v[p]))return false;
+            if(kind==1&&p==1)v[p]=std::round(v[p]);
+        }
+        o<<kind<<' '<<v[0]<<' '<<v[1]<<' '<<v[2]<<' '<<samples<<' ';
+        ++index;
+    }
+    resolved=o.str();return used==curves.size()&&index>0;
+}
 bool evaluateModifiers(const std::string &raw,const std::string &input,std::string &output) {
     if(raw.empty()||raw.size()>65536)return false;
     std::vector<PathSub> subs;
@@ -3509,9 +3554,15 @@ bool evaluateModifiers(const std::string &raw,const std::string &input,std::stri
     }
     return count>0&&canonicalPath(o.str(),output);
 }
-bool sampleModifiers(const std::string &original,std::string &node) {
-    std::string raw,input,output;
-    if(!shapeAttribute(original,modifierKey,raw))return true;
+bool sampleModifiers(const std::string &original,double time,std::string &node) {
+    std::string raw,input,output,animation;
+    bool animated=shapeAttribute(original,modifierCurveKey,animation);
+    if(!shapeAttribute(original,modifierKey,raw))return !animated;
+    if(animated){
+        ModifierCurves curves;std::string resolved;
+        if(!parseModifierCurves(animation,curves)||!resolveModifierCurves(raw,curves,time,resolved))return false;
+        raw=std::move(resolved);
+    }
     return shapeTag(node)=="path"&&shapeAttribute(node,"d",input)&&evaluateModifiers(raw,input,output)&&
            erasePrimitive(node)&&eraseNodeModes(node)&&replaceAttribute(node,"d",output);
 }
@@ -3526,12 +3577,40 @@ bool editModifiers(std::vector<std::string> &items,const std::vector<t_CKINT> &p
     }
     std::string input,output;
     if(shapeTag(node)!="path"||(!raw.empty()&&(!shapeAttribute(node,"d",input)||!evaluateModifiers(raw,input,output))))return false;
-    return setHeaderAttribute(node,modifierKey,raw);
+    return setHeaderAttribute(node,modifierKey,raw)&&setHeaderAttribute(node,modifierCurveKey,"");
+}
+bool editModifierCurve(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,int index,int property,const std::string &file){
+    size_t i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    auto &node=items[i];
+    if(depth+1<path.size()){
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)||!editModifierCurve(children,path,depth+1,index,property,file))return false;
+        node=packGroup(children,node);return true;
+    }
+    std::string raw,animation,resolved;
+    if(shapeTag(node)!="path"||!shapeAttribute(node,modifierKey,raw))return false;
+    ModifierCurves curves;
+    if(shapeAttribute(node,modifierCurveKey,animation)&&!parseModifierCurves(animation,curves))return false;
+    if(file.empty())curves.erase({index,property});
+    else{
+        keyframes::Curve c;
+        if(!keyframes::load(file,c)||c.keys.empty()||c.keys.size()>65536)return false;
+        curves[{index,property}]=std::move(c);
+    }
+    if(!resolveModifierCurves(raw,curves,0,resolved))return false;
+    auto o=svgStream();o<<std::setprecision(17);
+    for(const auto &entry:curves){
+        o<<entry.first.first<<' '<<entry.first.second<<' '<<entry.second.keys.size()<<' ';
+        for(const auto &k:entry.second.keys)o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
+    }
+    if(o.str().size()>1024*1024||!setHeaderAttribute(node,modifierCurveKey,o.str()))return false;
+    auto sampled=node;return sampleModifiers(node,0,sampled);
 }
 bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out,std::vector<std::string> &defs,std::vector<std::string> &masks) {
     if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
     std::string node;
-    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)||!sampleModifiers(original,node)) return false;
+    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)||!sampleModifiers(original,t,node)) return false;
     auto tag=shapeTag(node);
     if(tag=="g") {
         if(layerNode(node)) {
@@ -3596,6 +3675,18 @@ CK_DLL_MFUN(vector_image_set_path_modifiers) {
         }
         auto next=p->shapes;
         if(editModifiers(next,path,0,o.str()))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_modifier_curve) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto index=GET_NEXT_INT(ARGS),property=GET_NEXT_INT(ARGS);
+        auto file=GET_NEXT_STRING_SAFE(ARGS);
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||index<0||index>=16||property<0||property>2||!hierarchyPath(a,API,path))return;
+        auto next=p->shapes;
+        if(editModifierCurve(next,path,0,static_cast<int>(index),static_cast<int>(property),file))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_set_mask_morph) {
@@ -4098,9 +4189,9 @@ struct EditableParser {
         if(!name(tag)||!attrs(a)) return false;
         std::string animation,nodeName,gradientAnimation,maskAnimation,modifierMetadata;
         for(auto it=a.begin();it!=a.end();) {
-            if(it->first==modifierKey) {
+            if(it->first==modifierKey||it->first==modifierCurveKey) {
                 if(tag!="path")return false;
-                modifierMetadata=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
+                modifierMetadata+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
             }
             if(it->first==maskCurveKeys[0]||it->first==maskCurveKeys[1]||it->first==maskMorphPathKey||it->first==maskMorphCurveKey) {
                 if(tag=="g"||tag=="use")return false;
@@ -4200,7 +4291,7 @@ struct EditableParser {
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
         out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation+modifierMetadata);
-        auto sampled=out;if(!sampleModifiers(out,sampled))return false;
+        auto sampled=out;if(!sampleModifiers(out,0,sampled))return false;
         return gradientCurvesValid(out,defs)&&maskCurvesValid(out,maskDefs)&&maskMorphValid(out,maskDefs);
     }
     static bool dimension(const std::string &s,int &n) {
@@ -5467,6 +5558,11 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_set_path_modifiers,"int","setPathModifiers");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"float[]","modifiers");
+    QUERY->add_mfun(QUERY,vector_image_set_modifier_curve,"int","setModifierCurve");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","modifier");
+    QUERY->add_arg(QUERY,"int","property");
+    QUERY->add_arg(QUERY,"string","file");
     QUERY->add_mfun(QUERY,vector_image_set_mask_morph,"int","setMaskMorph");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"string","target");
