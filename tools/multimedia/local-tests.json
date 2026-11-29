@@ -23,6 +23,7 @@
     "vector-layer-foundation",
     "vector-compositions",
     "vector-composition-consolidation",
-    "vector-temporal-sampling"
+    "vector-temporal-sampling",
+    "vector-keyframe-integration"
   ]
 }
