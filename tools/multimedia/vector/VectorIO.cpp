@@ -1279,6 +1279,15 @@ bool eraseShapeAttribute(std::string &s,const std::string &key) {
     s.erase(begin,end+1-begin); return true;
 }
 }
+namespace {
+// Paint helpers are implemented below the mask API.
+bool validPaint(double v);
+bool validAlpha(double v);
+std::string paintAttribute(t_CKINT rgb);
+bool putAttribute(std::string &s,const std::string &name,const std::string &value);
+bool readPaint(const std::string &s,const std::string &name,t_CKINT fallback,double &v);
+bool readNumber(const std::string &s,const std::string &name,double fallback,double &v);
+}
 CK_DLL_MFUN(vector_image_set_path_mask) {
     RETURN->v_int=0;
     try {
