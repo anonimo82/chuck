@@ -3607,8 +3607,64 @@ bool editModifierCurve(std::vector<std::string> &items,const std::vector<t_CKINT
     if(o.str().size()>1024*1024||!setHeaderAttribute(node,modifierCurveKey,o.str()))return false;
     auto sampled=node;return sampleModifiers(node,0,sampled);
 }
+const char *repeaterKey="data-ck-repeater";
+bool repeaterMatrix(const double *v,int k,ShapeMatrix &m){
+    double sx=std::pow(v[3],static_cast<double>(k)),sy=std::pow(v[4],static_cast<double>(k));
+    double angle=std::remainder(v[2]*k,360.0)*3.14159265358979323846/180.0;
+    double co=std::cos(angle),si=std::sin(angle);
+    m={{co*sx,si*sx,-si*sy,co*sy,0,0}};
+    m[4]=v[5]+k*v[0]-m[0]*v[5]-m[2]*v[6];
+    m[5]=v[6]+k*v[1]-m[1]*v[5]-m[3]*v[6];
+    return validTransform(m);
+}
+bool parseRepeater(const std::string &raw,int &copies,double *v){
+    if(raw.size()>1024)return false;
+    std::istringstream in(raw);in.imbue(std::locale::classic());
+    if(!(in>>copies)||copies<1||copies>255)return false;
+    for(int k=0;k<7;++k)if(!(in>>v[k])||!coord(v[k]))return false;
+    in>>std::ws;if(!in.eof()||v[3]==0||v[4]==0)return false;
+    for(int k=1;k<=copies;++k){ShapeMatrix m;if(!repeaterMatrix(v,k,m))return false;}
+    return true;
+}
+bool editRepeater(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,const std::string &raw){
+    size_t i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    auto &node=items[i];
+    if(depth+1<path.size()){
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)||!editRepeater(children,path,depth+1,raw))return false;
+        node=packGroup(children,node);return true;
+    }
+    if(hasLockedLayer(node))return false;
+    return setHeaderAttribute(node,repeaterKey,raw);
+}
 bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out,std::vector<std::string> &defs,std::vector<std::string> &masks) {
     if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
+    std::string repeatRaw;
+    if(shapeAttribute(original,repeaterKey,repeatRaw)){
+        int copies;double v[7];
+        if(!parseRepeater(repeatRaw,copies,v))return false;
+        auto source=original;
+        if(!setHeaderAttribute(source,repeaterKey,""))return false;
+        std::string fragment;size_t before=budget;
+        if(!sampleNode(p,source,t,depth+1,budget,fragment,defs,masks))return false;
+        if(fragment.empty())return true;
+        size_t cost=budget-before;
+        if(cost> (65536-budget)/static_cast<size_t>(copies))return false;
+        budget+=cost*static_cast<size_t>(copies);
+        if(fragment.size()>(16*1024*1024-out.size())/static_cast<size_t>(copies+1))return false;
+        out+=fragment;
+        for(int k=1;k<=copies;++k){
+            ShapeMatrix m;if(!repeaterMatrix(v,k,m))return false;
+            auto o=svgStream();o<<"<g transform=\"matrix(";
+            for(size_t j=0;j<m.size();++j){if(j)o<<' ';o<<m[j];}
+            o<<")\">";
+            auto header=o.str();
+            if(header.size()+fragment.size()+4>16*1024*1024-out.size())return false;
+            out+=header;out+=fragment;out+="</g>";
+        }
+        return true;
+    }
     std::string node;
     if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)||!sampleModifiers(original,t,node)) return false;
     auto tag=shapeTag(node);
@@ -3814,6 +3870,26 @@ CK_DLL_MFUN(vector_image_repeat_timed_instance) {
 }
 
 // GLX-13: materialize progressive copies in document coordinates.
+CK_DLL_MFUN(vector_image_set_repeater) {
+    RETURN->v_int=0;try{
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto copies=GET_NEXT_INT(ARGS);
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||!params||copies<0||copies>255||!hierarchyPath(a,API,path))return;
+        auto n=API->object->array_float_size(params);
+        if((copies==0&&n!=0)||(copies>0&&n!=7))return;
+        std::string raw;
+        if(copies){
+            auto o=svgStream();o<<std::setprecision(17)<<copies;
+            for(int k=0;k<7;++k)o<<' '<<API->object->array_float_get_idx(params,k);
+            raw=o.str();int count;double v[7];if(!parseRepeater(raw,count,v))return;
+        }
+        auto next=p->shapes;
+        if(editRepeater(next,path,0,raw))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_repeat_shape) {
     RETURN->v_int=-1;
     try {
@@ -3832,13 +3908,7 @@ CK_DLL_MFUN(vector_image_repeat_shape) {
         auto next=p->shapes;
         std::vector<std::string> generated;
         for(t_CKINT k=1;k<=copies;++k) {
-            double sx=std::pow(v[3],static_cast<double>(k)),sy=std::pow(v[4],static_cast<double>(k));
-            double angle=std::remainder(v[2]*k,360.0)*3.14159265358979323846/180.0;
-            double co=std::cos(angle),si=std::sin(angle);
-            ShapeMatrix m{{co*sx,si*sx,-si*sy,co*sy,0,0}};
-            m[4]=v[5]+k*v[0]-m[0]*v[5]-m[2]*v[6];
-            m[5]=v[6]+k*v[1]-m[1]*v[5]-m[3]*v[6];
-            if(!validTransform(m)) return;
+            ShapeMatrix m;if(!repeaterMatrix(v,static_cast<int>(k),m))return;
             auto item=*s;
             if(!transformSubtree(item,m)) return;
             generated.push_back(std::move(item));
@@ -4187,8 +4257,12 @@ struct EditableParser {
         if(++nodes>4096||!take("<")) return false;
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
-        std::string animation,nodeName,gradientAnimation,maskAnimation,modifierMetadata;
+        std::string animation,nodeName,gradientAnimation,maskAnimation,modifierMetadata,repeaterMetadata;
         for(auto it=a.begin();it!=a.end();) {
+            if(it->first==repeaterKey){
+                int count;double v[7];if(!parseRepeater(it->second,count,v))return false;
+                repeaterMetadata=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
+            }
             if(it->first==modifierKey||it->first==modifierCurveKey) {
                 if(tag!="path")return false;
                 modifierMetadata+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
@@ -4231,7 +4305,7 @@ struct EditableParser {
             out=layer?"<g data-ck-layer=\"1\"":"<g";
             if(hidden) out+=" display=\"none\"";
             if(locked) out+=" data-ck-locked=\"1\"";
-            out+=timing; out+=animation; out+=nodeName; out+=localTransform; out+=">";
+            out+=timing; out+=animation; out+=nodeName; out+=localTransform; out+=repeaterMetadata; out+=">";
             ShapeMatrix groupMatrix;
             if(!readLocalTransform(out,groupMatrix)||!validTransform(groupMatrix))return false;
             if(!timing.empty()) { std::array<double,3> v; if(!temporalValues(out,false,v)||!setTemporalHeader(out,false,v)) return false; }
@@ -4259,7 +4333,7 @@ struct EditableParser {
             if(!found) return false;
             out="<use xlink:href=\""+href+"\"";
             if(!transform.empty()) out+=" transform=\""+transform+"\"";
-            out+=timing; out+=animation; out+=nodeName; out+="/>";
+            out+=timing; out+=animation; out+=nodeName; out+=repeaterMetadata; out+="/>";
             ShapeMatrix m; std::array<double,3> v;
             return readTransform(out,m)&&validTransform(m)&&temporalValues(out,true,v)&&
                    (timing.empty()||setTemporalHeader(out,true,v));
@@ -4290,7 +4364,7 @@ struct EditableParser {
             if(hasText||shapeAttribute(out,"data-ck-primitive",primitive)||!shapeAttribute(out,"d",path)||
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
-        out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation+modifierMetadata);
+        out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation+modifierMetadata+repeaterMetadata);
         auto sampled=out;if(!sampleModifiers(out,0,sampled))return false;
         return gradientCurvesValid(out,defs)&&maskCurvesValid(out,maskDefs)&&maskMorphValid(out,maskDefs);
     }
@@ -5654,6 +5728,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_set_shape_opacity,"int","setShapeOpacity");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_set_repeater,"int","setRepeater");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","copies");
+    QUERY->add_arg(QUERY,"float[]","params");
     QUERY->add_mfun(QUERY,vector_image_repeat_shape,"int","repeatShape");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","copies");
