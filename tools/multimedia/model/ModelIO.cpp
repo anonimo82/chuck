@@ -493,6 +493,57 @@ CK_DLL_MFUN(model3d_create_box) {
         RETURN->v_int=makeMesh(p,vertices,faces);
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_create_icosphere) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto radius=GET_NEXT_FLOAT(ARGS);
+        const auto subdivisions=GET_NEXT_INT(ARGS);
+        if(!p || !coordinate(radius) || radius<0.0001 || subdivisions<0 || subdivisions>7)
+            return;
+
+        const ai_real phi=(1.0+std::sqrt(5.0))/2.0;
+        std::vector<aiVector3D> directions{{-1,phi,0},{1,phi,0},{-1,-phi,0},{1,-phi,0},
+            {0,-1,phi},{0,1,phi},{0,-1,-phi},{0,1,-phi},
+            {phi,0,-1},{phi,0,1},{-phi,0,-1},{-phi,0,1}};
+        for(auto &direction:directions) direction.Normalize();
+        std::vector<unsigned> triangles{
+            0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11,
+            1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
+            3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9,
+            4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1};
+        for(t_CKINT level=0;level<subdivisions;++level) {
+            std::unordered_map<uint64_t,unsigned> midpoints;
+            midpoints.reserve(triangles.size()/2);
+            auto midpoint=[&](unsigned a,unsigned b) {
+                const auto key=(uint64_t(std::min(a,b))<<32)|std::max(a,b);
+                auto [entry,inserted]=midpoints.emplace(key,static_cast<unsigned>(directions.size()));
+                if(inserted) {
+                    auto direction=directions[a]+directions[b];
+                    direction.Normalize();
+                    directions.push_back(direction);
+                }
+                return entry->second;
+            };
+            std::vector<unsigned> next;
+            next.reserve(triangles.size()*4);
+            for(size_t i=0;i<triangles.size();i+=3) {
+                const auto a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                const auto ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+                next.insert(next.end(),{a,ab,ca, ab,b,bc, ca,bc,c, ab,bc,ca});
+            }
+            triangles.swap(next);
+        }
+        std::vector<aiVector3D> positions;
+        positions.reserve(directions.size());
+        for(const auto &direction:directions) positions.push_back(direction*static_cast<ai_real>(radius));
+        auto normals=std::make_unique<aiVector3D[]>(directions.size());
+        std::copy(directions.begin(),directions.end(),normals.get());
+        if(!makeMesh(p,positions,triangles)) return;
+        p->generated->mMeshes[0]->mNormals=normals.release();
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_mesh_vertices) {
     auto *m=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
     RETURN->v_int=m?static_cast<t_CKINT>(m->mNumVertices):-1;
@@ -2408,6 +2459,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
     QUERY->add_arg(QUERY,"float","depth");
+    QUERY->add_mfun(QUERY,model3d_create_icosphere,"int","createIcosphere");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"int","subdivisions");
     QUERY->add_mfun(QUERY,model3d_mesh_vertices,"int","meshVertices");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_faces,"int","faces");

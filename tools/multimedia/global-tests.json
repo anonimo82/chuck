@@ -218,6 +218,7 @@
     "vector-shared-linked-recovery",
     "vector-font-interop-recovery",
     "vector-final-consolidation",
-    "model-scene-copy"
+    "model-scene-copy",
+    "model-primitives"
   ]
 }

@@ -52,6 +52,20 @@ Each instance retains an independent Assimp scene. load(path) replaces the scene
 
 ## Procedural meshes
 
+`createIcosphere(radius, subdivisions)` replaces the model with a
+centered, indexed icosphere. Radius is in model units from 0.0001 to
+1e9. Subdivision levels 0–7 produce `20 × 4^level` faces and
+`10 × 4^level + 2` vertices. Adjacent triangles share edge midpoints.
+The mesh has outward winding, unit radial normals and the default
+material. It starts without UVs. Invalid inputs preserve the model.
+
+For the other renderable primitives, reuse ChuGL CubeGeometry,
+SphereGeometry, CylinderGeometry, TorusGeometry and PlaneGeometry.
+A subdivided PlaneGeometry supplies a grid. A capped cone can be built
+with `CylinderGeometry(0.0, 1.0, 2.0, 12, 1, 0, 0.0, 2*pi)`.
+The `model-primitives` test group enables the optional ChuGL primitive
+probe when `CHUGL_CHUGIN_DIR` is set.
+
 Model3D.createMesh(float[] xyz,int[] triangles) replaces the model with one indexed triangle mesh, default material and identity transform. XYZ triples contain finite coordinates within +/-1e9; indices are zero-based and distinct within each face. Limits: one million vertices and triangles; geometric degeneracy is not tested. createBox(width,height,depth) creates a centered box with eight vertices and twelve outward-facing triangles. Both operations are transactional and reset controls on success. meshVertices(mesh), faces(mesh), vertexAt(mesh,index,axis), faceSize(mesh,face), faceIndex(mesh,face,index) inspect local mesh geometry. setVertex(index,x,y,z) edits generated meshes only. exportVertices(mesh,float[]) and exportTriangles(mesh,int[]) copy to exact-sized preallocated arrays; triangle export rejects nontriangular faces. Existing save applies global transforms and requires a new output directory. No generated normals, UVs, skin weights or multiple meshes yet. No new dependencies. 31 new checks and independent OBJ assertions await Windows testing.
 
 ## Procedural mesh editing
