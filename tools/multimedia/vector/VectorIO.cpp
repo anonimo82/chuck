@@ -5479,6 +5479,20 @@ bool embeddedPngFile(const std::string &path,std::string &uri) {
     return embeddedPngValid(uri);
 }
 }
+// Shared PNG resources reuse the existing acyclic composition table.
+CK_DLL_MFUN(vector_image_create_shared_png) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);std::string uri;
+        if(!p||!p->canvasW||p->compositions.size()>=16||!coord(w)||!coord(h)||w<=0||h<=0||!embeddedPngFile(path,uri))return;
+        auto o=svgStream();o<<"<image x=\"0\" y=\"0\" width=\""<<w<<"\" height=\""<<h<<"\" preserveAspectRatio=\"none\" xlink:href=\""<<uri<<"\"/>";
+        auto defs=p->compositions;auto id=defs.size();
+        defs.push_back(compositionDefinition(id,o.str()));
+        if(p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs))
+            RETURN->v_int=static_cast<t_CKINT>(id);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_import_png) {
     RETURN->v_int=0;
     try {
@@ -6583,6 +6597,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_arg(QUERY,"float","x");
     QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_create_shared_png,"int","createSharedPng");
+    QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
     QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
