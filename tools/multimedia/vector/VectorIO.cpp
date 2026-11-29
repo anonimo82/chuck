@@ -1705,8 +1705,7 @@ CK_DLL_MFUN(vector_image_set_geometry) {
 }
 namespace {
 using ShapeMatrix=std::array<double,6>;
-bool readTransform(const std::string &s,ShapeMatrix &m) {
-    if(shapeTag(s)=="g") return false;
+bool readLocalTransform(const std::string &s,ShapeMatrix &m) {
     m={{1,0,0,1,0,0}};
     std::string value;
     if(!shapeAttribute(s,"transform",value)) return true;
@@ -1717,22 +1716,34 @@ bool readTransform(const std::string &s,ShapeMatrix &m) {
     in>>std::ws;
     return in.eof();
 }
+bool readTransform(const std::string &s,ShapeMatrix &m) {
+    return shapeTag(s)!="g"&&readLocalTransform(s,m);
+}
 bool validTransform(const ShapeMatrix &m) {
     for(double v:m) if(!coord(v)) return false;
     double det=m[0]*m[3]-m[1]*m[2];
     return std::isfinite(det)&&std::abs(det)>=1e-12;
 }
-bool writeTransform(std::string &s,const ShapeMatrix &m) {
-    if(shapeTag(s)=="g") return false;
+ShapeMatrix multiplyTransform(const ShapeMatrix &a,const ShapeMatrix &b) {
+    return {{a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],
+        a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],
+        a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]}};
+}
+bool writeLocalTransform(std::string &s,const ShapeMatrix &m) {
     if(!validTransform(m)) return false;
     auto o=svgStream(); o<<"matrix(";
     for(size_t k=0;k<m.size();++k) { if(k) o<<' '; o<<m[k]; }
     o<<')';
     std::string previous;
     if(shapeAttribute(s,"transform",previous)) return replaceAttribute(s,"transform",o.str());
-    if(s.size()<2||s.substr(s.size()-2)!="/>") return false;
-    s.insert(s.size()-2," transform=\""+o.str()+"\"");
+    auto end=s.find('>');
+    if(end==std::string::npos)return false;
+    if(end&&s[end-1]=='/')--end;
+    s.insert(end," transform=\""+o.str()+"\"");
     return true;
+}
+bool writeTransform(std::string &s,const ShapeMatrix &m) {
+    return shapeTag(s)!="g"&&writeLocalTransform(s,m);
 }
 bool setTransform(VectorImageState *p,t_CKINT index,const ShapeMatrix &m) {
     if(!shapeAt(p,index)||!validTransform(m)) return false;
@@ -1821,6 +1832,11 @@ bool groupChildren(const std::string &s,std::vector<std::string> &out);
 bool transformSubtree(std::string &s,const ShapeMatrix &op) {
     if(hasLockedLayer(s)) return false;
     if(shapeTag(s)=="g") {
+        std::string local;
+        if(shapeAttribute(s,"transform",local)) {
+            ShapeMatrix m;
+            return readLocalTransform(s,m)&&writeLocalTransform(s,multiplyTransform(op,m));
+        }
         std::vector<std::string> children;
         if(!groupChildren(s,children)) return false;
         std::string next=s.substr(0,s.find('>')+1);
@@ -2516,6 +2532,25 @@ bool nodeAt(const std::vector<std::string> &items,const std::vector<t_CKINT> &pa
     std::vector<std::string> children;
     return groupChildren(items[i],children)&&nodeAt(children,path,d+1,out);
 }
+bool localTransformAt(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,const ShapeMatrix &m) {
+    auto i=static_cast<size_t>(path[d]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    if(d+1==path.size())return !hasLockedLayer(items[i])&&writeLocalTransform(items[i],m);
+    std::vector<std::string> children;
+    if(!groupChildren(items[i],children)||!localTransformAt(children,path,d+1,m))return false;
+    items[i]=packGroup(children,items[i]);return true;
+}
+bool worldTransformAt(const std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,ShapeMatrix &world) {
+    auto i=static_cast<size_t>(path[d]);
+    if(i>=items.size())return false;
+    ShapeMatrix local;
+    if(!readLocalTransform(items[i],local)||!validTransform(local))return false;
+    world=multiplyTransform(world,local);
+    if(!validTransform(world))return false;
+    if(d+1==path.size())return true;
+    std::vector<std::string> children;
+    return groupChildren(items[i],children)&&worldTransformAt(children,path,d+1,world);
+}
 bool renameHierarchy(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,const std::string &encoded) {
     auto i=static_cast<size_t>(path[depth]);
     if(i>=items.size()||ownLockedLayer(items[i]))return false;
@@ -2663,6 +2698,43 @@ CK_DLL_MFUN(vector_image_transform_node) {
         if(transformAt(next,path,0,op))
             RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_local_transform) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto matrix=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;ShapeMatrix m;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||!matrix||API->object->array_float_size(matrix)!=6)return;
+        for(size_t k=0;k<6;++k)m[k]=API->object->array_float_get_idx(matrix,k);
+        if(!validTransform(m))return;
+        auto next=p->shapes;
+        if(localTransformAt(next,path,0,m))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_get_local_transform) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;std::string node;ShapeMatrix m;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||!out||API->object->array_float_size(out)!=6||
+           !nodeAt(p->shapes,path,0,node)||!readLocalTransform(node,m)||!validTransform(m))return;
+        for(size_t k=0;k<6;++k)API->object->array_float_set_idx(out,k,m[k]);
+        RETURN->v_int=1;
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_get_world_transform) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;ShapeMatrix m{{1,0,0,1,0,0}};
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||!out||API->object->array_float_size(out)!=6||
+           !worldTransformAt(p->shapes,path,0,m))return;
+        for(size_t k=0;k<6;++k)API->object->array_float_set_idx(out,k,m[k]);
+        RETURN->v_int=1;
+    }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_node_transform) {
     RETURN->v_int=0;
@@ -3266,6 +3338,17 @@ CK_DLL_MFUN(vector_image_ungroup_shape) {
         auto *p=vectorState(SELF,API); auto i=GET_NEXT_INT(ARGS);
         auto *s=shapeAt(p,i); std::vector<std::string> children;
         if(!s||hasLockedLayer(*s)||!groupChildren(*s,children)) return;
+        std::string local;
+        if(shapeAttribute(*s,"transform",local)) {
+            ShapeMatrix parent;
+            if(!readLocalTransform(*s,parent)||!validTransform(parent))return;
+            // Animated child matrices cannot in general be baked without changing their order.
+            for(const auto *key:curveNames)if(s->find(std::string(" ")+key+"=\"")!=std::string::npos)return;
+            for(auto &child:children) {
+                ShapeMatrix m;
+                if(!readLocalTransform(child,m)||!writeLocalTransform(child,multiplyTransform(parent,m)))return;
+            }
+        }
         auto next=p->shapes;
         next.erase(next.begin()+i);
         next.insert(next.begin()+i,children.begin(),children.end());
@@ -3557,19 +3640,22 @@ struct EditableParser {
         }
         if(tag=="g") {
             if(depth>=16||!take(">")) return false;
-            bool layer=false,hidden=false,locked=false; std::string timing;
+            bool layer=false,hidden=false,locked=false; std::string timing,localTransform;
             for(const auto &p:a) {
                 if(p.first=="data-ck-layer"&&p.second=="1") layer=true;
                 else if(p.first=="display"&&p.second=="none") hidden=true;
                 else if(p.first=="data-ck-locked"&&p.second=="1") locked=true;
                 else if(p.first=="data-ck-start"||p.first=="data-ck-end") timing+=" "+p.first+"=\""+p.second+"\"";
+                else if(p.first=="transform")localTransform=" transform=\""+p.second+"\"";
                 else return false;
             }
             if((hidden||locked||!timing.empty())&&!layer) return false;
             out=layer?"<g data-ck-layer=\"1\"":"<g";
             if(hidden) out+=" display=\"none\"";
             if(locked) out+=" data-ck-locked=\"1\"";
-            out+=timing; out+=animation; out+=nodeName; out+=">";
+            out+=timing; out+=animation; out+=nodeName; out+=localTransform; out+=">";
+            ShapeMatrix groupMatrix;
+            if(!readLocalTransform(out,groupMatrix)||!validTransform(groupMatrix))return false;
             if(!timing.empty()) { std::array<double,3> v; if(!temporalValues(out,false,v)||!setTemporalHeader(out,false,v)) return false; }
             size_t count=0;
             while(true) {
@@ -5076,6 +5162,15 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","axis");
     QUERY->add_arg(QUERY,"int","reference");
     QUERY->add_mfun(QUERY,vector_image_transform_node,"int","transformNode");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_mfun(QUERY,vector_image_set_local_transform,"int","setNodeLocalTransform");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_mfun(QUERY,vector_image_get_local_transform,"int","getNodeLocalTransform");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_mfun(QUERY,vector_image_get_world_transform,"int","getNodeWorldTransform");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"float[]","matrix");
     QUERY->add_mfun(QUERY,vector_image_node_transform,"int","getNodeTransform");

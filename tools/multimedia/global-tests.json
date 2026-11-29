@@ -197,6 +197,7 @@
     "vector-parametric-primitives",
     "vector-closed-path-nodes",
     "vector-persistent-node-modes",
-    "vector-hierarchy-names"
+    "vector-hierarchy-names",
+    "vector-local-hierarchy-transforms"
   ]
 }

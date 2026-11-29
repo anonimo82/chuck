@@ -108,3 +108,7 @@ setPathNodeMode(index,subpath,node,mode) stores corner (0), smooth (1) or symmet
 ## Hierarchy names
 
 nodeName(int[] path) and setNodeName(int[] path,string name) read and update a bounded UTF-8 name on editable hierarchy nodes. Empty clears it; names need not be unique. Locked nodes and descendants of locked layers cannot be renamed. Names survive editable SVG, duplication and group/layer conversion. Layer state changes preserve unrelated opening-tag attributes; conversion to a group still removes layer-only visibility, lock and timing. No new dependency.
+
+## Local hierarchy transforms
+
+setNodeLocalTransform/getNodeLocalTransform/getNodeWorldTransform take an int[] hierarchy path and six float matrix values [a,b,c,d,e,f]. Local matrices apply to groups, layers and leaves; world matrices compose static ancestors in SVG order. Legacy getNodeTransform remains leaf-only; transformNode/resizeContent preserve legacy leaf baking for groups without a local transform and compose an explicit group matrix when present. Editable SVG persists group matrices. Static ungroup bakes the group matrix into direct children; animated transformed subtrees are rejected conservatively. World matrices do not sample keyframes. Transfer retains local coordinates, not world pose. No new dependency.
