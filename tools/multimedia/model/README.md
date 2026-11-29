@@ -23,6 +23,18 @@ resources are copied with the scene. External texture paths still refer to
 the original files. This operation is synchronous and applies to Model3D
 data. A ChuGL bridge bound to the destination must be rebound after copying.
 
+`destination.copyMeshFrom(source, meshIndex)` replaces the destination
+with one independently editable static triangle mesh in mesh-local
+coordinates. It copies geometry, vertex attributes and the selected
+material, remapped to index zero. The destination starts with identity
+controls and one root node. Hierarchy, node transforms and scene animation
+stay with the source. Embedded textures are copied with their original
+indices, up to 256 textures and 64 MiB combined. External texture paths
+retain their original directory. The maximum is one million vertices and
+one million faces. Invalid selections, skinned meshes and morph meshes
+return 0 and preserve the destination. Self-copy can isolate a mesh in
+place. The operation is synchronous.
+
 ```chuck
 @import "ModelIO";
 Model3D model;

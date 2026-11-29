@@ -3,6 +3,7 @@
 #include "../file_compat.h"
 #include <assimp/Importer.hpp>
 #include <assimp/Exporter.hpp>
+#include <assimp/SceneCombiner.h>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 #include <filesystem>
@@ -313,10 +314,72 @@ bool makeMesh(ModelState *p,const std::vector<aiVector3D> &vertices,
     p->scene=p->generated.get(); p->reset();
     return true;
 }
-const aiMesh *meshAt(ModelState *p,t_CKINT mesh) {
+const aiMesh *meshAt(const ModelState *p,t_CKINT mesh) {
     if(!p || !p->scene || mesh<0 || static_cast<uint64_t>(mesh)>=p->scene->mNumMeshes) return nullptr;
     return p->scene->mMeshes[mesh];
 }
+bool copyStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index) {
+    const auto *mesh=meshAt(&source,index);
+    if(!mesh || mesh->mNumBones || mesh->mNumAnimMeshes ||
+       mesh->mNumVertices<3 || mesh->mNumVertices>1000000 ||
+       !mesh->mNumFaces || mesh->mNumFaces>1000000 ||
+       mesh->mMaterialIndex>=source.scene->mNumMaterials) return false;
+    for(unsigned i=0;i<mesh->mNumFaces;++i)
+        if(mesh->mFaces[i].mNumIndices!=3) return false;
+
+    const auto *material=source.scene->mMaterials[mesh->mMaterialIndex];
+    if(!material) return false;
+    // Preserve embedded texture indices used by material paths.
+    constexpr uint64_t textureBudget=64*1024*1024;
+    uint64_t remaining=textureBudget;
+    const unsigned textureCount=source.scene->mNumTextures;
+    if(textureCount>256) return false;
+    for(unsigned i=0;i<textureCount;++i) {
+        const auto *texture=source.scene->mTextures[i];
+        if(!texture || !texture->pcData || !texture->mWidth) return false;
+        if(texture->mHeight &&
+           uint64_t(texture->mWidth)*texture->mHeight>remaining/sizeof(aiTexel)) return false;
+        const uint64_t bytes=texture->mHeight ?
+            uint64_t(texture->mWidth)*texture->mHeight*sizeof(aiTexel) : texture->mWidth;
+        if(bytes>remaining) return false;
+        remaining-=bytes;
+    }
+
+    ModelState candidate;
+    candidate.sourceDirectory=source.sourceDirectory;
+    auto scene=std::make_unique<aiScene>();
+    scene->mRootNode=new aiNode("MeshObject");
+    scene->mRootNode->mMeshes=new unsigned[1]{0};
+    scene->mRootNode->mNumMeshes=1;
+    scene->mMeshes=new aiMesh*[1]{};
+    scene->mNumMeshes=1;
+    Assimp::SceneCombiner::Copy(&scene->mMeshes[0],mesh);
+    scene->mMeshes[0]->mMaterialIndex=0;
+    scene->mMaterials=new aiMaterial*[1]{};
+    scene->mNumMaterials=1;
+    Assimp::SceneCombiner::Copy(&scene->mMaterials[0],material);
+    if(textureCount) {
+        scene->mTextures=new aiTexture*[textureCount]{};
+        scene->mNumTextures=textureCount;
+        for(unsigned i=0;i<textureCount;++i)
+            Assimp::SceneCombiner::Copy(&scene->mTextures[i],source.scene->mTextures[i]);
+    }
+    candidate.scene=scene.get();
+    candidate.generated=SceneOwner(scene.release(),[](const aiScene *owned){ delete owned; });
+    destination=std::move(candidate);
+    return true;
+}
+}
+CK_DLL_MFUN(model3d_copy_mesh_from) {
+    RETURN->v_int=0;
+    auto *destination=modelState(SELF,API);
+    auto *object=GET_NEXT_OBJECT(ARGS);
+    auto index=GET_NEXT_INT(ARGS);
+    if(!destination || !object) return;
+    auto *source=modelState(object,API);
+    try {
+        if(source && copyStaticMesh(*destination,*source,index)) RETURN->v_int=1;
+    } catch(...) {}
 }
 CK_DLL_MFUN(model3d_create_mesh) {
     RETURN->v_int=0;
@@ -2111,6 +2174,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_clear,"void","clear");
     QUERY->add_mfun(QUERY,model3d_copy_from,"int","copyFrom");
     QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_mfun(QUERY,model3d_copy_mesh_from,"int","copyMeshFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_get_x,"float","x");
     QUERY->add_mfun(QUERY,model3d_set_x,"float","x");
     QUERY->add_arg(QUERY,"float","value");
