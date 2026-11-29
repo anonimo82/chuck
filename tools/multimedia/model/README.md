@@ -84,6 +84,17 @@ sampleAnimation also evaluates imported node animation channels using their nati
 
 ## Optional ChuGL bridge
 
+`ModelGeometryBridge.copyTrianglesToModel(geometry, destination)` takes a
+snapshot of a ChuGL Geometry's CPU triangle-list buffers and creates an
+editable Model3D. It uses all position and index data, independent of draw
+count overrides. With an empty index buffer, each consecutive group of three
+vertices forms one triangle. The conversion keeps UVs when present,
+recomputes normals, and uses the default Model3D material and identity
+transform. Pass geometry for a triangle list. Materials, scene transforms,
+custom attributes and GPU-only data are outside this conversion. Returns 1
+on success and preserves the destination on rejection. The same Model3D
+vertex and triangle limits apply.
+
 The `ModelGeometryBridge.ck` class transfers mesh-local geometry to a ChuGL Geometry without a native dependency. `bind(model,index)` requires triangle topology and normals and uploads positions, normals, UVs (zeros if absent), and indices. `refresh()` updates positions and normals together after sampling a pose or blending clips; arrays are reused and topology/UVs remain static. Rebind after replacing the model, changing topology, skin assignment or UVs, even when counts match. Use one bridge per mesh and supply the desired scene transforms and material in ChuGL. This does not import scene hierarchy, materials, textures or automatic placement; CPU skinning is synchronous and not audio-thread safe.
 
 From the model directory, with both chugins installed and discoverable, run `chuck chugl_animation.ck` for a self-contained bending strip or `chuck chugl_animation.ck:path/to/model.glb` for mesh zero of an imported model. The optional `chugl_bridge_test.ck` checks geometry transfer and pose updates (17 PASS expected; no window/frame loop required by the script). API signatures checked against upstream ChuGL source; compatibility with installed 0.3.1 alpha and graphical runtime remain unverified. These optional scripts are not part of the mandatory native smoke suite.
@@ -128,7 +139,7 @@ coefficients remain available to callers. Ambient and area types fail the
 optional component binding.
 
 Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
-the `model-scene-copy` smoke group to also run the 30-check headless ChuGL
+the `model-scene-copy` smoke group to also run the 39-check headless ChuGL
 probe. The ordinary native group does not require ChuGL.
 
 ## Material properties and optional ChuGL textures

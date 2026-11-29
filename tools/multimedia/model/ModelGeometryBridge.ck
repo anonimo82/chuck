@@ -15,6 +15,29 @@ public class ModelGeometryBridge {
     int triangles[0];
     float uv[0];
 
+    // Convert the full CPU triangle-list buffers into an editable snapshot.
+    fun static int copyTrianglesToModel(Geometry input, Model3D destination) {
+        if(input==null || destination==null) return 0;
+        input.vertexAttributeNumComponents() @=> int widths[];
+        input.vertexAttributeData(0) @=> float xyz[];
+        input.vertexAttributeData(2) @=> float tex[];
+        input.indices() @=> int indices[];
+        if(widths.size()<3 || widths[0]!=3 || xyz.size()<9 ||
+           xyz.size()>3000000 || xyz.size()%3!=0) return 0;
+        xyz.size()/3 => int vertices;
+        if(tex.size()>0 && (widths[2]!=2 || tex.size()!=vertices*2)) return 0;
+        if(indices.size()==0) {
+            if(vertices%3!=0) return 0;
+            indices.size(vertices);
+            for(0 => int i; i<vertices; i++) i => indices[i];
+        }
+
+        Model3D candidate;
+        if(!candidate.createMesh(xyz,indices) || !candidate.computeNormals(0)) return 0;
+        if(tex.size()>0 && !candidate.setUV(0,tex)) return 0;
+        return destination.copyFrom(candidate);
+    }
+
     fun int bind(Model3D model, int index) {
         0 => ready;
         if(model == null) return 0;

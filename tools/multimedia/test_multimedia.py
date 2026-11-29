@@ -18403,9 +18403,9 @@ check(isolated.meshes()==1 && isolated.materialAt(0)==0 && isolated.vertexAt(0,1
                 script.as_posix(),
             ], cwd=path, capture_output=True, text=True, timeout=60)
             output = result.stdout + result.stderr
-            if result.returncode or output.count("PASS ") != 30 or "FAIL " in output:
+            if result.returncode or output.count("PASS ") != 39 or "FAIL " in output:
                 raise RuntimeError("ChuGL scene component probe failed:\n" + output)
-            print("ChuGL scene component probe: 30 checks succeeded")
+            print("ChuGL scene component probe: 39 checks succeeded")
 
 
 if __name__ == "__main__":

@@ -79,3 +79,36 @@ check(bridge.removeInstance(0) && bridge.geometryViews.size()==1 &&
       "compact independent resources");
 check(bridge.removeInstance(0) && bridge.geometryViews.size()==0 &&
       survivor.parent()==null, "remove instance after resource compaction");
+
+Model3D converted;
+Geometry inputGeometry;
+inputGeometry.positions([@(0.0,0.0,0.0), @(2.0,0.0,0.0), @(0.0,1.0,0.0)]);
+inputGeometry.uvs([@(0.0,0.0), @(1.0,0.0), @(0.0,1.0)]);
+inputGeometry.indices([0,1,2]);
+check(ModelGeometryBridge.copyTrianglesToModel(inputGeometry,converted),
+      "convert indexed triangle data");
+check(converted.meshes()==1 && converted.meshVertices(0)==3 &&
+      converted.faces(0)==1 && converted.faceIndex(0,0,2)==2,
+      "preserve topology");
+float convertedUV[6], convertedNormals[9];
+check(converted.exportUV(0,convertedUV) && convertedUV[2]==1.0,
+      "preserve UV coordinates");
+check(converted.exportNormals(0,convertedNormals) && convertedNormals[2]==1.0,
+      "compute destination normals");
+check(converted.setVertex(1,4.0,0.0,0.0) && inputGeometry.positions()[1].x==2.0,
+      "converted mesh owns its editable positions");
+inputGeometry.indices([0,1,3]);
+check(!ModelGeometryBridge.copyTrianglesToModel(inputGeometry,converted) &&
+      converted.vertexAt(0,1,0)==4.0, "invalid indices preserve destination");
+inputGeometry.indices([0,1,2]);
+inputGeometry.uvs([@(0.0,0.0)]);
+check(!ModelGeometryBridge.copyTrianglesToModel(inputGeometry,converted) &&
+      converted.vertexAt(0,1,0)==4.0, "invalid UV count preserves destination");
+Geometry unindexed;
+unindexed.positions([@(0.0,0.0,0.0), @(3.0,0.0,0.0), @(0.0,1.0,0.0)]);
+check(ModelGeometryBridge.copyTrianglesToModel(unindexed,converted) &&
+      converted.faceIndex(0,0,2)==2 && unindexed.indices().size()==0,
+      "convert unindexed triangles without editing source");
+check(!ModelGeometryBridge.copyTrianglesToModel(null,converted) &&
+      !ModelGeometryBridge.copyTrianglesToModel(unindexed,null) &&
+      converted.vertexAt(0,1,0)==3.0, "reject null arguments");
