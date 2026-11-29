@@ -128,3 +128,7 @@ getGradientFocus(index,target,float[2]) and setGradientFocus(index,target,float[
 ## Mask parameter curves
 
 setMaskCurve(path,property,file): 0 animates mask path opacity, 1 animates grayscale luminance (ordinary masks only). Empty file removes a curve. Clip paths do not support paint parameters. Inverted masks support opacity curves, not luminance curves. Sampled rendering and SMIL use private temporary definitions; editable SVG preserves curves. Clear curves before replacing a mask. Geometry animation is a separate increment.
+
+## Mask geometry animation
+
+setMaskMorph(path,targetPath,curveFile) interpolates the original mask path to a compatible canonical M/L/Q/C/Z target using a normalized scalar curve. Empty target and file clear the morph. Compatible topology is required. Works with clip paths, alpha/luminance and inverted masks; combines with mask paint curves, persists in editable SVG, and participates in sampled export. Replacing or clearing the static mask clears its animation. Inversion retains geometry morphing but clears paint curves because their semantics change.

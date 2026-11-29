@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "vector-mask-parameter-curves"
+    "vector-mask-parameter-curves",
+    "vector-mask-morph-curves"
   ]
 }

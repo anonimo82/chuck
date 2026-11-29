@@ -202,6 +202,7 @@
     "vector-paint-curves",
     "vector-gradient-curves",
     "vector-radial-focus",
-    "vector-mask-parameter-curves"
+    "vector-mask-parameter-curves",
+    "vector-mask-morph-curves"
   ]
 }
