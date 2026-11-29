@@ -1564,7 +1564,9 @@ CK_DLL_MFUN(vector_image_set_metadata) {
     try {
         auto *p=vectorState(SELF,API);
         auto title=GET_NEXT_STRING_SAFE(ARGS),desc=GET_NEXT_STRING_SAFE(ARGS);
-        if(!p||!p->handle||title.size()>4096||desc.size()>65536) return;
+        if(!p||!p->handle||title.size()>4096||desc.size()>65536||
+           !g_utf8_validate(title.c_str(),static_cast<gssize>(title.size()),nullptr)||
+           !g_utf8_validate(desc.c_str(),static_cast<gssize>(desc.size()),nullptr)) return;
         p->title.swap(title); p->description.swap(desc); RETURN->v_int=1;
     } catch(...) {}
 }
@@ -3074,8 +3076,24 @@ bool embeddedPngPixels(t_CKINT w,t_CKINT h,Chuck_DL_Api::ArrayInt a,CK_DL_API AP
     uri="data:image/png;base64,"+std::string(base64.get());
     return uri.size()<=12*1024*1024;
 }
+// Document metadata uses bounded UTF-8 hex attributes, consistent with editable text.
+bool documentUnhex(const std::string &value,std::string &out,size_t limit) {
+    if(value.size()>limit*2||value.size()%2) return false;
+    std::string decoded;
+    for(size_t i=0;i<value.size();i+=2) {
+        auto digit=[](char c)->int {return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
+        int a=digit(value[i]),b=digit(value[i+1]);
+        if(a<0||b<0||!(a||b)) return false;
+        decoded+=static_cast<char>(a*16+b);
+    }
+    if(!g_utf8_validate(decoded.c_str(),static_cast<gssize>(decoded.size()),nullptr)) return false;
+    out.swap(decoded); return true;
+}
 struct EditableParser {
+    double fps=24.0,duration=0.0;
+    std::string title,description;
     const std::string &source;
+    explicit EditableParser(const std::string &svg):source(svg) {}
     size_t pos=0,nodes=0;
     std::vector<std::string> defs,maskDefs,compositionDefs;
     void space() { while(pos<source.size()&&(source[pos]==' '||source[pos]=='\n'||source[pos]=='\r'||source[pos]=='\t')) ++pos; }
@@ -3363,6 +3381,14 @@ struct EditableParser {
             else if(p.first=="width") { if(!dimension(p.second,w)) return false; }
             else if(p.first=="height") { if(!dimension(p.second,h)) return false; }
             else if(p.first=="viewBox") view=p.second;
+            else if(p.first=="data-ck-title") {if(!documentUnhex(p.second,title,4096)) return false;}
+            else if(p.first=="data-ck-description") {if(!documentUnhex(p.second,description,65536)) return false;}
+            else if(p.first=="data-ck-timing") {
+                std::istringstream in(p.second); in.imbue(std::locale::classic());
+                if(!(in>>fps>>duration)||!std::isfinite(fps)||!std::isfinite(duration)||
+                   fps<0.001||fps>1000||duration<0||duration>86400) return false;
+                in>>std::ws; if(!in.eof()) return false;
+            }
             else return false;
         }
         if(!ns||!w||!h||view!="0 0 "+std::to_string(w)+" "+std::to_string(h)) return false;
@@ -3381,7 +3407,9 @@ bool adoptEditable(VectorImageState *p,const std::string &svg) {
     EditableParser parser{svg}; int w=0,h=0; std::vector<std::string> items;
     if(!parser.parse(w,h,items)) return false;
     if(!p->replaceDocument(w,h,std::move(items),std::move(parser.defs),std::move(parser.maskDefs),&parser.compositionDefs)) return false;
-    p->resetDocumentProperties(); p->reset(); return true;
+    p->fps=parser.fps; p->duration=parser.duration;
+    p->title.swap(parser.title); p->description.swap(parser.description);
+    p->reset(); return true;
 }
 }
 CK_DLL_MFUN(vector_image_set_editable_svg) {
@@ -3408,8 +3436,19 @@ CK_DLL_MFUN(vector_image_save) {
     RETURN->v_int=0;
     try {
         auto *p=vectorState(SELF,API); auto path=GET_NEXT_STRING_SAFE(ARGS);
-        if(p && p->handle && path.size()>=4 && path.substr(path.size()-4)==".svg")
-            RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char *>(p->markup.data()),p->markup.size());
+        if(!p||!p->handle||path.size()<4||path.substr(path.size()-4)!=".svg") return;
+        auto svg=p->markup;
+        // Opaque SVG keeps its original bytes; only the editable model owns these attributes.
+        if(p->canvasW&&(p->fps!=24.0||p->duration!=0.0||!p->title.empty()||!p->description.empty())) {
+            auto end=svg.find('>');
+            if(end==std::string::npos) return;
+            std::ostringstream timing; timing.imbue(std::locale::classic());
+            timing<<std::setprecision(std::numeric_limits<double>::max_digits10)<<p->fps<<' '<<p->duration;
+            svg.insert(end," data-ck-timing=\""+timing.str()+"\" data-ck-title=\""+textHex(p->title)+
+                "\" data-ck-description=\""+textHex(p->description)+"\"");
+        }
+        if(svg.size()>16*1024*1024) return;
+        RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char *>(svg.data()),svg.size());
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_export) {
