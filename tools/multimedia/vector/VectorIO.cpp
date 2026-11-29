@@ -673,6 +673,19 @@ CK_DLL_MFUN(vector_image_text_typography) {
         RETURN->v_int=1;
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_set_text_position) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);
+        auto *s=shapeAt(p,i);std::string t,f,d;double size,oldX,oldY;int weight;bool italic;
+        if(!s||!coord(x)||!coord(y)||!textMetadata(*s,t,f,size,weight,italic,oldX,oldY)||
+           !textOutline(t,f,size,weight,italic,x,y,d))return;
+        auto next=p->shapes;
+        if(!replaceAttribute(next[i],"d",d)||!replaceAttribute(next[i],"data-ck-typography",typography(size,weight,italic,x,y)))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_edit_text) {
     RETURN->v_int=0;
     try {
@@ -5788,6 +5801,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_text_typography,"int","getTextTypography");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,vector_image_set_text_position,"int","setTextPosition");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
     QUERY->add_mfun(QUERY,vector_image_edit_text,"int","editText");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"string","text");
