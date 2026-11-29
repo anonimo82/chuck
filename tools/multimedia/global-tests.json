@@ -207,6 +207,7 @@
     "vector-modifier-chain",
     "vector-modifier-curves",
     "vector-live-repeater",
-    "vector-repeater-curves"
+    "vector-repeater-curves",
+    "vector-path-morph-curves"
   ]
 }
