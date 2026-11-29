@@ -100,3 +100,7 @@ New ellipse, rounded rectangle and radial polygon creations retain parameters. p
 ## Closed path node editing
 
 removePathNode accepts initial node 0 when at least two explicit segments remain before removal. splitPathSegment accepts the implicit nonzero closing edge at index pathSegments(index,subpath) for closed paths. Tangent operations on closed endpoints materialize the closing line when necessary, preserving the remaining Z closure. Node modes remain one-shot operations; persistent constraints are not included in this increment.
+
+## Persistent node modes
+
+setPathNodeMode(index,subpath,node,mode) stores corner (0), smooth (1) or symmetric (2). pathNodeMode returns the mode or -1 for invalid input. Constrained tangents update the opposite handle; moving a constrained node translates its handles. Explicit coincident closing endpoints move together. Modes persist in editable SVG. Topology-changing edits clear modes conservatively rather than reindexing them; applyPathNodeMode remains a one-shot operation and clears the selected persistent constraint. No new dependency.

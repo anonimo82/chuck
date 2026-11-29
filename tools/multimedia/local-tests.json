@@ -3,6 +3,7 @@
   "groups": [
     "vector-document-persistence",
     "vector-parametric-primitives",
-    "vector-closed-path-nodes"
+    "vector-closed-path-nodes",
+    "vector-persistent-node-modes"
   ]
 }
