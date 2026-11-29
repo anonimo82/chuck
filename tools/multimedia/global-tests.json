@@ -189,6 +189,7 @@
     "vector-raster-tracing",
     "vector-shared-resources",
     "vector-smil-export",
-    "vector-lottie-tgs"
+    "vector-lottie-tgs",
+    "vector-android-drawable"
   ]
 }

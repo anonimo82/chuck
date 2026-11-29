@@ -3445,6 +3445,108 @@ bool lottieGzip(const std::string &json,std::vector<unsigned char> &bytes) {
     bytes.resize(z.total_out);return true;
 }
 }
+namespace {
+bool androidPath(const std::string &node,std::string &data) {
+    auto tag=shapeTag(node);std::vector<double> v;auto o=svgStream();
+    if(tag=="path") {
+        if(!shapeAttribute(node,"d",data)||data.empty()||data.find_first_not_of("0123456789eE+-. ,\t\r\nMmLlHhVvCcSsQqTtAaZz")!=std::string::npos)return false;
+        return true;
+    }
+    if(!parseGeometry(node,v))return false;
+    if(tag=="rect") {
+        if(v[2]<=0||v[3]<=0)return false;
+        o<<"M "<<v[0]<<' '<<v[1]<<" H "<<v[0]+v[2]<<" V "<<v[1]+v[3]<<" H "<<v[0]<<" Z";
+    }else if(tag=="circle"){
+        if(v[2]<=0)return false;
+        o<<"M "<<v[0]-v[2]<<' '<<v[1]<<" A "<<v[2]<<' '<<v[2]<<" 0 1 0 "<<v[0]+v[2]<<' '<<v[1]
+         <<" A "<<v[2]<<' '<<v[2]<<" 0 1 0 "<<v[0]-v[2]<<' '<<v[1]<<" Z";
+    }else if(tag=="line"||tag=="polygon"){
+        size_t n=tag=="line"?2:v.size()/2;
+        for(size_t j=0;j<n;++j)o<<(j?" L ":"M ")<<v[j*2]<<' '<<v[j*2+1];
+        if(tag=="polygon")o<<" Z";
+    }else return false;
+    data=o.str();return true;
+}
+bool androidNode(const std::string &node,size_t index,double duration,bool animated,std::string &xml,std::string &targets) {
+    ShapePaint paint;ShapeMatrix m;std::array<double,4> advanced;std::string data,tmp;
+    auto tag=shapeTag(node);
+    if(tag=="g"||tag=="use"||tag=="image"||shapeAttribute(node,"mask",tmp)||shapeAttribute(node,"clip-path",tmp)||
+       !androidPath(node,data)||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
+       !readAdvancedPaint(node,advanced)||!validPaint(paint[0])||!validPaint(paint[2])||
+       !validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5])||paint[5]!=1)return false;
+    double sx=std::hypot(m[0],m[1]),sy=std::hypot(m[2],m[3]);
+    if(sx<=0||sy<=0||m[0]*m[3]-m[1]*m[2]<=0||
+       std::abs(m[0]*m[2]+m[1]*m[3])>1e-8*sx*sy)return false;
+    double rotation=std::atan2(m[1],m[0])*180/3.14159265358979323846;
+    double base[5]={m[4],m[5],rotation,sx,sy};
+    const char *names[]={"translateX","translateY","rotation","scaleX","scaleY"};
+    auto o=svgStream(),a=svgStream();bool hasAnimation=false;
+    for(int k=0;k<6;++k)if(shapeAttribute(node,curveNames[k],tmp)){
+        if(!animated||k==5||m[0]!=1||m[1]!=0||m[2]!=0||m[3]!=1||m[4]!=0||m[5]!=0)return false;
+        keyframes::Curve c;
+        if(!parseNodeCurve(tmp,c)||c.keys.size()>4096||c.keys.back().time>duration)return false;
+        base[k]=c.keys.front().value;
+        if(c.keys.size()==1)continue;
+        // Android's default interpolation is accelerate-decelerate; specify linear explicitly.
+        for(size_t j=0;j+1<c.keys.size();++j)if(c.keys[j].outgoing!=keyframes::Mode::Linear)return false;
+        hasAnimation=true;
+        a<<"<objectAnimator android:propertyName=\""<<names[k]<<"\" android:duration=\""<<std::llround(duration*1000)
+         <<"\" android:interpolator=\"@android:interpolator/linear\" android:valueType=\"floatType\">"
+         <<"<propertyValuesHolder android:propertyName=\""<<names[k]<<"\" android:valueType=\"floatType\">";
+        if(c.keys.front().time>0)a<<"<keyframe android:fraction=\"0\" android:value=\""<<base[k]<<"\"/>";
+        for(const auto &key:c.keys)a<<"<keyframe android:fraction=\""<<key.time/duration<<"\" android:value=\""<<key.value<<"\"/>";
+        if(c.keys.back().time<duration)a<<"<keyframe android:fraction=\"1\" android:value=\""<<c.keys.back().value<<"\"/>";
+        a<<"</propertyValuesHolder></objectAnimator>";
+    }
+    o<<"<group android:name=\"group"<<index<<"\" android:translateX=\""<<base[0]<<"\" android:translateY=\""<<base[1]
+     <<"\" android:rotation=\""<<base[2]<<"\" android:scaleX=\""<<base[3]<<"\" android:scaleY=\""<<base[4]<<"\">";
+    o<<"<path android:pathData=\""<<data<<"\" android:fillType=\""<<(advanced[0]==1?"evenOdd":"nonZero")<<"\"";
+    if(paint[0]>=0)o<<" android:fillColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[0]))<<"\" android:fillAlpha=\""<<paint[1]<<"\"";
+    else o<<" android:fillColor=\"#00000000\"";
+    if(paint[2]>=0){
+        if(!coord(paint[4])||paint[4]<=0)return false;
+        o<<" android:strokeColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[2]))<<"\" android:strokeAlpha=\""<<paint[3]
+         <<"\" android:strokeWidth=\""<<paint[4]<<"\" android:strokeLineCap=\""<<lineCaps[int(advanced[1])]
+         <<"\" android:strokeLineJoin=\""<<lineJoins[int(advanced[2])]<<"\" android:strokeMiterLimit=\""<<advanced[3]<<"\"";
+    }
+    o<<"/></group>";xml=o.str();
+    if(hasAnimation)targets+="<target android:name=\"group"+std::to_string(index)+"\"><aapt:attr name=\"android:animation\"><set android:ordering=\"together\">"+a.str()+"</set></aapt:attr></target>";
+    return true;
+}
+bool androidDocument(const VectorImageState *p,bool animated,double duration,std::string &xml) {
+    if(!p||!p->canvasW||p->shapes.empty()||p->controls!=std::array<double,6>{{0,0,1,1,0,1}}||
+       (animated&&(!std::isfinite(duration)||duration<0.001||duration>3600)))return false;
+    auto o=svgStream();std::string targets;
+    if(animated)o<<"<animated-vector xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:aapt=\"http://schemas.android.com/aapt\"><aapt:attr name=\"android:drawable\">";
+    o<<"<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\""<<p->canvasW
+     <<"dp\" android:height=\""<<p->canvasH<<"dp\" android:viewportWidth=\""<<p->canvasW<<"\" android:viewportHeight=\""<<p->canvasH<<"\">";
+    size_t total=0;
+    for(size_t i=0;i<p->shapes.size();++i){
+        std::string part;
+        if(!androidNode(p->shapes[i],i,duration,animated,part,targets)||part.size()>16*1024*1024-total)return false;
+        total+=part.size();if(targets.size()>16*1024*1024-total)return false;o<<part;
+    }
+    o<<"</vector>";
+    if(animated)o<<"</aapt:attr>"<<targets<<"</animated-vector>";
+    xml=o.str();return xml.size()<=16*1024*1024;
+}
+}
+CK_DLL_MFUN(vector_image_export_android) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);std::string xml;
+        if(path.size()<4||path.substr(path.size()-4)!=".xml"||!androidDocument(p,false,0,xml))return;
+        RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char*>(xml.data()),xml.size());
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_export_android_animated) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);double duration=GET_NEXT_FLOAT(ARGS);std::string xml;
+        if(path.size()<4||path.substr(path.size()-4)!=".xml"||!androidDocument(p,true,duration,xml))return;
+        RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char*>(xml.data()),xml.size());
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_export_lottie) {
     RETURN->v_int=0;
     try {
@@ -4356,6 +4458,11 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_export_android,"int","exportAndroidVector");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_export_android_animated,"int","exportAndroidAnimatedVector");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","duration");
     QUERY->add_mfun(QUERY,vector_image_export_lottie,"int","exportLottie");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","fps");
