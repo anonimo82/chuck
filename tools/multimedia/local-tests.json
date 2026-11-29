@@ -5,6 +5,7 @@
     "vector-mask-morph-curves",
     "vector-modifier-chain",
     "vector-modifier-curves",
-    "vector-live-repeater"
+    "vector-live-repeater",
+    "vector-repeater-curves"
   ]
 }
