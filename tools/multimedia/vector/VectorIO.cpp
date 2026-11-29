@@ -1021,6 +1021,9 @@ CK_DLL_MFUN(vector_image_primitive_to_path) {
         std::string d;
         if(!canonicalPath(o.str(),d)) return;
         std::string item="<path d=\""+d+"\"";
+        // An SVG line has no implicit fill, but a path defaults to black.
+        std::string originalFill;
+        if(tag=="line"&&!shapeAttribute(*s,"fill",originalFill)) item+=" fill=\"none\"";
         for(const auto *key:{"fill","fill-opacity","stroke","stroke-opacity","stroke-width","opacity","transform","fill-rule","stroke-linecap","stroke-linejoin","stroke-miterlimit","clip-path","mask"}) {
             std::string val;
             if(shapeAttribute(*s,key,val)) item+=" "+std::string(key)+"=\""+val+"\"";
