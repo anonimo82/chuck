@@ -193,6 +193,7 @@
     "vector-android-drawable",
     "vector-animated-raster",
     "vector-resource-recovery",
-    "vector-document-persistence"
+    "vector-document-persistence",
+    "vector-parametric-primitives"
   ]
 }
