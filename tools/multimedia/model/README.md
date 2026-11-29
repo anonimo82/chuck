@@ -14,6 +14,15 @@ Build and runtime tests pending.
 
 ## Persistent Model3D
 
+`destination.copyFrom(source)` replaces a destination with an independent
+in-memory copy and returns 1 on success. It preserves scene data, model
+controls, sampled pose, playback state and imported-versus-generated behavior.
+Null or unloaded sources return 0 and leave the destination unchanged.
+Copying a loaded model onto itself succeeds without changes. Embedded
+resources are copied with the scene. External texture paths still refer to
+the original files. This operation is synchronous and applies to Model3D
+data. A ChuGL bridge bound to the destination must be rebound after copying.
+
 ```chuck
 @import "ModelIO";
 Model3D model;

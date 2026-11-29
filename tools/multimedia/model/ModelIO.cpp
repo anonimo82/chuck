@@ -110,9 +110,12 @@ CK_DLL_SFUN(model_convert) {
 }
 
 namespace {
+using SceneOwner = std::unique_ptr<aiScene,decltype(&aiFreeScene)>;
+
 struct ModelState {
     std::unique_ptr<Assimp::Importer> importer;
-    std::unique_ptr<aiScene> generated;
+    SceneOwner generated{nullptr,aiFreeScene};
+    SceneOwner copiedImport{nullptr,aiFreeScene};
     const aiScene *scene=nullptr;
     fs::path sourceDirectory;
     struct Playback {
@@ -130,6 +133,7 @@ struct ModelState {
         importedPose.clear();
         sourceDirectory.swap(directory);
         generated.reset();
+        copiedImport.reset();
         importer=std::move(candidate);
         scene=next;
         reset();
@@ -144,7 +148,7 @@ struct ModelState {
         if(!fs::is_directory(dir.parent_path()) || fs::exists(dir)) return false;
         aiScene *copy=nullptr;
         aiCopyScene(scene,&copy);
-        std::unique_ptr<aiScene,decltype(&aiFreeScene)> owned(copy,aiFreeScene);
+        SceneOwner owned(copy,aiFreeScene);
         if(!copy || !copy->mRootNode) return false;
         aiMatrix4x4 t,rx,ry,rz,s;
         constexpr double rad=3.14159265358979323846/180.0;
@@ -236,7 +240,15 @@ CK_DLL_MFUN(model3d_reset) {
     if(auto *p=modelState(SELF,API)) p->reset();
 }
 CK_DLL_MFUN(model3d_clear) {
-    if(auto *p=modelState(SELF,API)) { p->importedPose.clear(); p->sourceDirectory.clear(); p->scene=nullptr; p->importer.reset(); p->generated.reset(); p->reset(); }
+    if(auto *p=modelState(SELF,API)) {
+        p->importedPose.clear();
+        p->sourceDirectory.clear();
+        p->scene=nullptr;
+        p->importer.reset();
+        p->generated.reset();
+        p->copiedImport.reset();
+        p->reset();
+    }
 }
 CK_DLL_MFUN(model3d_get_x) { RETURN->v_float=modelGet(modelState(SELF,API),0); }
 CK_DLL_MFUN(model3d_set_x) { RETURN->v_float=modelSet(modelState(SELF,API),0,GET_NEXT_FLOAT(ARGS)); }
@@ -295,8 +307,9 @@ bool makeMesh(ModelState *p,const std::vector<aiVector3D> &vertices,
     scene->mRootNode->mNumMeshes=1;
     p->importedPose.clear();
     p->importer.reset();
+    p->copiedImport.reset();
     p->sourceDirectory.clear();
-    p->generated=std::move(scene);
+    p->generated=SceneOwner(scene.release(),[](const aiScene *owned){ delete owned; });
     p->scene=p->generated.get(); p->reset();
     return true;
 }
@@ -964,7 +977,7 @@ bool skinWorld(ModelState *p,aiNode *node,aiMatrix4x4 &world) {
 namespace {
 struct SceneNodeEntry { const aiNode *node; t_CKINT parent; };
 // Preorder indices are valid until the scene's topology changes.
-bool sceneNodes(ModelState *p,std::vector<SceneNodeEntry> &out) {
+bool sceneNodes(const ModelState *p,std::vector<SceneNodeEntry> &out) {
     if(!p||!p->scene||!p->scene->mRootNode) return false;
     std::vector<SceneNodeEntry> pending{{p->scene->mRootNode,-1}};
     while(!pending.empty()) {
@@ -975,6 +988,35 @@ bool sceneNodes(ModelState *p,std::vector<SceneNodeEntry> &out) {
         for(unsigned j=entry.node->mNumChildren;j>0;--j)
             pending.push_back({entry.node->mChildren[j-1],index});
     }
+    return true;
+}
+bool copyModel(ModelState &destination,const ModelState &source) {
+    if(!source.scene) return false;
+    if(&destination==&source) return true;
+
+    ModelState candidate;
+    aiScene *scene=nullptr;
+    aiCopyScene(source.scene,&scene);
+    (source.generated ? candidate.generated : candidate.copiedImport).reset(scene);
+    if(!scene || !scene->mRootNode) return false;
+    candidate.scene=scene;
+    candidate.sourceDirectory=source.sourceDirectory;
+    candidate.controls=source.controls;
+    candidate.playback=source.playback;
+
+    if(!source.importedPose.empty()) {
+        std::vector<SceneNodeEntry> original, copied;
+        if(!sceneNodes(&source,original) || !sceneNodes(&candidate,copied)
+           || original.size()!=copied.size()) return false;
+        for(size_t i=0;i<original.size();++i) {
+            if(original[i].parent!=copied[i].parent) return false;
+            auto pose=source.importedPose.find(original[i].node);
+            if(pose!=source.importedPose.end())
+                candidate.importedPose.emplace(copied[i].node,pose->second);
+        }
+        if(candidate.importedPose.size()!=source.importedPose.size()) return false;
+    }
+    destination=std::move(candidate);
     return true;
 }
 bool nodeIndex(const std::vector<SceneNodeEntry> &nodes,t_CKINT i) {
@@ -1000,6 +1042,16 @@ bool writeNodeMatrix(ModelState *p,t_CKINT index,Chuck_DL_Api::ArrayFloat a,
             API->object->array_float_set_idx(a,4*r+c,matrix[r][c]);
     return true;
 }
+}
+CK_DLL_MFUN(model3d_copy_from) {
+    RETURN->v_int=0;
+    auto *destination=modelState(SELF,API);
+    auto *object=GET_NEXT_OBJECT(ARGS);
+    if(!destination || !object) return;
+    auto *source=modelState(object,API);
+    try {
+        if(source && copyModel(*destination,*source)) RETURN->v_int=1;
+    } catch(...) {}
 }
 CK_DLL_MFUN(model3d_node_count) {
     RETURN->v_int=-1;
@@ -1995,6 +2047,8 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_vertices,"int","vertices");
     QUERY->add_mfun(QUERY,model3d_reset,"void","reset");
     QUERY->add_mfun(QUERY,model3d_clear,"void","clear");
+    QUERY->add_mfun(QUERY,model3d_copy_from,"int","copyFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
     QUERY->add_mfun(QUERY,model3d_get_x,"float","x");
     QUERY->add_mfun(QUERY,model3d_set_x,"float","x");
     QUERY->add_arg(QUERY,"float","value");

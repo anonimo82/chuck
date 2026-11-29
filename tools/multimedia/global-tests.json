@@ -217,6 +217,7 @@
     "vector-trace-contour-recovery",
     "vector-shared-linked-recovery",
     "vector-font-interop-recovery",
-    "vector-final-consolidation"
+    "vector-final-consolidation",
+    "model-scene-copy"
   ]
 }
