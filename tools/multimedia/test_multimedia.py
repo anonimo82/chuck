@@ -18427,12 +18427,22 @@ check(Math.fabs(relative[0]-4.0)<0.00001 && Math.fabs(relative[1]-2.0)<0.00001 &
 [0.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0] @=> float singular[];
 check(!ModelIO.relativeTransform(combined,singular,relative) && relative[2]==5.0);
 check(!ModelIO.relativeTransform(shortMatrix,shiftMatrix,relative) && relative[2]==5.0);
-""", 79, path)
+check(source.boneNodeIndex(0,-1)==-1 && source.boneNodeIndex(0,2)==-1);
+check(source.boneNodeIndex(1,0)==-1 && imported.boneNodeIndex(0,0)==-1);
+source.boneNodeIndex(0,0) => int rootBone;
+source.boneNodeIndex(0,1) => int childBone;
+check(rootBone>0 && childBone>rootBone && source.nodeParent(childBone)==rootBone);
+check(source.resetPose(0) && source.save(me.dir()+"skin/model.gltf"));
+Model3D skinnedImport;
+check(skinnedImport.load(me.dir()+"skin/model.gltf") && skinnedImport.bones(0)==2);
+check(skinnedImport.boneNodeIndex(0,0)>0 && skinnedImport.boneNodeIndex(0,1)>0 &&
+      skinnedImport.boneNodeIndex(0,0)!=skinnedImport.boneNodeIndex(0,1));
+""", 85, path)
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         chugl_dir = os.environ.get("CHUGL_CHUGIN_DIR")
         if chugl_dir:
             probes = {
-                "chugl_scene_components_test.ck": 48,
+                "chugl_scene_components_test.ck": 63,
                 "chugl_scene_collection_test.ck": 28,
             }
             for name, expected in probes.items():

@@ -154,3 +154,42 @@ check(ModelSceneBridge.reparentPreservingWorld(moved,null) && moved.parent()==nu
       "detach while preserving world placement");
 check(!ModelSceneBridge.reparentPreservingWorld(null,target),
       "reject null object");
+
+Model3D animatedMesh;
+check(animatedMesh.createMesh([0.0,0.0,0.0, 1.0,0.0,0.0, 0.0,1.0,0.0],[0,1,2]) &&
+      animatedMesh.computeNormals(0) && animatedMesh.setSkin(0,1,[1.0,1.0,1.0]),
+      "create skinned anchor fixture");
+check(bridge.bind(animatedMesh), "bind skinned anchor fixture");
+check(bridge.boneAnchor(0,1)==null && bridge.vertexAnchor(1,0)==null &&
+      bridge.vertexAnchor(0,3)==null, "reject invalid anchor targets");
+bridge.boneAnchor(0,0) @=> GGen jointAnchor;
+bridge.vertexAnchor(0,1) @=> GGen surfaceAnchor;
+check(jointAnchor!=null && jointAnchor.parent()==bridge.nodes[animatedMesh.boneNodeIndex(0,0)],
+      "bone anchor attaches to the matching node");
+check(surfaceAnchor!=null && surfaceAnchor.parent()==bridge.instances[0] &&
+      surfaceAnchor.pos().x==1.0, "vertex anchor starts at the rest position");
+GGen payload --> jointAnchor;
+payload.posX(0.5);
+check(animatedMesh.setBonePose(0,0,2.0,0.0,0.0,0.0,0.0,0.0) &&
+      bridge.refresh(), "refresh sampled anchor pose");
+check(jointAnchor.posWorld().x==2.0 && payload.posWorld().x==2.5,
+      "bone attachment inherits the joint pose");
+check(surfaceAnchor.posWorld().x==3.0 && animatedMesh.vertexAt(0,1,0)==1.0,
+      "vertex anchor follows deformation without editing rest data");
+check(bridge.removeInstance(0) && surfaceAnchor.parent()==null &&
+      jointAnchor.parent()!=null, "removal detaches only instance anchors");
+bridge.clear();
+check(jointAnchor.parent()==null && payload.parent()==jointAnchor,
+      "clear disconnects the bone anchor and preserves caller hierarchy");
+check(bridge.bind(model,1), "bind shared static resources for anchoring");
+bridge.vertexAnchor(0,1) @=> GGen firstAnchor;
+bridge.vertexAnchor(1,1) @=> GGen remainingAnchor;
+check(firstAnchor!=null && remainingAnchor!=null && firstAnchor.parent()!=remainingAnchor.parent(),
+      "shared geometry has per-instance anchors");
+check(bridge.removeInstance(0) && firstAnchor.parent()==null &&
+      remainingAnchor.parent()==bridge.instances[0] && bridge.refresh(),
+      "surviving anchor follows the compacted instance list");
+check(remainingAnchor.posWorld().x==1.0 && remainingAnchor.posWorld().y==2.0,
+      "surviving anchor retains its instance transform");
+bridge.clear();
+check(remainingAnchor.parent()==null, "clear detaches remaining vertex anchor");
