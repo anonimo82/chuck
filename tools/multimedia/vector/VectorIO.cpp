@@ -3323,6 +3323,47 @@ bool temporalRange(t_CKINT w,t_CKINT h,double start,double step,t_CKINT count) {
         start+step*(count-1)<=1e9&&static_cast<uint64_t>(w)*h*count<=268435456;
 }
 }
+CK_DLL_MFUN(vector_image_export_smil) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double start=GET_NEXT_FLOAT(ARGS),step=GET_NEXT_FLOAT(ARGS);
+        auto count=GET_NEXT_INT(ARGS),repeat=GET_NEXT_INT(ARGS);
+        if(!p||!p->canvasW||path.size()<4||path.substr(path.size()-4)!=".svg"||
+            !std::isfinite(start)||!std::isfinite(step)||start<0||step<=0||count<1||count>512||
+            !std::isfinite(step*count)||step*count>86400||start+step*(count-1)>1e9||
+            (repeat!=0&&repeat!=1))return;
+        std::vector<std::string> frames;size_t total=0;
+        const double duration=step*count;
+        for(t_CKINT i=0;i<count;++i) {
+            auto o=svgStream();
+            o<<"<g visibility=\""<<(i==0?"visible":"hidden")<<"\">";
+            std::string values=i==0?"visible":"hidden",times="0";
+            if(i>0) {
+                values+=";visible";times+=";"+numberAttribute(double(i)/count);
+            }
+            if(i+1<count) {
+                values+=";hidden";times+=";"+numberAttribute(double(i+1)/count);
+            }
+            values+=";"+std::string(i+1==count?"visible":"hidden");times+=";1";
+            o<<"<animate attributeName=\"visibility\" calcMode=\"discrete\" values=\""<<values
+             <<"\" keyTimes=\""<<times<<"\" dur=\""<<duration<<"s\" repeatCount=\""
+             <<(repeat?"indefinite":"1")<<"\" fill=\"freeze\"/>";
+            std::string frame=o.str();size_t budget=0;
+            for(const auto &node:p->shapes) {
+                std::string out;
+                if(!sampleNode(p,node,start+i*step,0,budget,out)||out.size()>16*1024*1024-frame.size())return;
+                frame+=out;
+            }
+            frame+="</g>";
+            if(frame.size()>16*1024*1024-total)return;
+            total+=frame.size();frames.push_back(std::move(frame));
+        }
+        auto svg=VectorImageState::document(p->canvasW,p->canvasH,frames,p->gradients,p->masks,{});
+        if(svg.empty())return;
+        RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char *>(svg.data()),svg.size());
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_render_at) {
     RETURN->v_int=0;
     try {
@@ -4172,6 +4213,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_export_smil,"int","exportSmil");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","start");
+    QUERY->add_arg(QUERY,"float","step");
+    QUERY->add_arg(QUERY,"int","count");
+    QUERY->add_arg(QUERY,"int","repeat");
     QUERY->add_mfun(QUERY,vector_image_render_at,"int","renderAt");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","width");
