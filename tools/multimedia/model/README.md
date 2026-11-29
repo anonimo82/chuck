@@ -84,6 +84,41 @@ From the model directory, with both chugins installed and discoverable, run `chu
 
 `nodes()` counts all scene nodes (including bones and empty transform nodes); `nodeParent(nodeIndex)` returns the parent index, -1 for the root, -2 on failure. `nodeMeshes(nodeIndex)` counts attached meshes and `nodeMeshAt(nodeIndex,slot)` returns the scene mesh index (both return -1 on invalid input). Indices use zero-based depth-first preorder and may change when topology changes; node 0 is the root. Multiple nodes may reference the same mesh. `exportNodeLocalMatrix(nodeIndex,float[] matrix)` and `exportNodeWorldMatrix(nodeIndex,float[] matrix)` write 16 row-major floats, using current generated or imported animated transforms. World matrices include the source root transform but exclude Model3D's separate global export controls. Matrices use column-vector multiplication, with translation at indices 3, 7 and 11. Invalid input leaves the array unchanged. This is read-only scene inspection, not a complete scene editor or automatic ChuGL scene importer.
 
+## Imported cameras and lights
+
+`cameras()` and `lights()` return component counts, or -1 for an unloaded
+model. `exportCamera(index, values)` and `exportLight(index, values)` return
+the component's node index, or -1 on invalid data, invalid output size or a
+missing or ambiguous node association. Output is unchanged on failure.
+
+- Camera output is 14 floats: local position XYZ, direction XYZ, up XYZ,
+  Assimp horizontal FOV in radians, aspect ratio, near and far clip
+  distances, and orthographic half-width.
+- Light output is 15 floats: Assimp light type (1 directional, 2 point,
+  3 spot, 4 ambient, 5 area), local position XYZ, direction XYZ, diffuse
+  RGB, constant/linear/quadratic attenuation coefficients, and inner and
+  outer spot angles in radians (zero for other types).
+
+After `ModelSceneBridge.bind(model)`, call `bindViewComponents()` to
+reconstruct the supported cameras and lights as children of the existing
+scene nodes. It returns 1 on success and exposes `cameras` and `lights`.
+The caller chooses the active camera. Clear or rebind the bridge after
+changing the source or replacing its scene. If a camera is in use by a
+`GScene`, switch to a replacement before clearing or rebinding.
+Failed component binding leaves the previous attachments in place.
+
+The bridge supports finite perspective and orthographic projections and
+directional, point and spot lights, up to 256 cameras and 256 lights.
+Perspective conversion uses the source aspect ratio when set and a 1:1
+fallback for interpreting the FOV otherwise. Point and spot lights use
+ChuGL's distance falloff and range defaults. Assimp attenuation
+coefficients remain available to callers. Ambient and area types fail the
+optional component binding.
+
+Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
+the `model-scene-copy` smoke group to also run the 14-check headless ChuGL
+probe. The ordinary native group does not require ChuGL.
+
 ## Material properties and optional ChuGL textures
 
 `exportMaterial(materialIndex,float[] properties)` writes exactly six normalized floats: base RGB, opacity, metallic, roughness. Base color falls back to diffuse, then white; opacity uses Assimp opacity if present, otherwise color alpha; metallic defaults to 0 and roughness to 1. Nonfinite data fails without writing; finite out-of-range components are clamped. `baseColorTextures(materialIndex)` counts base-color texture slots (diffuse fallback), or -1 for invalid material. It does not resolve or extract texture paths.
@@ -104,7 +139,7 @@ From the model directory, with both chugins installed and discoverable, run `chu
 
 ## Optional ChuGL scene bridge
 
-`exportNodeTRS(nodeIndex,float[] values)` writes ten floats: local XYZ translation, quaternion XYZW, XYZ scale, including the sampled imported pose overlay. Matrices with shear, perspective, near-zero scales or reconstruction error are rejected; exact matrix export remains available. `ModelSceneBridge.ck` reconstructs the node hierarchy using GGen and creates a separate GMesh and material bridge for each mesh attachment. The root can be attached to a ChuGL scene or positioned by the caller. Refresh updates local transforms and geometry after sampling an animation; rebind after topology/material changes, even when counts match. Limits: 4096 nodes and 4096 mesh attachments, plus the individual bridge limits. Instanced static meshes are copied, not shared; ambiguous imported skinned attachments remain unsupported. Meshes require triangles and normals. External base-color textures are attempted, embedded textures remain explicit. Camera, lights, morph targets, global Model3D controls and automatic framing are not reconstructed. Refresh is not globally transactional if a later geometry fails. Run `chuck chugl_scene.ck:path/to/model.glb` from this directory with both chugins. Upstream API signatures checked; native and graphical runtime validation pending.
+`exportNodeTRS(nodeIndex,float[] values)` writes ten floats: local XYZ translation, quaternion XYZW, XYZ scale, including the sampled imported pose overlay. Matrices with shear, perspective, near-zero scales or reconstruction error are rejected; exact matrix export remains available. `ModelSceneBridge.ck` reconstructs the node hierarchy using GGen and creates a separate GMesh and material bridge for each mesh attachment. The root can be attached to a ChuGL scene or positioned by the caller. Refresh updates local transforms and geometry after sampling an animation; rebind after topology/material changes, even when counts match. Limits: 4096 nodes and 4096 mesh attachments, plus the individual bridge limits. Instanced static meshes are copied, not shared; ambiguous imported skinned attachments remain unsupported. Meshes require triangles and normals. External base-color textures are attempted, embedded textures remain explicit. Camera and light reconstruction is opt-in via bindViewComponents(). Morph targets, global Model3D controls and automatic framing are excluded from the bridge. Refresh is not globally transactional if a later geometry fails. Run `chuck chugl_scene.ck:path/to/model.glb` from this directory with both chugins. Upstream API signatures checked; native and graphical runtime validation pending.
 
 ## Explicit animation playback controller
 
