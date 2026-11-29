@@ -7535,7 +7535,7 @@ check(b.save("nested-composition.svg"));
 check(a.loadEditable("nested-composition.svg"));
 check(a.compositionCount()==2);
 check(a.instanceComposition(secondNode)==1);
-check(!a.updateComposition(0,second));
+check(!a.updateComposition(0,secondNode));
 check(a.compositionCount()==2);
 check(!a.setEditableSvg("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='32' height='32' viewBox='0 0 32 32'><defs><g id='ckc0'><use xlink:href='#ckc0'/></g></defs><use xlink:href='#ckc0'/></svg>"));
 check(a.compositionCount()==2);
