@@ -656,6 +656,36 @@ CK_DLL_MFUN(vector_image_get_text) {
     try {auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));if(!s||!textMetadata(*s,t,f,size,weight,italic,x,y))t.clear();} catch(...) {t.clear();}
     RETURN->v_string=API->object->create_string(VM,t.c_str(),FALSE);
 }
+CK_DLL_MFUN(vector_image_text_font) {
+    std::string t,f;double size,x,y;int weight;bool italic;
+    try {auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));if(!s||!textMetadata(*s,t,f,size,weight,italic,x,y))f.clear();}catch(...){f.clear();}
+    RETURN->v_string=API->object->create_string(VM,f.c_str(),FALSE);
+}
+CK_DLL_MFUN(vector_image_text_typography) {
+    RETURN->v_int=0;
+    try {
+        auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::string t,f;double size,x,y;int weight;bool italic;
+        if(!s||!out||API->object->array_float_size(out)!=5||!textMetadata(*s,t,f,size,weight,italic,x,y))return;
+        double v[]={size,static_cast<double>(weight),italic?1.0:0.0,x,y};
+        for(int j=0;j<5;++j)API->object->array_float_set_idx(out,j,v[j]);
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_set_text_position) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);
+        auto *s=shapeAt(p,i);std::string t,f,d;double size,oldX,oldY;int weight;bool italic;
+        if(!s||!coord(x)||!coord(y)||!textMetadata(*s,t,f,size,weight,italic,oldX,oldY)||
+           !textOutline(t,f,size,weight,italic,x,y,d))return;
+        auto next=p->shapes;
+        if(!replaceAttribute(next[i],"d",d)||!replaceAttribute(next[i],"data-ck-typography",typography(size,weight,italic,x,y)))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_edit_text) {
     RETURN->v_int=0;
     try {
@@ -2703,6 +2733,20 @@ CK_DLL_MFUN(vector_image_node_bounds) {
         double v[]={b.x,b.y,b.width,b.height};
         for(int i=0;i<4;++i)API->object->array_float_set_idx(out,i,v[i]);
         RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_shift_selection) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        double dx=GET_NEXT_FLOAT(ARGS),dy=GET_NEXT_FLOAT(ARGS);
+        std::vector<size_t> ids;std::vector<RsvgRectangle> boxes;
+        if(!coord(dx)||!coord(dy)||!layoutSelection(p,a,API,ids,boxes))return;
+        auto next=p->shapes;
+        ShapeMatrix m{{1,0,0,1,dx,dy}};
+        for(auto i:ids)if(!transformSubtree(next[i],m))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
 CK_DLL_MFUN(vector_image_align_nodes) {
@@ -4956,6 +5000,25 @@ bool androidDocument(const VectorImageState *p,bool animated,double duration,std
     xml=o.str();return xml.size()<=16*1024*1024;
 }
 }
+// Dry-run the existing exporters without creating a destination file.
+CK_DLL_MFUN(vector_image_check_export) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto format=GET_NEXT_STRING_SAFE(ARGS);
+        double fps=GET_NEXT_FLOAT(ARGS),duration=GET_NEXT_FLOAT(ARGS);
+        std::string data;
+        if(!p||!p->canvasW)return;
+        if(format=="android")RETURN->v_int=androidDocument(p,false,0,data);
+        else if(format=="android-animated")RETURN->v_int=androidDocument(p,true,duration,data);
+        else if(format=="lottie")RETURN->v_int=lottieDocument(p,fps,duration,data);
+        else if(format=="tgs"){
+            std::vector<unsigned char> bytes;
+            RETURN->v_int=p->canvasW==512&&p->canvasH==512&&duration<=3&&
+                lottieDocument(p,60,duration,data)&&lottieGzip(data,bytes)&&bytes.size()<=65536;
+        }
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_export_android) {
     RETURN->v_int=0;
     try {
@@ -5101,6 +5164,35 @@ CK_DLL_MFUN(vector_image_export_raster_animation) {
         double start=GET_NEXT_FLOAT(ARGS),step=GET_NEXT_FLOAT(ARGS);
         auto count=GET_NEXT_INT(ARGS),loops=GET_NEXT_INT(ARGS),quality=GET_NEXT_INT(ARGS);
         RETURN->v_int=exportRasterAnimation(p,path,w,h,start,step,count,loops,quality);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_render_selection_at) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);double t=GET_NEXT_FLOAT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->canvasW||!a||w<1||w>4096||h<1||h>4096||!std::isfinite(t)||t<0||t>1e9)return;
+        auto n=API->object->array_int_size(a);if(n<1||n>256)return;
+        std::vector<size_t> ids;
+        for(t_CKINT j=0;j<n;++j){
+            auto i=API->object->array_int_get_idx(a,j);
+            if(i<0||static_cast<size_t>(i)>=p->shapes.size()||std::find(ids.begin(),ids.end(),static_cast<size_t>(i))!=ids.end())return;
+            ids.push_back(static_cast<size_t>(i));
+        }
+        std::sort(ids.begin(),ids.end());
+        std::vector<std::string> items;auto defs=p->gradients;auto masks=p->masks;size_t budget=0,total=0;
+        for(auto i:ids){
+            std::string out;
+            if(!sampleNode(p,p->shapes[i],t,0,budget,out,defs,masks)||out.size()>16*1024*1024-total)return;
+            total+=out.size();if(!out.empty())items.push_back(std::move(out));
+        }
+        auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,defs,masks,{});
+        if(svg.empty())return;
+        Handle handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
+        if(!handle)return;
+        auto surface=p->rasterize(static_cast<int>(w),static_cast<int>(h),handle.get());
+        RETURN->v_int=temporalPng(surface.get(),path);
     }catch(...){}
 }
 CK_DLL_MFUN(vector_image_render_at) {
@@ -5276,6 +5368,19 @@ CK_DLL_MFUN(vector_image_add_embedded_image) {
         RETURN->v_int=p->addShape(o.str());
     }catch(...) {}
 }
+CK_DLL_MFUN(vector_image_set_image_rect) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        auto *s=shapeAt(p,i);
+        if(!s||shapeTag(*s)!="image"||!coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0)return;
+        auto next=p->shapes;
+        const char *keys[]={"x","y","width","height"};double values[]={x,y,w,h};
+        for(int j=0;j<4;++j){auto o=svgStream();o<<values[j];if(!replaceAttribute(next[i],keys[j],o.str()))return;}
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_replace_embedded_image) {
     RETURN->v_int=0;
     try {
@@ -5338,6 +5443,29 @@ bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,i
     }
     return canonicalPath(o.str(),d);
 }
+}
+// Inspect exact visible RGB frequencies before passing a palette to tracePixels.
+CK_DLL_MFUN(vector_image_detect_palette) {
+    RETURN->v_int=-1;
+    try {
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto threshold=GET_NEXT_INT(ARGS);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!a||!out||threshold<0||threshold>255)return;
+        auto n=API->object->array_int_size(a),capacity=API->object->array_int_size(out);
+        if(n<4||n%4||n>4194304||capacity<1||capacity>256)return;
+        std::map<int,int> frequencies;
+        for(t_CKINT i=0;i<n;i+=4) {
+            int v[4];
+            for(int c=0;c<4;++c){auto z=API->object->array_int_get_idx(a,i+c);if(z<0||z>255)return;v[c]=static_cast<int>(z);}
+            if(v[3]&&v[3]>=threshold)++frequencies[(v[0]<<16)|(v[1]<<8)|v[2]];
+        }
+        std::vector<std::pair<int,int>> colors(frequencies.begin(),frequencies.end());
+        std::sort(colors.begin(),colors.end(),[](const auto &x,const auto &y){return x.second!=y.second?x.second>y.second:x.first<y.first;});
+        auto count=std::min(static_cast<size_t>(capacity),colors.size());
+        for(size_t j=0;j<static_cast<size_t>(capacity);++j)API->object->array_int_set_idx(out,j,j<count?colors[j].first:-1);
+        RETURN->v_int=static_cast<t_CKINT>(count);
+    }catch(...){}
 }
 CK_DLL_MFUN(vector_image_trace_pixels) {
     RETURN->v_int=0;
@@ -5681,6 +5809,15 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","alpha");
     QUERY->add_mfun(QUERY,vector_image_get_text,"string","getText");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_text_font,"string","textFont");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_text_typography,"int","getTextTypography");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,vector_image_set_text_position,"int","setTextPosition");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
     QUERY->add_mfun(QUERY,vector_image_edit_text,"int","editText");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"string","text");
@@ -6033,6 +6170,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_check_export,"int","checkExport");
+    QUERY->add_arg(QUERY,"string","format");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"float","duration");
     QUERY->add_mfun(QUERY,vector_image_export_android,"int","exportAndroidVector");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_export_android_animated,"int","exportAndroidAnimatedVector");
@@ -6060,6 +6201,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"int","loops");
     QUERY->add_arg(QUERY,"int","quality");
+    QUERY->add_mfun(QUERY,vector_image_render_selection_at,"int","renderSelectionAt");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","seconds");
+    QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_mfun(QUERY,vector_image_render_at,"int","renderAt");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","width");
@@ -6111,6 +6258,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_node_bounds,"int","getNodeBounds");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"float[]","bounds");
+    QUERY->add_mfun(QUERY,vector_image_shift_selection,"int","shiftSelection");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"float","dx");
+    QUERY->add_arg(QUERY,"float","dy");
     QUERY->add_mfun(QUERY,vector_image_align_nodes,"int","alignNodes");
     QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_arg(QUERY,"int","axis");
@@ -6192,11 +6343,21 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_set_image_rect,"int","setImageRect");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
     QUERY->add_mfun(QUERY,vector_image_replace_embedded_image,"int","replaceEmbeddedImage");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","pixelWidth");
     QUERY->add_arg(QUERY,"int","pixelHeight");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_mfun(QUERY,vector_image_detect_palette,"int","detectTracePalette");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"int","alphaThreshold");
+    QUERY->add_arg(QUERY,"int[]","colors");
     QUERY->add_mfun(QUERY,vector_image_trace_pixels,"int","tracePixels");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");

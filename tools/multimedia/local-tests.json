@@ -10,6 +10,7 @@
     "vector-path-morph-curves",
     "vector-bezier-curve-persistence",
     "vector-motion-path",
-    "vector-hierarchy-precompose"
+    "vector-hierarchy-precompose",
+    "vector-integration-recovery"
   ]
 }

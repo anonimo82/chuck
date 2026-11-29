@@ -164,3 +164,11 @@ Curve files accept optional six fields after the mode: `enterActive enterX enter
 ### Hierarchical precomposition
 
 `precomposeNodes(int[] parent, int[] selected)` snapshots an arbitrary nonempty selection of siblings in original document order. Empty parent selects the root. Duplicate or invalid indices and locked hierarchies are rejected. The source remains unchanged; the new composition is in parent-local coordinates and can be instantiated with existing timing controls. Returns its ID or -1.
+
+### Integration recovery
+
+`textFont(index)` returns the stored font family (empty on failure). `getTextTypography(index, float[] values)` fills exactly five values: size, weight, italic flag, local x, local y. `setTextPosition(index,x,y)` regenerates the outlines at the new local position. `setImageRect(index,x,y,width,height)` changes the embedded image geometry without replacing its pixels.
+
+`detectTracePalette(int[] pixels,int alphaThreshold,int[] colors)` returns the number of exact visible RGB colors written, up to the output capacity (1–256); frequency descending, RGB ascending on ties, unused entries -1; invalid input returns -1. Pass only populated entries to tracePixels. No adaptive quantization.
+
+`shiftSelection(int[] indices,float dx,float dy)` translates distinct root objects atomically. `renderSelectionAt(path,width,height,seconds,int[] indices)` renders selected root objects in document order, without changing the source or overwriting files. `checkExport(format,fps,duration)` dry-runs android, android-animated, lottie or tgs; returns 1 on compatibility and 0 otherwise, without writing files. No detailed diagnostic yet. External image links and remaining resource/tracing/export capabilities are not covered by this increment.
