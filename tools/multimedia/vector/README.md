@@ -202,3 +202,14 @@ All operations are synchronous and not real-time safe. Image placement, original
 - `relinkPng(index,path)`: atomically associate and import a different PNG; empty path detaches an existing association without changing its pixels. Existing embedded replacement APIs retain the source association; use relinkPng to change or detach it. Refresh only trusted document sources.
 
 56 regression checks for these methods, plus 19 contour checks; Windows runtime validation pending. No additional dependencies or CI.
+
+## Font and interoperability recovery (GLX-23.09/.12, GLX-26, GLX-27)
+
+- `replaceSharedFont(oldFamily,newFamily)`: regenerate editable text outlines matching the family in shapes, nested groups and composition definitions; returns number changed or -1 on failure. Uses installed fonts and existing Pango resolution, not a separate font registry.
+- `importVectorEmoji(path,x,y,width,height)`: import local SVG compatible with the editable parser as a positioned group; rejects resource definitions, raster images and use instances. No online catalog.
+- `exportDiagnostic` / `checkExport`: add svg, png, smil, gif, webp and sequence preflight at document dimensions; endpoint sampling is not full encoder validation.
+- `exportFrameAt(width,height,background,time,pixels)`: sample at seconds, composite over packed RGB background, output opaque RGBA suitable for VideoWriter.appendFrame.
+- Lottie/TGS: static absolute M/L/Q/C/Z paths (including subpaths), native linear independent XY scale via merged key times. No native path morph or nonlinear scale in this increment.
+- Android Vector Drawable and Animated Vector Drawable: static object opacity multiplied into a single visible paint; simultaneous visible fill and stroke with partial object opacity remain unsupported.
+
+42 new smoke checks plus JSON, gzip, XML and video-file assertions. Local retains the 75 pending checks from #397. No new dependencies or CI. Windows validation pending.

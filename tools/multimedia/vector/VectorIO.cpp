@@ -4767,6 +4767,33 @@ CK_DLL_MFUN(vector_image_set_editable_svg) {
         RETURN->v_int=adoptEditable(p,svg);
     } catch(...) {}
 }
+// Import a local, self-contained vector icon/emoji without replacing the document.
+CK_DLL_MFUN(vector_image_import_vector_emoji) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->canvasW||!coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0)return;
+        std::ifstream in(path,std::ios::binary|std::ios::ate);
+        if(!in)return;
+        auto n=in.tellg();
+        if(n<=0||n>16*1024*1024)return;
+        std::string svg(static_cast<size_t>(n),'\0');
+        in.seekg(0);
+        if(!in.read(svg.data(),static_cast<std::streamsize>(n)))return;
+        EditableParser parser{svg};int sw=0,sh=0;std::vector<std::string> items;
+        if(!parser.parse(sw,sh,items)||sw<=0||sh<=0||items.empty()||
+           !parser.defs.empty()||!parser.maskDefs.empty()||!parser.compositionDefs.empty())return;
+        for(const auto &item:items)
+            if(hasLockedLayer(item)||item.find("<image ")!=std::string::npos||item.find("<use ")!=std::string::npos)return;
+        std::string group="<g>";
+        for(const auto &item:items)group+=item;
+        group+="</g>";
+        ShapeMatrix m{{w/sw,0,0,h/sh,x,y}};
+        if(!writeLocalTransform(group,m))return;
+        RETURN->v_int=p->addShape(std::move(group));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_load_editable) {
     RETURN->v_int=0;
     try {
@@ -4876,12 +4903,85 @@ bool lottieCurve(std::ostringstream &o,const keyframes::Curve &c,double fps,doub
     }
     o<<"]}";return true;
 }
+// SVG absolute line/quadratic/cubic segments to Lottie relative Bezier handles.
+bool lottiePathShapes(std::ostringstream &o,const std::string &node) {
+    std::string raw;std::vector<PathSub> subs;
+    if(!shapeAttribute(node,"d",raw)||!readPathSubs(raw,subs))return false;
+    using Point=std::array<double,2>;
+    bool first=true;
+    for(const auto &sub:subs) {
+        if(sub.segments.empty())continue;
+        std::vector<Point> vertices{{sub.x,sub.y}},incoming{{0,0}},outgoing{{0,0}};
+        for(const auto &seg:sub.segments) {
+            auto n=segmentArity(seg.cmd);
+            double x=seg.v[n-2],y=seg.v[n-1];
+            Point a{{0,0}},b{{0,0}};
+            if(seg.cmd=='Q') {
+                a={{(seg.v[0]-seg.startX)*2/3,(seg.v[1]-seg.startY)*2/3}};
+                b={{(seg.v[0]-x)*2/3,(seg.v[1]-y)*2/3}};
+            } else if(seg.cmd=='C') {
+                a={{seg.v[0]-seg.startX,seg.v[1]-seg.startY}};
+                b={{seg.v[2]-x,seg.v[3]-y}};
+            }
+            outgoing.back()=a;
+            vertices.push_back({{x,y}});incoming.push_back(b);outgoing.push_back({{0,0}});
+        }
+        if(sub.closed&&vertices.size()>2&&vertices.front()==vertices.back()) {
+            incoming.front()=incoming.back();
+            vertices.pop_back();incoming.pop_back();outgoing.pop_back();
+        }
+        if(!first)o<<',';first=false;
+        auto points=[&](const std::vector<Point> &values) {
+            o<<'[';
+            for(size_t j=0;j<values.size();++j){if(j)o<<',';o<<'['<<values[j][0]<<','<<values[j][1]<<']';}
+            o<<']';
+        };
+        o<<"{\"ty\":\"sh\",\"ks\":{\"a\":0,\"k\":{\"i\":";points(incoming);
+        o<<",\"o\":";points(outgoing);o<<",\"v\":";points(vertices);
+        o<<",\"c\":"<<(sub.closed?"true":"false")<<"}}}";
+    }
+    return !first;
+}
+// Exact native paired scale keys for linear curves, including independent key times.
+bool lottieScale(std::ostringstream &o,const keyframes::Curve *x,const keyframes::Curve *y,double fps,double duration) {
+    std::vector<double> times{0,duration};
+    for(const auto *c:{x,y})if(c) {
+        if(c->keys.empty())return false;
+        for(size_t j=0;j<c->keys.size();++j) {
+            const auto &k=c->keys[j];
+            if(k.time>duration||!coord(k.value)||k.value<=0)return false;
+            if(j+1<c->keys.size()&&(k.outgoing!=keyframes::Mode::Linear||k.exit.active||c->keys[j+1].enter.active))return false;
+            times.push_back(k.time);
+        }
+    }
+    std::sort(times.begin(),times.end());
+    times.erase(std::unique(times.begin(),times.end()),times.end());
+    if(times.size()>4096)return false;
+    auto pair=[&](double t) {
+        double a=1,b=1;
+        if((x&&!x->sample(t,a))||(y&&!y->sample(t,b))||!coord(a)||!coord(b)||a<=0||b<=0)return false;
+        o<<'['<<a*100<<','<<b*100<<']';return true;
+    };
+    o<<"{\"a\":1,\"k\":[";
+    for(size_t j=0;j<times.size();++j) {
+        if(j)o<<',';
+        o<<"{\"t\":"<<times[j]*fps<<",\"s\":";
+        if(!pair(times[j]))return false;
+        if(j+1<times.size()) {
+            o<<",\"e\":";
+            if(!pair(times[j+1]))return false;
+            o<<",\"o\":{\"x\":[0.3333333333333333,0.3333333333333333],\"y\":[0.3333333333333333,0.3333333333333333]},\"i\":{\"x\":[0.6666666666666667,0.6666666666666667],\"y\":[0.6666666666666667,0.6666666666666667]}";
+        }
+        o<<'}';
+    }
+    o<<"]}";return true;
+}
 bool lottieLayer(const std::string &node,size_t index,double fps,double duration,std::string &out) {
     auto tag=shapeTag(node);std::vector<double> v;ShapePaint paint;ShapeMatrix m;
     std::string tmp;
-    if(tag!="rect"&&tag!="circle"&&tag!="polygon"&&tag!="line")return false;
+    if(tag!="rect"&&tag!="circle"&&tag!="polygon"&&tag!="line"&&tag!="path")return false;
     if(shapeAttribute(node,"mask",tmp)||shapeAttribute(node,"clip-path",tmp)||
-       !parseGeometry(node,v)||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
+       (tag!="path"&&!parseGeometry(node,v))||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
        !validPaint(paint[0])||!validPaint(paint[2])||!validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5]))return false;
     // Decompose only orthogonal affine transforms; reject shear/reflection.
     const double sx=std::hypot(m[0],m[1]),sy=std::hypot(m[2],m[3]);
@@ -4895,9 +4995,8 @@ bool lottieLayer(const std::string &node,size_t index,double fps,double duration
         animated[k]=true;
     }
     // Separate dimensions permit native independently timed X/Y curves.
-    // Animated scale is not representable as independent dimensions here.
-    if(animated[3]||animated[4])return false;
-    if((animated[0]||animated[1]||animated[2])&&(m[0]!=1||m[1]!=0||m[2]!=0||m[3]!=1||m[4]!=0||m[5]!=0))return false;
+    // Scale uses paired keys with the union of the two linear timelines.
+    if((animated[0]||animated[1]||animated[2]||animated[3]||animated[4])&&(m[0]!=1||m[1]!=0||m[2]!=0||m[3]!=1||m[4]!=0||m[5]!=0))return false;
     auto o=svgStream();
     o<<"{\"ddd\":0,\"ind\":"<<index<<",\"ty\":4,\"nm\":\"Shape "<<index<<"\",\"sr\":1,\"ks\":{\"a\":";
     lottiePair(o,0,0);o<<",\"p\":";
@@ -4908,11 +5007,16 @@ bool lottieLayer(const std::string &node,size_t index,double fps,double duration
         if(animated[1]){if(!lottieCurve(o,curves[1],fps,1,duration))return false;}else lottieScalar(o,0);
         o<<'}';
     }else lottiePair(o,m[4],m[5]);
-    o<<",\"s\":";lottiePair(o,sx*100,sy*100);
+    o<<",\"s\":";
+    if(animated[3]||animated[4]){
+        if(!lottieScale(o,animated[3]?&curves[3]:nullptr,animated[4]?&curves[4]:nullptr,fps,duration))return false;
+    }else lottiePair(o,sx*100,sy*100);
     o<<",\"r\":";if(animated[2]){if(!lottieCurve(o,curves[2],fps,1,duration))return false;}else lottieScalar(o,rot);
     o<<",\"o\":";if(animated[5]){if(!lottieCurve(o,curves[5],fps,100,duration))return false;}else lottieScalar(o,paint[5]*100);
     o<<"},\"shapes\":[";
-    if(tag=="rect"){
+    if(tag=="path"){
+        if(!lottiePathShapes(o,node))return false;
+    }else if(tag=="rect"){
         if(v[2]<=0||v[3]<=0)return false;
         o<<"{\"ty\":\"rc\",\"d\":1,\"p\":";lottiePair(o,v[0]+v[2]/2,v[1]+v[3]/2);
         o<<",\"s\":";lottiePair(o,v[2],v[3]);o<<",\"r\":";lottieScalar(o,0);o<<'}';
@@ -4997,7 +5101,9 @@ bool androidNode(const std::string &node,size_t index,double duration,bool anima
     if(tag=="g"||tag=="use"||tag=="image"||shapeAttribute(node,"mask",tmp)||shapeAttribute(node,"clip-path",tmp)||
        !androidPath(node,data)||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
        !readAdvancedPaint(node,advanced)||!validPaint(paint[0])||!validPaint(paint[2])||
-       !validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5])||paint[5]!=1)return false;
+       !validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5]))return false;
+    // Flatten object opacity only when at most one paint contributes.
+    if(paint[5]!=1&&paint[0]>=0&&paint[2]>=0&&paint[1]>0&&paint[3]>0)return false;
     double sx=std::hypot(m[0],m[1]),sy=std::hypot(m[2],m[3]);
     if(sx<=0||sy<=0||m[0]*m[3]-m[1]*m[2]<=0||
        std::abs(m[0]*m[2]+m[1]*m[3])>1e-8*sx*sy)return false;
@@ -5026,11 +5132,11 @@ bool androidNode(const std::string &node,size_t index,double duration,bool anima
     o<<"<group android:name=\"group"<<index<<"\" android:translateX=\""<<base[0]<<"\" android:translateY=\""<<base[1]
      <<"\" android:rotation=\""<<base[2]<<"\" android:scaleX=\""<<base[3]<<"\" android:scaleY=\""<<base[4]<<"\">";
     o<<"<path android:pathData=\""<<data<<"\" android:fillType=\""<<(advanced[0]==1?"evenOdd":"nonZero")<<"\"";
-    if(paint[0]>=0)o<<" android:fillColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[0]))<<"\" android:fillAlpha=\""<<paint[1]<<"\"";
+    if(paint[0]>=0)o<<" android:fillColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[0]))<<"\" android:fillAlpha=\""<<(paint[1]*paint[5])<<"\"";
     else o<<" android:fillColor=\"#00000000\"";
     if(paint[2]>=0){
         if(!coord(paint[4])||paint[4]<=0)return false;
-        o<<" android:strokeColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[2]))<<"\" android:strokeAlpha=\""<<paint[3]
+        o<<" android:strokeColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[2]))<<"\" android:strokeAlpha=\""<<(paint[3]*paint[5])
          <<"\" android:strokeWidth=\""<<paint[4]<<"\" android:strokeLineCap=\""<<lineCaps[int(advanced[1])]
          <<"\" android:strokeLineJoin=\""<<lineJoins[int(advanced[2])]<<"\" android:strokeMiterLimit=\""<<advanced[3]<<"\"";
     }
@@ -5071,6 +5177,27 @@ const char *exportDiagnostic(const VectorImageState *p,const std::string &format
         std::vector<unsigned char> bytes;
         if(!lottieGzip(data,bytes))return "compression-failed";
         return bytes.size()<=65536?"ok":"size-limit";
+    }
+    if(format=="svg")return p->markup.empty()?"invalid-document":"ok";
+    if(format=="png")return sampledHandle(p,0)?"ok":"unsupported-content";
+    if(format=="smil"||format=="gif"||format=="webp"||format=="sequence") {
+        if(!std::isfinite(fps)||fps<=0||!std::isfinite(duration)||duration<=0)
+            return "invalid-timing";
+        double frames=std::ceil(fps*duration);
+        if(!std::isfinite(frames)||frames<1||frames>(format=="sequence"?4096:512))
+            return "frame-limit";
+        if(format=="smil"&&duration>86400)return "invalid-duration";
+        if(format=="gif"||format=="webp") {
+            if(frames<2)return "frame-limit";
+            double step=1.0/fps;
+            if(step<(format=="gif"?0.01:0.001)||step>60)return "invalid-timing";
+            if(static_cast<double>(p->canvasW)*p->canvasH*frames>16777216)return "pixel-limit";
+        }
+        if(format=="sequence"&&!temporalRange(p->canvasW,p->canvasH,0,1.0/fps,static_cast<t_CKINT>(frames)))
+            return "pixel-or-timing-limit";
+        // Parameter preflight only: validate endpoints, not every sampled frame or encoder.
+        if(!sampledHandle(p,0)||!sampledHandle(p,(frames-1)/fps))return "unsupported-content-or-timing";
+        return "ok";
     }
     return "unknown-format";
 }
@@ -5484,6 +5611,41 @@ bool embeddedPngFile(const std::string &path,std::string &uri) {
 }
 }
 // Shared PNG resources reuse the existing acyclic composition table.
+namespace {
+// Change a shared font family in every editable text outline, including nested definitions.
+bool replaceTextFamily(std::string &node,const std::string &oldFamily,const std::string &newFamily,size_t &changed) {
+    if(shapeTag(node)=="g") {
+        std::vector<std::string> children;
+        if(!groupChildren(node,children))return false;
+        for(auto &child:children)if(!replaceTextFamily(child,oldFamily,newFamily,changed))return false;
+        node=packGroup(children,node);
+        return true;
+    }
+    std::string marker;
+    if(!shapeAttribute(node,"data-ck-font",marker))return true;
+    std::string text,family,d;double size,x,y;int weight;bool italic;
+    if(!textMetadata(node,text,family,size,weight,italic,x,y))return false;
+    if(family!=oldFamily)return true;
+    if(!textOutline(text,newFamily,size,weight,italic,x,y,d)||
+       !replaceAttribute(node,"d",d)||!replaceAttribute(node,"data-ck-font",textHex(newFamily)))return false;
+    ++changed;return true;
+}
+}
+CK_DLL_MFUN(vector_image_replace_shared_font) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);auto oldFamily=GET_NEXT_STRING_SAFE(ARGS);auto newFamily=GET_NEXT_STRING_SAFE(ARGS);
+        if(!sharedUnlocked(p)||oldFamily.empty()||newFamily.empty()||oldFamily.size()>256||newFamily.size()>256||
+           !g_utf8_validate(oldFamily.c_str(),static_cast<gssize>(oldFamily.size()),nullptr)||
+           !g_utf8_validate(newFamily.c_str(),static_cast<gssize>(newFamily.size()),nullptr))return;
+        auto next=p->shapes,defs=p->compositions;size_t changed=0;
+        for(auto *items:{&next,&defs})for(auto &node:*items)
+            if(!replaceTextFamily(node,oldFamily,newFamily,changed))return;
+        if(!changed){RETURN->v_int=0;return;}
+        if(p->replaceDocument(p->canvasW,p->canvasH,std::move(next),p->gradients,p->masks,&defs))
+            RETURN->v_int=static_cast<t_CKINT>(changed);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_create_shared_png) {
     RETURN->v_int=-1;
     try {
@@ -5941,6 +6103,37 @@ CK_DLL_MFUN(vector_image_export_frame) {
         if(!p||!a||w<1||h<1||w>4096||h>4096||w*h>4194304||
            rgb<0||rgb>0xffffff||API->object->array_int_size(a)!=w*h*4) return;
         auto surface=p->rasterize(w,h);
+        if(!surface) return;
+        auto *data=cairo_image_surface_get_data(surface.get());
+        int stride=cairo_image_surface_get_stride(surface.get());
+        if(!data) return;
+        for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
+            uint32_t v; std::memcpy(&v,data+static_cast<size_t>(y)*stride+x*4,4);
+            unsigned alpha=v>>24;
+            size_t i=(static_cast<size_t>(y)*w+x)*4;
+            for(int c=0;c<3;++c) {
+                unsigned q=(v>>(16-8*c))&255;
+                unsigned bg=(rgb>>(16-8*c))&255;
+                // Cairo channels are already premultiplied by alpha.
+                API->object->array_int_set_idx(a,i+c,std::min(255u,q+(bg*(255-alpha)+127)/255));
+            }
+            API->object->array_int_set_idx(a,i+3,255);
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_export_frame_at) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS),rgb=GET_NEXT_INT(ARGS);
+        double t=GET_NEXT_FLOAT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!a||w<1||h<1||w>4096||h>4096||w*h>4194304||
+           rgb<0||rgb>0xffffff||API->object->array_int_size(a)!=w*h*4) return;
+        auto sampled=sampledHandle(p,t);
+        if(!sampled)return;
+        auto surface=p->rasterize(w,h,sampled.get());
         if(!surface) return;
         auto *data=cairo_image_surface_get_data(surface.get());
         int stride=cairo_image_surface_get_stride(surface.get());
@@ -6646,6 +6839,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_set_editable_svg,"int","setEditableSvg");
     QUERY->add_arg(QUERY,"string","svg");
+    QUERY->add_mfun(QUERY,vector_image_import_vector_emoji,"int","importVectorEmoji");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
     QUERY->add_mfun(QUERY,vector_image_load_editable,"int","loadEditable");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_save,"int","save");
@@ -6681,6 +6880,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_replace_shared_font,"int","replaceSharedFont");
+    QUERY->add_arg(QUERY,"string","oldFamily");
+    QUERY->add_arg(QUERY,"string","newFamily");
     QUERY->add_mfun(QUERY,vector_image_create_shared_png,"int","createSharedPng");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","width");
@@ -6772,6 +6974,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","height");
     QUERY->add_arg(QUERY,"int","channels");
     QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,vector_image_export_frame_at,"int","exportFrameAt");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","background");
+    QUERY->add_arg(QUERY,"float","time");
+    QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_mfun(QUERY,vector_image_export_frame,"int","exportFrame");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");

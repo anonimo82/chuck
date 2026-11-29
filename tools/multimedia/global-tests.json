@@ -215,6 +215,7 @@
     "vector-integration-recovery",
     "vector-integration-recovery-next",
     "vector-trace-contour-recovery",
-    "vector-shared-linked-recovery"
+    "vector-shared-linked-recovery",
+    "vector-font-interop-recovery"
   ]
 }
