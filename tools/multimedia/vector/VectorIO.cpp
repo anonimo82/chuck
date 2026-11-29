@@ -2101,6 +2101,101 @@ bool transformAt(std::vector<std::string> &items,const std::vector<t_CKINT> &pat
     items[i]=packGroup(children,items[i]); return true;
 }
 }
+namespace {
+// Bounds in document coordinates, using the same SVG renderer as export.
+bool layoutBounds(const VectorImageState *p,const std::string &node,RsvgRectangle &bounds) {
+    auto svg=VectorImageState::document(p->canvasW,p->canvasH,{node},p->gradients,p->masks,p->compositions);
+    if(svg.empty())return false;
+    Handle h(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
+    if(!h)return false;
+    RsvgRectangle viewport{0,0,double(p->canvasW),double(p->canvasH)},ink{},logical{};
+    if(!rsvg_handle_get_geometry_for_layer(h.get(),nullptr,&viewport,&ink,&logical,nullptr))return false;
+    bounds=ink;
+    return coord(ink.x)&&coord(ink.y)&&coord(ink.width)&&coord(ink.height)&&ink.width>=0&&ink.height>=0&&(ink.width>0||ink.height>0);
+}
+bool layoutSelection(const VectorImageState *p,Chuck_DL_Api::ArrayInt a,CK_DL_API API,std::vector<size_t> &indices,std::vector<RsvgRectangle> &bounds) {
+    if(!p||!p->canvasW||!a)return false;
+    auto n=API->object->array_int_size(a);
+    if(n<1||n>256)return false;
+    for(t_CKINT j=0;j<n;++j) {
+        auto i=API->object->array_int_get_idx(a,j);
+        if(i<0||static_cast<size_t>(i)>=p->shapes.size()||hasLockedLayer(p->shapes[i])||
+            std::find(indices.begin(),indices.end(),static_cast<size_t>(i))!=indices.end())return false;
+        RsvgRectangle box;
+        if(!layoutBounds(p,p->shapes[i],box))return false;
+        indices.push_back(static_cast<size_t>(i));bounds.push_back(box);
+    }
+    return true;
+}
+double layoutStart(const RsvgRectangle &b,int axis) {return axis?b.y:b.x;}
+double layoutSize(const RsvgRectangle &b,int axis) {return axis?b.height:b.width;}
+bool layoutShift(std::string &node,int axis,double delta) {
+    if(!coord(delta))return false;
+    ShapeMatrix m{{1,0,0,1,axis?0:delta,axis?delta:0}};
+    return transformSubtree(node,m);
+}
+}
+CK_DLL_MFUN(vector_image_node_bounds) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;std::string node;RsvgRectangle b;
+        if(!p||!p->canvasW||!out||API->object->array_float_size(out)!=4||
+            !hierarchyPath(a,API,path)||!nodeAt(p->shapes,path,0,node)||!layoutBounds(p,node,b))return;
+        double v[]={b.x,b.y,b.width,b.height};
+        for(int i=0;i<4;++i)API->object->array_float_set_idx(out,i,v[i]);
+        RETURN->v_int=1;
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_align_nodes) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto axis=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS),reference=GET_NEXT_INT(ARGS);
+        std::vector<size_t> ids;std::vector<RsvgRectangle> boxes;
+        if(axis<0||axis>1||mode<0||mode>2||reference<0||reference>1||!layoutSelection(p,a,API,ids,boxes))return;
+        double lo=0,hi=axis?p->canvasH:p->canvasW;
+        if(reference==1) {
+            lo=layoutStart(boxes[0],axis);hi=lo+layoutSize(boxes[0],axis);
+            for(const auto &b:boxes){lo=std::min(lo,layoutStart(b,axis));hi=std::max(hi,layoutStart(b,axis)+layoutSize(b,axis));}
+        }
+        const double fraction=mode*0.5,target=lo+(hi-lo)*fraction;
+        auto next=p->shapes;
+        for(size_t j=0;j<ids.size();++j)
+            if(!layoutShift(next[ids[j]],axis,target-layoutStart(boxes[j],axis)-fraction*layoutSize(boxes[j],axis)))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_distribute_nodes) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto axis=GET_NEXT_INT(ARGS),reference=GET_NEXT_INT(ARGS);
+        std::vector<size_t> ids;std::vector<RsvgRectangle> boxes;
+        if(axis<0||axis>1||reference<0||reference>1||!layoutSelection(p,a,API,ids,boxes)||ids.size()<2)return;
+        std::vector<size_t> order;
+        for(size_t j=0;j<ids.size();++j)order.push_back(j);
+        std::stable_sort(order.begin(),order.end(),[&](size_t a,size_t b){return layoutStart(boxes[a],axis)<layoutStart(boxes[b],axis);});
+        double lo=0,hi=axis?p->canvasH:p->canvasW,total=0;
+        if(reference==1) {
+            lo=layoutStart(boxes[order.front()],axis);hi=lo;
+            for(const auto &b:boxes)hi=std::max(hi,layoutStart(b,axis)+layoutSize(b,axis));
+        }
+        for(const auto &b:boxes)total+=layoutSize(b,axis);
+        double gap=(hi-lo-total)/(ids.size()-1),pos=lo;
+        if(!coord(gap)||gap<0)return;
+        auto next=p->shapes;
+        for(auto j:order) {
+            if(!layoutShift(next[ids[j]],axis,pos-layoutStart(boxes[j],axis)))return;
+            pos+=layoutSize(boxes[j],axis)+gap;
+        }
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_transform_node) {
     RETURN->v_int=0;
     try {
@@ -3926,6 +4021,18 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","parent");
     QUERY->add_arg(QUERY,"int","position");
     QUERY->add_arg(QUERY,"int","copy");
+    QUERY->add_mfun(QUERY,vector_image_node_bounds,"int","getNodeBounds");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"float[]","bounds");
+    QUERY->add_mfun(QUERY,vector_image_align_nodes,"int","alignNodes");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"int","axis");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","reference");
+    QUERY->add_mfun(QUERY,vector_image_distribute_nodes,"int","distributeNodes");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"int","axis");
+    QUERY->add_arg(QUERY,"int","reference");
     QUERY->add_mfun(QUERY,vector_image_transform_node,"int","transformNode");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"float[]","matrix");
