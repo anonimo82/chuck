@@ -212,6 +212,7 @@
     "vector-bezier-curve-persistence",
     "vector-motion-path",
     "vector-hierarchy-precompose",
-    "vector-integration-recovery"
+    "vector-integration-recovery",
+    "vector-integration-recovery-next"
   ]
 }
