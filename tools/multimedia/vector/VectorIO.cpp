@@ -5153,6 +5153,35 @@ CK_DLL_MFUN(vector_image_export_raster_animation) {
         RETURN->v_int=exportRasterAnimation(p,path,w,h,start,step,count,loops,quality);
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_render_selection_at) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);double t=GET_NEXT_FLOAT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!p||!p->canvasW||!a||w<1||w>4096||h<1||h>4096||!std::isfinite(t)||t<0||t>1e9)return;
+        auto n=API->object->array_int_size(a);if(n<1||n>256)return;
+        std::vector<size_t> ids;
+        for(t_CKINT j=0;j<n;++j){
+            auto i=API->object->array_int_get_idx(a,j);
+            if(i<0||static_cast<size_t>(i)>=p->shapes.size()||std::find(ids.begin(),ids.end(),static_cast<size_t>(i))!=ids.end())return;
+            ids.push_back(static_cast<size_t>(i));
+        }
+        std::sort(ids.begin(),ids.end());
+        std::vector<std::string> items;auto defs=p->gradients;auto masks=p->masks;size_t budget=0,total=0;
+        for(auto i:ids){
+            std::string out;
+            if(!sampleNode(p,p->shapes[i],t,0,budget,out,defs,masks)||out.size()>16*1024*1024-total)return;
+            total+=out.size();if(!out.empty())items.push_back(std::move(out));
+        }
+        auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,defs,masks,{});
+        if(svg.empty())return;
+        Handle handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
+        if(!handle)return;
+        auto surface=p->rasterize(static_cast<int>(w),static_cast<int>(h),handle.get());
+        RETURN->v_int=temporalPng(surface.get(),path);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_render_at) {
     RETURN->v_int=0;
     try {
@@ -6142,6 +6171,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"int","loops");
     QUERY->add_arg(QUERY,"int","quality");
+    QUERY->add_mfun(QUERY,vector_image_render_selection_at,"int","renderSelectionAt");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"float","seconds");
+    QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_mfun(QUERY,vector_image_render_at,"int","renderAt");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","width");
