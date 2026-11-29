@@ -9,6 +9,7 @@
     "vector-repeater-curves",
     "vector-path-morph-curves",
     "vector-bezier-curve-persistence",
-    "vector-motion-path"
+    "vector-motion-path",
+    "vector-hierarchy-precompose"
   ]
 }

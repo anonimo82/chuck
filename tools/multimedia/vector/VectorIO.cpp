@@ -3056,6 +3056,44 @@ CK_DLL_MFUN(vector_image_add_instance) {
     } catch(...) {}
 }
 
+// Snapshot selected siblings in their parent coordinate space, in document order.
+CK_DLL_MFUN(vector_image_precompose_nodes) {
+    RETURN->v_int=-1;try{
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto selected=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> parent;
+        if(!p||!p->canvasW||p->compositions.size()>=16||!a||!selected||
+           (API->object->array_int_size(a)!=0&&!hierarchyPath(a,API,parent)))return;
+        if(parent.size()>=17)return;
+        std::vector<std::string> siblings=p->shapes;
+        for(auto i:parent){
+            if(static_cast<size_t>(i)>=siblings.size()||ownLockedLayer(siblings[i]))return;
+            std::vector<std::string> children;
+            if(!groupChildren(siblings[i],children))return;
+            siblings.swap(children);
+        }
+        auto n=API->object->array_int_size(selected);
+        if(n<1||n>4096||static_cast<size_t>(n)>siblings.size())return;
+        std::vector<t_CKINT> indices;
+        for(t_CKINT k=0;k<n;++k){
+            auto i=API->object->array_int_get_idx(selected,k);
+            if(i<0||static_cast<size_t>(i)>=siblings.size())return;
+            indices.push_back(i);
+        }
+        std::sort(indices.begin(),indices.end());
+        if(std::adjacent_find(indices.begin(),indices.end())!=indices.end())return;
+        std::string content;
+        for(auto i:indices){
+            auto path=parent;path.push_back(i);std::string node;
+            if(!compositionContent(p,path,p->compositions.size(),node)||node.size()>16*1024*1024-content.size())return;
+            content+=node;
+        }
+        auto defs=p->compositions;auto id=defs.size();
+        defs.push_back(compositionDefinition(id,content));
+        if(p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs))RETURN->v_int=static_cast<t_CKINT>(id);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_precompose_layers) {
     RETURN->v_int=-1;
     try {
@@ -5969,6 +6007,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_move_shape,"int","moveShape");
     QUERY->add_arg(QUERY,"int","from");
     QUERY->add_arg(QUERY,"int","to");
+    QUERY->add_mfun(QUERY,vector_image_precompose_nodes,"int","precomposeNodes");
+    QUERY->add_arg(QUERY,"int[]","parent");
+    QUERY->add_arg(QUERY,"int[]","selected");
     QUERY->add_mfun(QUERY,vector_image_precompose_layers,"int","precomposeLayers");
     QUERY->add_arg(QUERY,"int","first");
     QUERY->add_arg(QUERY,"int","count");
