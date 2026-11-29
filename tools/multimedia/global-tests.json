@@ -208,6 +208,7 @@
     "vector-modifier-curves",
     "vector-live-repeater",
     "vector-repeater-curves",
-    "vector-path-morph-curves"
+    "vector-path-morph-curves",
+    "vector-bezier-curve-persistence"
   ]
 }
