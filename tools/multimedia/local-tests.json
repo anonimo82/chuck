@@ -25,6 +25,7 @@
     "vector-composition-consolidation",
     "vector-temporal-sampling",
     "vector-keyframe-integration",
-    "vector-text-outlines"
+    "vector-text-outlines",
+    "vector-embedded-images"
   ]
 }
