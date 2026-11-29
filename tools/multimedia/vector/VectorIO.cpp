@@ -4976,7 +4976,18 @@ bool lottieScale(std::ostringstream &o,const keyframes::Curve *x,const keyframes
     }
     o<<"]}";return true;
 }
+// Native exporters must not silently discard sampled-only geometry or animation.
+bool nativeUnsupportedBinding(const std::string &node) {
+    std::string value;
+    for(const auto *key:{gradientCurveNames[0],gradientCurveNames[1],maskCurveKeys[0],maskCurveKeys[1],
+        maskMorphPathKey,maskMorphCurveKey,pathMorphTargetKey,pathMorphCurveKey,
+        motionPathKey,motionCurveKey,motionOptionsKey,modifierKey,modifierCurveKey,repeaterKey})
+        if(shapeAttribute(node,key,value))return true;
+    for(const auto *key:repeaterCurveKeys)if(shapeAttribute(node,key,value))return true;
+    return false;
+}
 bool lottieLayer(const std::string &node,size_t index,double fps,double duration,std::string &out) {
+    if(nativeUnsupportedBinding(node))return false;
     auto tag=shapeTag(node);std::vector<double> v;ShapePaint paint;ShapeMatrix m;
     std::string tmp;
     if(tag!="rect"&&tag!="circle"&&tag!="polygon"&&tag!="line"&&tag!="path")return false;
@@ -5097,6 +5108,7 @@ bool androidPath(const std::string &node,std::string &data) {
 }
 bool androidNode(const std::string &node,size_t index,double duration,bool animated,std::string &xml,std::string &targets) {
     ShapePaint paint;ShapeMatrix m;std::array<double,4> advanced;std::string data,tmp;
+    if(nativeUnsupportedBinding(node))return false;
     auto tag=shapeTag(node);
     if(tag=="g"||tag=="use"||tag=="image"||shapeAttribute(node,"mask",tmp)||shapeAttribute(node,"clip-path",tmp)||
        !androidPath(node,data)||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
@@ -5180,11 +5192,11 @@ const char *exportDiagnostic(const VectorImageState *p,const std::string &format
     }
     if(format=="svg")return p->markup.empty()?"invalid-document":"ok";
     if(format=="png")return sampledHandle(p,0)?"ok":"unsupported-content";
-    if(format=="smil"||format=="gif"||format=="webp"||format=="sequence") {
+    if(format=="smil"||format=="gif"||format=="webp"||format=="sequence"||format=="spritesheet"||format=="video") {
         if(!std::isfinite(fps)||fps<=0||!std::isfinite(duration)||duration<=0)
             return "invalid-timing";
         double frames=std::ceil(fps*duration);
-        if(!std::isfinite(frames)||frames<1||frames>(format=="sequence"?4096:512))
+        if(!std::isfinite(frames)||frames<1||frames>((format=="sequence"||format=="spritesheet"||format=="video")?4096:512))
             return "frame-limit";
         if(format=="smil"&&duration>86400)return "invalid-duration";
         if(format=="gif"||format=="webp") {
@@ -5195,6 +5207,16 @@ const char *exportDiagnostic(const VectorImageState *p,const std::string &format
         }
         if(format=="sequence"&&!temporalRange(p->canvasW,p->canvasH,0,1.0/fps,static_cast<t_CKINT>(frames)))
             return "pixel-or-timing-limit";
+        if(format=="spritesheet") {
+            // A sheet is feasible if some integer column count fits the 4096x4096 limit.
+            auto columns=4096/p->canvasW,rows=4096/p->canvasH;
+            if(frames>static_cast<double>(columns)*rows||
+               !temporalRange(p->canvasW,p->canvasH,0,1.0/fps,static_cast<t_CKINT>(frames)))return "pixel-or-timing-limit";
+        }
+        if(format=="video") {
+            if(fps<1||fps>120||std::floor(fps)!=fps)return "invalid-timing";
+            if(static_cast<uint64_t>(p->canvasW)*p->canvasH>4194304)return "pixel-limit";
+        }
         // Parameter preflight only: validate endpoints, not every sampled frame or encoder.
         if(!sampledHandle(p,0)||!sampledHandle(p,(frames-1)/fps))return "unsupported-content-or-timing";
         return "ok";
