@@ -10,6 +10,7 @@ public class ModelSceneBridge {
     GGen root;
     GGen @ nodes[0];
     GMesh @ instances[0];
+    int instanceResources[0];
     ModelGeometryBridge @ geometryViews[0];
     ModelMaterialBridge @ appearances[0];
     GCamera @ cameras[0];
@@ -23,6 +24,7 @@ public class ModelSceneBridge {
         root.detachParent();
         nodes.clear();
         instances.clear();
+        instanceResources.clear();
         geometryViews.clear();
         appearances.clear();
         null @=> source;
@@ -34,6 +36,26 @@ public class ModelSceneBridge {
         for(auto light : lights) light.detachParent();
         cameras.clear();
         lights.clear();
+    }
+
+    fun int removeInstance(int index) {
+        if(!ready || index<0 || index>=instances.size() ||
+            instances.size()!=instanceResources.size()) return 0;
+        instanceResources[index] => int slot;
+        if(slot<0 || slot>=geometryViews.size() || slot>=appearances.size() ||
+            instances[index]==null) return 0;
+
+        instances[index].detachParent();
+        instances.erase(index);
+        instanceResources.erase(index);
+        for(auto remainingSlot : instanceResources)
+            if(remainingSlot==slot) return 1;
+
+        geometryViews.erase(slot);
+        appearances.erase(slot);
+        for(0 => int i; i<instanceResources.size(); i++)
+            if(instanceResources[i]>slot) instanceResources[i]--;
+        return 1;
     }
 
     fun int bindViewComponents() {
@@ -172,6 +194,7 @@ public class ModelSceneBridge {
                 resource-1 => int slot;
                 GMesh mesh(geometryViews[slot].geometry,appearances[slot].activeMaterial()) --> node;
                 instances << mesh;
+                instanceResources << slot;
             }
         }
         model @=> source;

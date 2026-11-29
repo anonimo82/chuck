@@ -128,7 +128,7 @@ coefficients remain available to callers. Ambient and area types fail the
 optional component binding.
 
 Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
-the `model-scene-copy` smoke group to also run the 21-check headless ChuGL
+the `model-scene-copy` smoke group to also run the 30-check headless ChuGL
 probe. The ordinary native group does not require ChuGL.
 
 ## Material properties and optional ChuGL textures
@@ -150,6 +150,14 @@ probe. The ordinary native group does not require ChuGL.
 `exportMaterialLighting(materialIndex,float[] properties)` writes eight values: emissive RGB, specular RGB, linear shininess exponent, and double-sided flag. Defaults are black emission, 0.2 specular, exponent 64, single-sided; RGB and exponent are clamped to [0,1] and [0,10000], respectively. Nonfinite input fails before any output writes. Existing exportMaterial stays unchanged. The optional ChuGL bridge retains its PBR material for opaque surfaces, selects a Phong material for scalar opacity below one via activeMaterial(), and maps emission, specular and shininess (log2 exponent) where supported. Both materials receive base-color textures and culling settings; rebinding clears old texture maps. This is a Phong approximation for transparency, not transparent PBR, glTF alpha-mask support or order-independent transparency. Actual alpha blending/depth ordering and compatibility with installed ChuGL remain unverified.
 
 ## Optional ChuGL scene bridge
+
+`removeInstance(index)` detaches the indexed mesh attachment and removes
+it from the bridge's `instances` array. Indices after it shift by one.
+The method returns 1 on success or 0 for an invalid index or an unbound
+bridge. Shared resource pairs remain available to the surviving instances
+and are removed from the bridge when their final attachment is removed.
+This operation edits the ChuGL view. Rebinding reconstructs the original
+attachments from Model3D. Treat the bridge's tracking arrays as read-only.
 
 `exportNodeTRS(nodeIndex,float[] values)` writes ten floats: local XYZ translation, quaternion XYZW, XYZ scale, including the sampled imported pose overlay. Matrices with shear, perspective, near-zero scales or reconstruction error are rejected; exact matrix export remains available. `ModelSceneBridge.ck` reconstructs the node hierarchy using GGen and creates a separate GMesh and material bridge for each mesh attachment. The root can be attached to a ChuGL scene or positioned by the caller. Refresh updates local transforms and geometry after sampling an animation; rebind after topology/material changes, even when counts match. Limits: 4096 nodes and 4096 mesh attachments, plus the individual bridge limits. The default bind(model) gives each attachment its own geometry and material. With bind(model, 1), repeated attachments of the same static source mesh share one geometry and material pair and keep separate transforms. In this mode geometryViews and appearances list resource pairs, while instances lists every attachment. Refresh uploads each shared geometry once. Ambiguous imported skinned attachments remain unsupported. Meshes require triangles and normals. External base-color textures are attempted, embedded textures remain explicit. Camera and light reconstruction is opt-in via bindViewComponents(). Morph targets, global Model3D controls and automatic framing are excluded from the bridge. Refresh is not globally transactional if a later geometry fails. Run `chuck chugl_scene.ck:path/to/model.glb` from this directory with both chugins. Upstream API signatures checked; native and graphical runtime validation pending.
 
