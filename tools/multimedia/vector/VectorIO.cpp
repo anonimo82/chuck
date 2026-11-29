@@ -2722,6 +2722,20 @@ CK_DLL_MFUN(vector_image_node_bounds) {
         RETURN->v_int=1;
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_shift_selection) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        double dx=GET_NEXT_FLOAT(ARGS),dy=GET_NEXT_FLOAT(ARGS);
+        std::vector<size_t> ids;std::vector<RsvgRectangle> boxes;
+        if(!coord(dx)||!coord(dy)||!layoutSelection(p,a,API,ids,boxes))return;
+        auto next=p->shapes;
+        ShapeMatrix m{{1,0,0,1,dx,dy}};
+        for(auto i:ids)if(!transformSubtree(next[i],m))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_align_nodes) {
     RETURN->v_int=0;
     try {
@@ -6156,6 +6170,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_node_bounds,"int","getNodeBounds");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"float[]","bounds");
+    QUERY->add_mfun(QUERY,vector_image_shift_selection,"int","shiftSelection");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"float","dx");
+    QUERY->add_arg(QUERY,"float","dy");
     QUERY->add_mfun(QUERY,vector_image_align_nodes,"int","alignNodes");
     QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_arg(QUERY,"int","axis");
