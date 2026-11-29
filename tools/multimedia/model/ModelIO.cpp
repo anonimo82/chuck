@@ -1208,6 +1208,57 @@ bool writeNodeMatrix(ModelState *p,t_CKINT index,Chuck_DL_Api::ArrayFloat a,
             API->object->array_float_set_idx(a,4*r+c,matrix[r][c]);
     return true;
 }
+template<typename Real>
+bool writeDecomposedTRS(const aiMatrix4x4t<Real> &matrix,
+                        Chuck_DL_Api::ArrayFloat output,CK_DL_API API) {
+    if(!output || API->object->array_float_size(output)!=10) return false;
+    for(unsigned r=0;r<4;++r) for(unsigned c=0;c<4;++c)
+        if(!std::isfinite(matrix[r][c])) return false;
+    aiVector3t<Real> scale,pos;
+    aiQuaterniont<Real> rotation;
+    matrix.Decompose(scale,rotation,pos);
+    if(std::abs(scale.x)<1e-8 || std::abs(scale.y)<1e-8 || std::abs(scale.z)<1e-8)
+        return false;
+    rotation.Normalize();
+    aiMatrix4x4t<Real> t,s;
+    aiMatrix4x4t<Real>::Translation(pos,t);
+    aiMatrix4x4t<Real>::Scaling(scale,s);
+    auto reconstructed=t*aiMatrix4x4t<Real>(rotation.GetMatrix())*s;
+    // Reject shear and perspective instead of silently approximating them.
+    for(unsigned r=0;r<4;++r) for(unsigned c=0;c<4;++c)
+        if(!std::isfinite(reconstructed[r][c]) ||
+           std::abs(double(matrix[r][c])-reconstructed[r][c])>
+           1e-5*std::max(1.0,std::abs(double(matrix[r][c])))) return false;
+    const double values[]={pos.x,pos.y,pos.z,rotation.x,rotation.y,rotation.z,
+                           rotation.w,scale.x,scale.y,scale.z};
+    for(double v:values) if(!coordinate(v)) return false;
+    for(unsigned i=0;i<10;++i) API->object->array_float_set_idx(output,i,values[i]);
+    return true;
+}
+
+aiMatrix4x4t<double> expandAffine(const AffineMatrix &matrix) {
+    return {matrix[0],matrix[1],matrix[2],matrix[3],
+            matrix[4],matrix[5],matrix[6],matrix[7],
+            matrix[8],matrix[9],matrix[10],matrix[11],
+            0,0,0,1};
+}
+}
+CK_DLL_SFUN(model_relative_transform) {
+    RETURN->v_int=0;
+    auto world=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    auto parent=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    AffineMatrix worldMatrix,parentMatrix;
+    if(!readAffine(world,worldMatrix,API) || !readAffine(parent,parentMatrix,API)) return;
+    auto parentTransform=expandAffine(parentMatrix);
+    double axisVolume=1;
+    for(size_t i=0;i<3;++i) {
+        const double length=std::hypot(parentMatrix[i],parentMatrix[4+i],parentMatrix[8+i]);
+        if(length<1e-8) return;
+        axisVolume*=length;
+    }
+    if(std::abs(parentTransform.Determinant())<=1e-8*axisVolume) return;
+    RETURN->v_int=writeDecomposedTRS(parentTransform.Inverse()*expandAffine(worldMatrix),output,API);
 }
 CK_DLL_MFUN(model3d_copy_from) {
     RETURN->v_int=0;
@@ -1326,26 +1377,8 @@ CK_DLL_MFUN(model3d_export_node_trs) {
         if(!a||API->object->array_float_size(a)!=10||!sceneNodes(p,nodes)||!nodeIndex(nodes,index)) return;
         auto *node=nodes[index].node;
         auto it=p->importedPose.find(node);
-        auto matrix=it==p->importedPose.end()?node->mTransformation:it->second;
-        if(!finiteMatrix(matrix)) return;
-        aiVector3D scale,pos;
-        aiQuaternion rotation;
-        matrix.Decompose(scale,rotation,pos);
-        if(std::abs(scale.x)<1e-8||std::abs(scale.y)<1e-8||std::abs(scale.z)<1e-8) return;
-        rotation.Normalize();
-        // Reject shear and perspective instead of silently approximating them.
-        aiMatrix4x4 t,s;
-        aiMatrix4x4::Translation(pos,t);
-        aiMatrix4x4::Scaling(scale,s);
-        aiMatrix4x4 reconstructed=t*aiMatrix4x4(rotation.GetMatrix())*s;
-        if(!finiteMatrix(reconstructed)) return;
-        for(unsigned r=0;r<4;++r) for(unsigned c=0;c<4;++c)
-            if(std::abs(double(matrix[r][c])-reconstructed[r][c])>
-               1e-5*std::max(1.0,std::abs(double(matrix[r][c])))) return;
-        double values[]={pos.x,pos.y,pos.z,rotation.x,rotation.y,rotation.z,rotation.w,scale.x,scale.y,scale.z};
-        for(double v:values) if(!coordinate(v)) return;
-        for(unsigned i=0;i<10;++i) API->object->array_float_set_idx(a,i,values[i]);
-        RETURN->v_int=1;
+        const auto &matrix=it==p->importedPose.end()?node->mTransformation:it->second;
+        RETURN->v_int=writeDecomposedTRS(matrix,a,API);
     } catch(...) {}
 }
 CK_DLL_MFUN(model3d_bone_parent) {
@@ -2242,6 +2275,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float[]","left");
     QUERY->add_arg(QUERY,"float[]","right");
     QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_sfun(QUERY,model_relative_transform,"int","relativeTransform");
+    QUERY->add_arg(QUERY,"float[]","world");
+    QUERY->add_arg(QUERY,"float[]","parent");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_sfun(QUERY, model_valid, "int", "valid");
     QUERY->add_arg(QUERY, "string", "path");
     QUERY->add_sfun(QUERY, model_meshes, "int", "meshes");

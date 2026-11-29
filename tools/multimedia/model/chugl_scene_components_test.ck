@@ -112,3 +112,45 @@ check(ModelGeometryBridge.copyTrianglesToModel(unindexed,converted) &&
 check(!ModelGeometryBridge.copyTrianglesToModel(null,converted) &&
       !ModelGeometryBridge.copyTrianglesToModel(unindexed,null) &&
       converted.vertexAt(0,1,0)==3.0, "reject null arguments");
+
+GGen oldParent, target, singular, shearParent;
+oldParent.pos(@(2.0,-1.0,3.0));
+oldParent.rotZ(0.6);
+oldParent.sca(@(2.0,2.0,2.0));
+target.pos(@(-2.0,3.0,1.0));
+target.rotY(-0.4);
+target.sca(@(0.5,0.5,0.5));
+GGen moved --> oldParent;
+moved.pos(@(1.0,2.0,-1.0));
+moved.rotX(0.3);
+moved.sca(@(-1.0,0.75,1.5));
+GGen dependent --> moved;
+dependent.pos(@(0.5,1.0,0.25));
+@(1.0,0.5,0.25) => vec3 queryPoint;
+moved.posWorld() => vec3 originalOrigin;
+moved.posLocalToWorld(queryPoint) => vec3 originalPoint;
+dependent.posWorld() => vec3 dependentOrigin;
+check(ModelSceneBridge.reparentPreservingWorld(moved,target) &&
+      moved.parent()==target, "reparent to new scene node");
+check((moved.posWorld()-originalOrigin).magnitude()<0.0001 &&
+      (moved.posLocalToWorld(queryPoint)-originalPoint).magnitude()<0.0001,
+      "preserve world origin and reflected basis");
+check((dependent.posWorld()-dependentOrigin).magnitude()<0.0001 &&
+      dependent.parent()==moved, "preserve descendant placement");
+check(!ModelSceneBridge.reparentPreservingWorld(moved,dependent) &&
+      moved.parent()==target, "reject parenting cycle");
+check(ModelSceneBridge.reparentPreservingWorld(moved,target) &&
+      target.numChildren()==1, "same parent succeeds without duplication");
+singular.sca(@(0.0,1.0,1.0));
+check(!ModelSceneBridge.reparentPreservingWorld(moved,singular) &&
+      moved.parent()==target, "reject singular parent");
+shearParent.sca(@(2.0,1.0,1.0));
+shearParent.rotZ(0.4);
+check(!ModelSceneBridge.reparentPreservingWorld(moved,shearParent) &&
+      (moved.posLocalToWorld(queryPoint)-originalPoint).magnitude()<0.0001 &&
+      moved.parent()==target, "reject shear without edits");
+check(ModelSceneBridge.reparentPreservingWorld(moved,null) && moved.parent()==null &&
+      (moved.posLocalToWorld(queryPoint)-originalPoint).magnitude()<0.0001,
+      "detach while preserving world placement");
+check(!ModelSceneBridge.reparentPreservingWorld(null,target),
+      "reject null object");

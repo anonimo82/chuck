@@ -18420,12 +18420,19 @@ check(!imported.exportTransformedVertices(0,shortMatrix,vertices) && vertices[2]
 check(isolated.createMesh(xyz,tris) && isolated.computeNormals(0) &&
       isolated.transformMesh(0,combined) &&
       Math.fabs(isolated.vertexAt(0,0,0)-5.0)<0.00001 && !isolated.hasNormals(0));
-""", 75, path)
+float relative[10];
+check(ModelIO.relativeTransform(combined,shiftMatrix,relative));
+check(Math.fabs(relative[0]-4.0)<0.00001 && Math.fabs(relative[1]-2.0)<0.00001 &&
+      relative[2]==5.0 && Math.fabs(relative[7]-2.0)<0.00001);
+[0.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0] @=> float singular[];
+check(!ModelIO.relativeTransform(combined,singular,relative) && relative[2]==5.0);
+check(!ModelIO.relativeTransform(shortMatrix,shiftMatrix,relative) && relative[2]==5.0);
+""", 79, path)
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         chugl_dir = os.environ.get("CHUGL_CHUGIN_DIR")
         if chugl_dir:
             probes = {
-                "chugl_scene_components_test.ck": 39,
+                "chugl_scene_components_test.ck": 48,
                 "chugl_scene_collection_test.ck": 28,
             }
             for name, expected in probes.items():
