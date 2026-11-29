@@ -1,6 +1,7 @@
 // Optional SVG I/O using librsvg and Cairo; synchronous, offline operations.
 #include "chuck_dl.h"
 #include "../file_compat.h"
+#include "../keyframe/keyframe.h"
 #include <librsvg/rsvg.h>
 #include <cairo.h>
 #include <cstdio>
@@ -2323,8 +2324,74 @@ bool temporalEdit(std::vector<std::string> &items,const std::vector<t_CKINT> &pa
     if(!groupChildren(node,children)||!temporalEdit(children,path,d+1,instance,v)) return false;
     node=packGroup(children,node); return true;
 }
-bool sampleNode(const VectorImageState *p,const std::string &node,double t,size_t depth,size_t &budget,std::string &out) {
+// F04.24: curves travel with the editable SVG node and use shared scalar interpolation.
+const char *curveNames[]={"data-ck-curve-x","data-ck-curve-y","data-ck-curve-rotation",
+    "data-ck-curve-sx","data-ck-curve-sy","data-ck-curve-opacity"};
+bool curveProperty(const std::string &name) {
+    for(const auto *key:curveNames) if(name==key) return true;
+    return false;
+}
+bool parseNodeCurve(const std::string &raw,keyframes::Curve &curve) {
+    if(raw.empty()||raw.size()>1024*1024) return false;
+    std::istringstream in(raw); in.imbue(std::locale::classic());
+    keyframes::Curve candidate;
+    while(true) {
+        in>>std::ws; if(in.eof()) break;
+        double t,v; int m;
+        if(!(in>>t>>v>>m)||m<0||m>4||!candidate.append(t,v,static_cast<keyframes::Mode>(m))) return false;
+    }
+    if(candidate.keys.empty()) return false;
+    curve=std::move(candidate); return true;
+}
+bool nodeHeaderAttribute(std::string &node,const std::string &name,const std::string &value) {
+    std::string old;
+    if(shapeAttribute(node,name,old)) return replaceAttribute(node,name,value);
+    auto end=node.find('>');
+    if(end==std::string::npos) return false;
+    if(end&&node[end-1]=='/') --end;
+    node.insert(end," "+name+"=\""+value+"\""); return true;
+}
+bool curveEdit(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t d,int property,const std::string &raw) {
+    size_t i=static_cast<size_t>(path[d]);
+    if(i>=items.size()||ownLockedLayer(items[i])) return false;
+    auto &node=items[i];
+    if(d+1==path.size()) {
+        if(!raw.empty()) return nodeHeaderAttribute(node,curveNames[property],raw);
+        std::string old;
+        if(!shapeAttribute(node,curveNames[property],old)) return true;
+        auto begin=node.find(" "+std::string(curveNames[property])+"=\"");
+        node.erase(begin,std::string(curveNames[property]).size()+4+old.size());
+        return true;
+    }
+    std::vector<std::string> children;
+    if(!groupChildren(node,children)||!curveEdit(children,path,d+1,property,raw)) return false;
+    node=packGroup(children,node); return true;
+}
+bool sampleCurves(const std::string &node,double time,std::string &sampled) {
+    sampled=node;
+    double v[6]={0,0,0,1,1,1};
+    bool transform=false,opacity=false;
+    for(int k=0;k<6;++k) {
+        std::string raw;
+        if(!shapeAttribute(node,curveNames[k],raw)) continue;
+        keyframes::Curve curve;
+        if(!parseNodeCurve(raw,curve)||!curve.sample(time,v[k])||!coord(v[k])) return false;
+        if(k==5) opacity=true; else transform=true;
+    }
+    if(transform) {
+        auto o=svgStream();
+        o<<"translate("<<v[0]<<' '<<v[1]<<") rotate("<<v[2]<<") scale("<<v[3]<<' '<<v[4]<<")";
+        std::string previous;
+        if(shapeAttribute(node,"transform",previous)) o<<' '<<previous;
+        if(!nodeHeaderAttribute(sampled,"transform",o.str())) return false;
+    }
+    if(opacity&&!nodeHeaderAttribute(sampled,"opacity",numberAttribute(std::max(0.0,std::min(1.0,v[5]))))) return false;
+    return true;
+}
+bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out) {
     if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
+    std::string node;
+    if(!sampleCurves(original,t,node)) return false;
     auto tag=shapeTag(node);
     if(tag=="g") {
         if(layerNode(node)) {
@@ -2350,6 +2417,8 @@ bool sampleNode(const VectorImageState *p,const std::string &node,double t,size_
         if(!groupChildren(p->compositions[id],children)) return false;
         out+="<g";
         if(shapeAttribute(node,"transform",transform)) out+=" transform=\""+transform+"\"";
+        std::string opacity;
+        if(shapeAttribute(node,"opacity",opacity)) out+=" opacity=\""+opacity+"\"";
         out+=">";
         for(const auto &child:children) if(!sampleNode(p,child,local,depth+1,budget,out)) return false;
         out+="</g>";
@@ -2368,6 +2437,31 @@ Handle sampledHandle(const VectorImageState *p,double t) {
     if(svg.empty()) return Handle(nullptr,g_object_unref);
     return Handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
 }
+}
+CK_DLL_MFUN(vector_image_set_node_curve) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto property=GET_NEXT_INT(ARGS);
+        auto file=GET_NEXT_STRING_SAFE(ARGS);
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||property<0||property>=6||!hierarchyPath(a,API,path)) return;
+        std::string raw;
+        if(!file.empty()) {
+            keyframes::Curve curve;
+            if(!keyframes::load(file,curve)) return;
+            auto o=svgStream(); o<<std::setprecision(17);
+            for(const auto &k:curve.keys) {
+                if(!coord(k.value)||(property==5&&!validAlpha(k.value))) return;
+                o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
+            }
+            raw=o.str(); if(raw.size()>1024*1024) return;
+        }
+        auto next=p->shapes;
+        if(curveEdit(next,path,0,static_cast<int>(property),raw))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_set_node_time) {
     RETURN->v_int=0;
@@ -2535,7 +2629,7 @@ struct EditableParser {
             size_t before=pos; space();
             if(pos>=source.size()) return false;
             if(source[pos]=='>'||source[pos]=='/') return true;
-            if(before==pos||a.size()>=24) return false;
+            if(before==pos||a.size()>=32) return false;
             std::string key,value;
             if(!name(key)) return false;
             for(const auto &p:a) if(p.first==key) return false;
@@ -2706,6 +2800,15 @@ struct EditableParser {
         if(++nodes>4096||!take("<")) return false;
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
+        std::string animation;
+        for(auto it=a.begin();it!=a.end();) {
+            if(!curveProperty(it->first)) { ++it; continue; }
+            keyframes::Curve curve;
+            if(!parseNodeCurve(it->second,curve)) return false;
+            for(const auto &k:curve.keys) if(!coord(k.value)||(it->first==curveNames[5]&&!validAlpha(k.value))) return false;
+            animation+=" "+it->first+"=\""+it->second+"\"";
+            it=a.erase(it);
+        }
         if(tag=="g") {
             if(depth>=16||!take(">")) return false;
             bool layer=false,hidden=false,locked=false; std::string timing;
@@ -2720,7 +2823,7 @@ struct EditableParser {
             out=layer?"<g data-ck-layer=\"1\"":"<g";
             if(hidden) out+=" display=\"none\"";
             if(locked) out+=" data-ck-locked=\"1\"";
-            out+=timing; out+=">";
+            out+=timing; out+=animation; out+=">";
             if(!timing.empty()) { std::array<double,3> v; if(!temporalValues(out,false,v)||!setTemporalHeader(out,false,v)) return false; }
             size_t count=0;
             while(true) {
@@ -2746,7 +2849,7 @@ struct EditableParser {
             if(!found) return false;
             out="<use xlink:href=\""+href+"\"";
             if(!transform.empty()) out+=" transform=\""+transform+"\"";
-            out+=timing; out+="/>";
+            out+=timing; out+=animation; out+="/>";
             ShapeMatrix m; std::array<double,3> v;
             return readTransform(out,m)&&validTransform(m)&&temporalValues(out,true,v)&&
                    (timing.empty()||setTemporalHeader(out,true,v));
@@ -2759,7 +2862,8 @@ struct EditableParser {
             out+=" "+p.first+"=\""+p.second+"\"";
         }
         out+="/>";
-        return leafValid(out,tag);
+        if(!leafValid(out,tag)) return false;
+        out.insert(out.size()-2,animation); return true;
     }
     static bool dimension(const std::string &s,int &n) {
         if(s.empty()||s.size()>4||s.find_first_not_of("0123456789")!=std::string::npos) return false;
@@ -3471,6 +3575,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_mfun(QUERY,vector_image_instance_composition,"int","instanceComposition");
     QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_mfun(QUERY,vector_image_set_node_curve,"int","setNodeCurve");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","property");
+    QUERY->add_arg(QUERY,"string","file");
     QUERY->add_mfun(QUERY,vector_image_set_node_time,"int","setNodeTime");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","kind");
