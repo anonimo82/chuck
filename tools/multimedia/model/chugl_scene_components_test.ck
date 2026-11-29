@@ -37,3 +37,23 @@ bridge.cameras[0] @=> camera;
 bridge.clear();
 check(camera.parent()==null && bridge.cameras.size()==0 && bridge.lights.size()==0,
       "clear view components");
+check(bridge.bind(model) && bridge.instances.size()==2, "bind independent meshes");
+check(bridge.instances[0].geometry()!=bridge.instances[1].geometry() &&
+      bridge.instances[0].material()!=bridge.instances[1].material(),
+      "default attachments own independent resources");
+check(bridge.bind(model,1) && bridge.instances.size()==2 &&
+      bridge.geometryViews.size()==1 && bridge.appearances.size()==1,
+      "opt-in reuses one resource pair");
+check(bridge.instances[0]!=bridge.instances[1] &&
+      bridge.instances[0].geometry()==bridge.instances[1].geometry() &&
+      bridge.instances[0].material()==bridge.instances[1].material(),
+      "distinct objects share geometry and material");
+check(bridge.instances[0].parent()==bridge.nodes[1] &&
+      bridge.instances[1].parent()==bridge.nodes[4],
+      "preserve independent parent transforms");
+check(!bridge.bind(model,2) && bridge.instances.size()==2,
+      "invalid sharing option preserves binding");
+check(model.sampleAnimation(0,2.0,0) && bridge.refresh() &&
+      Math.fabs(bridge.instances[0].posWorld().x-2.0)<0.00001 &&
+      bridge.instances[1].posWorld().y==2.0 && bridge.instances[1].posWorld().x==0.0,
+      "refresh keeps instance transforms independent");

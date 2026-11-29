@@ -128,10 +128,17 @@ public class ModelSceneBridge {
     }
 
     fun int bind(Model3D model) {
+        return bind(model,0);
+    }
+
+    fun int bind(Model3D model, int shareStaticMeshes) {
+        if(shareStaticMeshes!=0 && shareStaticMeshes!=1) return 0;
         clear();
         if(model == null) return 0;
         model.nodes() => int count;
         if(count < 1 || count > 4096) return 0;
+        // A nonzero slot identifies resources already uploaded for this mesh.
+        int sharedResources[0];
         for(0 => int i; i<count; i++) {
             if(!model.exportNodeTRS(i,trs)) { clear(); return 0; }
             GGen node;
@@ -145,13 +152,25 @@ public class ModelSceneBridge {
             if(attached<0 || attached>4096-instances.size()) { clear(); return 0; }
             for(0 => int j; j<attached; j++) {
                 model.nodeMeshAt(i,j) => int index;
-                ModelGeometryBridge view;
-                ModelMaterialBridge appearance;
-                if(!view.bind(model,index) || !appearance.bind(model,index)) { clear(); return 0; }
-                appearance.loadExternalTexture(model,index);
-                GMesh mesh(view.geometry,appearance.activeMaterial()) --> node;
-                geometryViews << view;
-                appearances << appearance;
+                shareStaticMeshes && model.bones(index)==0 => int share;
+                0 => int resource;
+                string key;
+                if(share) {
+                    Std.itoa(index) => key;
+                    sharedResources[key] => resource;
+                }
+                if(!resource) {
+                    ModelGeometryBridge view;
+                    ModelMaterialBridge appearance;
+                    if(!view.bind(model,index) || !appearance.bind(model,index)) { clear(); return 0; }
+                    appearance.loadExternalTexture(model,index);
+                    geometryViews << view;
+                    appearances << appearance;
+                    geometryViews.size() => resource;
+                    if(share) resource => sharedResources[key];
+                }
+                resource-1 => int slot;
+                GMesh mesh(geometryViews[slot].geometry,appearances[slot].activeMaterial()) --> node;
                 instances << mesh;
             }
         }
