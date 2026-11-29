@@ -5385,6 +5385,17 @@ CK_DLL_MFUN(vector_image_add_embedded_image) {
         RETURN->v_int=p->addShape(o.str());
     }catch(...) {}
 }
+CK_DLL_MFUN(vector_image_get_image_rect) {
+    RETURN->v_int=0;
+    try {
+        auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<double> v;
+        if(!s||shapeTag(*s)!="image"||!out||API->object->array_float_size(out)!=4||!parseGeometry(*s,v)||v.size()!=4)return;
+        for(int j=0;j<4;++j)API->object->array_float_set_idx(out,j,v[j]);
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_set_image_rect) {
     RETURN->v_int=0;
     try {
@@ -6360,6 +6371,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_get_image_rect,"int","getImageRect");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,vector_image_set_image_rect,"int","setImageRect");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
