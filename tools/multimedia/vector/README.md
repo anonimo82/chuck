@@ -186,3 +186,7 @@ The following VectorImage APIs extend existing features without new dependencies
 - `exportSelectionPixelsAt(int width, int height, float seconds, int[] indices, int[] pixels)` renders only selected distinct top-level objects at a sampled time, into exactly width*height*4 straight RGBA8 values. Invalid selection, time or output size returns 0. The source document remains unchanged.
 
 All operations are synchronous and not real-time safe. Image placement, original pixel size, and selection output are deliberately separate concepts. The regression group `vector-integration-recovery-next` contains 59 ChucK assertions and belongs to both Local and Full manifests. Execute the Windows Local mode from the repository root to validate the compiled chugin; registration alone does not establish a PASS.
+
+## Trace contour recovery (GLX-22.10/.14)
+
+`traceContours(width,height,pixels,palette,mode,alphaThreshold,invertAlpha,tolerance,minArea,outputRGB,expand,smoothing)` extends `tracePixels` with clipped Manhattan expansion of 0–16 pixels and quadratic corner rounding (0–0.5 fraction of neighboring edge length). Expansion preserves already assigned pixels; equal-distance ties follow row-major seed and fixed neighbor order. Area filtering occurs after expansion. Rounding is local, not topology-aware curve fitting; complex outlines can exceed the existing command limit. Zero expansion and smoothing preserve legacy behavior. No dependencies added. 19 regression checks registered; Windows validation pending.
