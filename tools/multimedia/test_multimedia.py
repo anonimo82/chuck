@@ -18286,10 +18286,11 @@ def model_scene_copy():
             "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 4},
                                          "indices": 1}]}],
             "nodes": [
-                {"name": "Root", "children": [1]},
+                {"name": "Root", "children": [1, 4]},
                 {"name": "Moving", "mesh": 0, "children": [2, 3]},
                 {"name": "Camera", "camera": 0, "translation": [0, 0, 3]},
                 {"name": "Spot", "extensions": {"KHR_lights_punctual": {"light": 0}}},
+                {"name": "Instance", "mesh": 0, "translation": [0, 2, 0]},
             ],
             "cameras": [{"type": "perspective", "perspective": {
                 "aspectRatio": 1.5, "yfov": 0.8, "znear": 0.1, "zfar": 30}}],
@@ -18336,7 +18337,7 @@ check(!copy.loaded() && source.loaded());
 check(imported.load(me.dir() + "scene.gltf"));
 check(imported.playAnimation(0,0));
 check(imported.advanceAnimation(1.0));
-check(imported.nodes()==4 && imported.nodeParent(1)==0);
+check(imported.nodes()==5 && imported.nodeParent(1)==0);
 check(importedCopy.copyFrom(imported));
 check(importedCopy.playbackClip()==0 && importedCopy.playbackTime()==1.0);
 imported.clear();
@@ -18369,9 +18370,9 @@ check(importedCopy.exportCamera(0,light)==-1 && light[7]==1.0);
                 script.as_posix(),
             ], cwd=path, capture_output=True, text=True, timeout=60)
             output = result.stdout + result.stderr
-            if result.returncode or output.count("PASS ") != 14 or "FAIL " in output:
+            if result.returncode or output.count("PASS ") != 21 or "FAIL " in output:
                 raise RuntimeError("ChuGL scene component probe failed:\n" + output)
-            print("ChuGL scene component probe: 14 checks succeeded")
+            print("ChuGL scene component probe: 21 checks succeeded")
 
 
 if __name__ == "__main__":
