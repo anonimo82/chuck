@@ -107,6 +107,24 @@ public class ModelSceneCollection {
     fun GGen instantiateMeshes() {
         GGen @ selected[0];
         if(!collectObjects(selected) || selected.size()==0) return null;
+        return instantiateSelection(selected);
+    }
+
+    fun GGen instantiateView(ModelSceneCollection include, ModelSceneCollection exclude) {
+        GGen @ candidates[0], included[0], excluded[0], visible[0];
+        if(!collectObjects(candidates)) return null;
+        if(include!=null && !include.collectObjects(included)) return null;
+        if(exclude!=null && !exclude.collectObjects(excluded)) return null;
+        for(auto candidate : candidates) {
+            if(include!=null && objectIndex(included,candidate)<0) continue;
+            if(objectIndex(excluded,candidate)>=0) continue;
+            visible << candidate;
+        }
+        return instantiateSelection(visible);
+    }
+
+    fun static GGen instantiateSelection(GGen selected[]) {
+        if(selected==null || selected.size()>4096) return null;
         GGen @ originals[0];
         int parents[0];
         for(auto member : selected) {

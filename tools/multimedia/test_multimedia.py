@@ -18443,7 +18443,7 @@ check(skinnedImport.boneNodeIndex(0,0)>0 && skinnedImport.boneNodeIndex(0,1)>0 &
         if chugl_dir:
             probes = {
                 "chugl_scene_components_test.ck": 63,
-                "chugl_scene_collection_test.ck": 28,
+                "chugl_scene_collection_test.ck": 41,
             }
             for name, expected in probes.items():
                 script = HERE / "model" / name
