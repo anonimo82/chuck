@@ -213,3 +213,7 @@ All operations are synchronous and not real-time safe. Image placement, original
 - Android Vector Drawable and Animated Vector Drawable: static object opacity multiplied into a single visible paint; simultaneous visible fill and stroke with partial object opacity remain unsupported.
 
 42 new smoke checks plus JSON, gzip, XML and video-file assertions. Local retains the 75 pending checks from #397. No new dependencies or CI. Windows validation pending.
+
+## Final GLX consolidation
+
+Native Lottie/TGS and Android exports reject sampled-only modifier, repeater, motion path and morph bindings instead of silently dropping them. Sampled exports remain available. Diagnostics now include spritesheet (existence of a feasible grid at document dimensions) and video (integer 1–120 fps, opaque frame size limit, at most 4096 frames for preflight); neither guarantees encoder success. Linked PNG detach removes only its metadata; embedded replacement retains the association and respects locks. Local reset after 117/117 validated checks. 35 new smoke checks; native Windows validation pending.
