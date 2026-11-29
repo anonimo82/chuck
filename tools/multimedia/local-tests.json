@@ -27,6 +27,7 @@
     "vector-keyframe-integration",
     "vector-text-outlines",
     "vector-embedded-images",
-    "vector-temporal-export"
+    "vector-temporal-export",
+    "vector-layout-alignment"
   ]
 }
