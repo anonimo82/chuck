@@ -163,7 +163,7 @@ coefficients remain available to callers. Ambient and area types fail the
 optional component binding.
 
 Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
-the `model-scene-copy` smoke group to also run the 48-check headless ChuGL
+the `model-scene-copy` smoke group to also run the 63-check headless ChuGL
 scene probe and the 28-check collection probe. The ordinary native group
 does not require ChuGL.
 
@@ -186,6 +186,22 @@ does not require ChuGL.
 `exportMaterialLighting(materialIndex,float[] properties)` writes eight values: emissive RGB, specular RGB, linear shininess exponent, and double-sided flag. Defaults are black emission, 0.2 specular, exponent 64, single-sided; RGB and exponent are clamped to [0,1] and [0,10000], respectively. Nonfinite input fails before any output writes. Existing exportMaterial stays unchanged. The optional ChuGL bridge retains its PBR material for opaque surfaces, selects a Phong material for scalar opacity below one via activeMaterial(), and maps emission, specular and shininess (log2 exponent) where supported. Both materials receive base-color textures and culling settings; rebinding clears old texture maps. This is a Phong approximation for transparency, not transparent PBR, glTF alpha-mask support or order-independent transparency. Actual alpha blending/depth ordering and compatibility with installed ChuGL remain unverified.
 
 ## Optional ChuGL scene bridge
+
+`boneNodeIndex(mesh, bone)` maps a Model3D bone to its scene node index.
+It returns -1 for missing, invalid or ambiguous matches.
+`bridge.boneAnchor(mesh, bone)` creates a ChuGL attachment point below
+that joint, inheriting the joint's pose. `bridge.vertexAnchor(instance,
+vertex)` creates a point on a specific mesh attachment, using its
+vertex position after the latest successful bridge refresh. For vertex
+anchors, local orientation is inherited from the mesh attachment.
+Use the returned GGen as a parent for your objects.
+
+Both calls return null for unsupported or invalid targets and are
+limited to 4096 anchors each. Clearing or rebinding detaches all anchors.
+Removing a mesh instance detaches its vertex anchors and leaves the bone
+anchors attached to their joints. Keep caller objects under an anchor if
+you need to retain their hierarchy after detachment. Rebind after source
+replacement or topology changes.
 
 `ModelSceneBridge.reparentPreservingWorld(node, parent)` changes a ChuGL
 object's parent and retains its world transform and descendant placement

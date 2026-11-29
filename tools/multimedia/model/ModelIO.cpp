@@ -1392,6 +1392,26 @@ CK_DLL_MFUN(model3d_bone_parent) {
     for(unsigned i=0;i<m->mNumBones;++i)
         if(skinNode(p,mesh,i)==node->mParent) { RETURN->v_int=i; return; }
 }
+CK_DLL_MFUN(model3d_bone_node_index) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto bone=GET_NEXT_INT(ARGS);
+        const auto *m=meshAt(p,mesh);
+        if(!m || bone<0 || static_cast<uint64_t>(bone)>=m->mNumBones ||
+           !m->mBones || !m->mBones[bone]) return;
+        const auto *node=p->generated ? skinNode(p,mesh,bone) :
+            uniqueNode(p->scene->mRootNode,m->mBones[bone]->mName);
+        std::vector<SceneNodeEntry> nodes;
+        if(!node || !sceneNodes(p,nodes)) return;
+        for(size_t i=0;i<nodes.size();++i) {
+            if(nodes[i].node!=node) continue;
+            RETURN->v_int=i;
+            return;
+        }
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_set_bone_parent) {
     RETURN->v_int=0;
     try {
@@ -2514,6 +2534,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","nodeIndex");
     QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,model3d_bone_parent,"int","boneParent");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","bone");
+    QUERY->add_mfun(QUERY,model3d_bone_node_index,"int","boneNodeIndex");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","bone");
     QUERY->add_mfun(QUERY,model3d_set_bone_parent,"int","setBoneParent");

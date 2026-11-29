@@ -3,6 +3,18 @@
 @import "ModelGeometryBridge.ck";
 @import "ModelMaterialBridge.ck";
 
+class ModelVertexAnchor {
+    GGen node;
+    GMesh @ instance;
+    ModelGeometryBridge @ view;
+    int vertex;
+
+    fun void refresh() {
+        3*vertex => int offset;
+        node.pos(@(view.positions[offset],view.positions[offset+1],view.positions[offset+2]));
+    }
+}
+
 // A scene snapshot with one GGen per source node and one GMesh per attachment.
 // Rebind after replacing the model or editing topology.
 public class ModelSceneBridge {
@@ -15,11 +27,17 @@ public class ModelSceneBridge {
     ModelMaterialBridge @ appearances[0];
     GCamera @ cameras[0];
     GLight @ lights[0];
+    GGen @ boneAnchors[0];
+    ModelVertexAnchor @ vertexAnchors[0];
     float trs[10];
     int ready;
 
     fun void clear() {
         clearViewComponents();
+        for(auto anchor : boneAnchors) anchor.detachParent();
+        for(auto anchor : vertexAnchors) anchor.node.detachParent();
+        boneAnchors.clear();
+        vertexAnchors.clear();
         root.detachChildren();
         root.detachParent();
         nodes.clear();
@@ -45,7 +63,13 @@ public class ModelSceneBridge {
         if(slot<0 || slot>=geometryViews.size() || slot>=appearances.size() ||
             instances[index]==null) return 0;
 
-        instances[index].detachParent();
+        instances[index] @=> GMesh instance;
+        for(vertexAnchors.size()-1 => int i; i>=0; i--) {
+            if(vertexAnchors[i].instance!=instance) continue;
+            vertexAnchors[i].node.detachParent();
+            vertexAnchors.erase(i);
+        }
+        instance.detachParent();
         instances.erase(index);
         instanceResources.erase(index);
         for(auto remainingSlot : instanceResources)
@@ -56,6 +80,34 @@ public class ModelSceneBridge {
         for(0 => int i; i<instanceResources.size(); i++)
             if(instanceResources[i]>slot) instanceResources[i]--;
         return 1;
+    }
+
+    fun GGen boneAnchor(int mesh, int bone) {
+        if(!ready || source==null || source.nodes()!=nodes.size() ||
+            boneAnchors.size()>=4096) return null;
+        source.boneNodeIndex(mesh,bone) => int index;
+        if(index<0 || index>=nodes.size()) return null;
+        GGen anchor --> nodes[index];
+        boneAnchors << anchor;
+        return anchor;
+    }
+
+    fun GGen vertexAnchor(int instanceIndex, int vertex) {
+        if(!ready || source==null || instanceIndex<0 || instanceIndex>=instances.size() ||
+            instanceResources.size()!=instances.size() || vertexAnchors.size()>=4096)
+            return null;
+        instanceResources[instanceIndex] => int slot;
+        if(slot<0 || slot>=geometryViews.size()) return null;
+        geometryViews[slot] @=> ModelGeometryBridge view;
+        if(vertex<0 || vertex>=view.vertexCount) return null;
+        ModelVertexAnchor anchor;
+        instances[instanceIndex] @=> anchor.instance;
+        view @=> anchor.view;
+        vertex => anchor.vertex;
+        anchor.refresh();
+        anchor.node --> anchor.instance;
+        vertexAnchors << anchor;
+        return anchor.node;
     }
 
     fun int bindViewComponents() {
@@ -247,6 +299,7 @@ public class ModelSceneBridge {
             for(0 => int j; j<10; j++) staged[i*10+j] => trs[j];
             applyTransform(nodes[i],trs);
         }
+        for(auto anchor : vertexAnchors) anchor.refresh();
         return 1;
     }
 }
