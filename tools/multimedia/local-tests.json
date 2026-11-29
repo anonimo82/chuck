@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "vector-trace-contour-recovery"
+    "vector-trace-contour-recovery",
+    "vector-shared-linked-recovery"
   ]
 }
