@@ -90,6 +90,20 @@ generated topology are supported, with a limit of three million corners.
 An invalid output array preserves its contents. The existing
 `exportTriangles` requires triangular faces.
 
+`triangulatedFaces(mesh)` returns the expected triangle count from face
+sizes, or -1 for unsupported topology or counts. Pass exactly three
+indices per expected triangle to `exportTriangulatedIndices`. It handles
+triangles and simple planar polygons, including concave faces, and uses
+only original vertex indices in their original winding. Nonplanar,
+self-intersecting and degenerate polygons, plus excessive triangulation
+work, cause failure without changing the output or mesh. Limits are
+4096 corners per face and one million triangles per buffer.
+
+`exportComputedNormals(mesh, output)` computes area-weighted normals from
+the triangle buffer and writes exactly three floats per vertex. The mesh
+and its stored attributes are left intact. `computeNormals` stores the
+same result on an editable mesh.
+
 `ModelIO.composeTransform(translation, rotation, scale, pivot, matrix)`
 writes a row-major 3×4 affine matrix to exactly 12 floats. Rotation is a
 quaternion in XYZW order. A finite nonzero quaternion is normalized.
@@ -153,7 +167,7 @@ custom attributes and GPU-only data are outside this conversion. Returns 1
 on success and preserves the destination on rejection. The same Model3D
 vertex and triangle limits apply.
 
-The `ModelGeometryBridge.ck` class transfers mesh-local geometry to a ChuGL Geometry without a native dependency. `bind(model,index)` requires triangle topology and normals and uploads positions, normals, UVs (zeros if absent), and indices. `refresh()` updates positions and normals together after sampling a pose or blending clips; arrays are reused and topology/UVs remain static. Rebind after replacing the model, changing topology, skin assignment or UVs, even when counts match. Use one bridge per mesh and supply the desired scene transforms and material in ChuGL. This does not import scene hierarchy, materials, textures or automatic placement; CPU skinning is synchronous and not audio-thread safe.
+The `ModelGeometryBridge.ck` class transfers mesh-local geometry to a ChuGL Geometry without a native dependency. `bind(model,index)` uploads positions, normals, UVs (zeros if absent), and triangulated indices. Static polygon meshes without stored normals use temporary computed normals. Triangle-only meshes and skinned meshes require stored normals as before. Rebind after changes to polygon shape that can alter triangulation. `refresh()` updates positions and normals together after sampling a pose or blending clips; arrays are reused and topology/UVs remain static. Rebind after replacing the model, changing topology, skin assignment or UVs, even when counts match. Use one bridge per mesh and supply the desired scene transforms and material in ChuGL. This does not import scene hierarchy, materials, textures or automatic placement; CPU skinning is synchronous and not audio-thread safe.
 
 From the model directory, with both chugins installed and discoverable, run `chuck chugl_animation.ck` for a self-contained bending strip or `chuck chugl_animation.ck:path/to/model.glb` for mesh zero of an imported model. The optional `chugl_bridge_test.ck` checks geometry transfer and pose updates (17 PASS expected; no window/frame loop required by the script). API signatures checked against upstream ChuGL source; compatibility with installed 0.3.1 alpha and graphical runtime remain unverified. These optional scripts are not part of the mandatory native smoke suite.
 
@@ -253,7 +267,7 @@ and are removed from the bridge when their final attachment is removed.
 This operation edits the ChuGL view. Rebinding reconstructs the original
 attachments from Model3D. Treat the bridge's tracking arrays as read-only.
 
-`exportNodeTRS(nodeIndex,float[] values)` writes ten floats: local XYZ translation, quaternion XYZW, XYZ scale, including the sampled imported pose overlay. Matrices with shear, perspective, near-zero scales or reconstruction error are rejected; exact matrix export remains available. `ModelSceneBridge.ck` reconstructs the node hierarchy using GGen and creates a separate GMesh and material bridge for each mesh attachment. The root can be attached to a ChuGL scene or positioned by the caller. Refresh updates local transforms and geometry after sampling an animation; rebind after topology/material changes, even when counts match. Limits: 4096 nodes and 4096 mesh attachments, plus the individual bridge limits. The default bind(model) gives each attachment its own geometry and material. With bind(model, 1), repeated attachments of the same static source mesh share one geometry and material pair and keep separate transforms. In this mode geometryViews and appearances list resource pairs, while instances lists every attachment. Refresh uploads each shared geometry once. Ambiguous imported skinned attachments remain unsupported. Meshes require triangles and normals. External base-color textures are attempted, embedded textures remain explicit. Camera and light reconstruction is opt-in via bindViewComponents(). Morph targets, global Model3D controls and automatic framing are excluded from the bridge. Refresh is not globally transactional if a later geometry fails. Run `chuck chugl_scene.ck:path/to/model.glb` from this directory with both chugins. Upstream API signatures checked; native and graphical runtime validation pending.
+`exportNodeTRS(nodeIndex,float[] values)` writes ten floats: local XYZ translation, quaternion XYZW, XYZ scale, including the sampled imported pose overlay. Matrices with shear, perspective, near-zero scales or reconstruction error are rejected; exact matrix export remains available. `ModelSceneBridge.ck` reconstructs the node hierarchy using GGen and creates a separate GMesh and material bridge for each mesh attachment. The root can be attached to a ChuGL scene or positioned by the caller. Refresh updates local transforms and geometry after sampling an animation; rebind after topology/material changes, even when counts match. Limits: 4096 nodes and 4096 mesh attachments, plus the individual bridge limits. The default bind(model) gives each attachment its own geometry and material. With bind(model, 1), repeated attachments of the same static source mesh share one geometry and material pair and keep separate transforms. In this mode geometryViews and appearances list resource pairs, while instances lists every attachment. Refresh uploads each shared geometry once. Ambiguous imported skinned attachments remain unsupported. Meshes use the triangulated buffers and normal requirements of ModelGeometryBridge. External base-color textures are attempted, embedded textures remain explicit. Camera and light reconstruction is opt-in via bindViewComponents(). Morph targets, global Model3D controls and automatic framing are excluded from the bridge. Refresh is not globally transactional if a later geometry fails. Run `chuck chugl_scene.ck:path/to/model.glb` from this directory with both chugins. Upstream API signatures checked; native and graphical runtime validation pending.
 
 ## Logical ChuGL scene collections
 

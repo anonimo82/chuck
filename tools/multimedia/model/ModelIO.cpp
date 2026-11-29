@@ -396,6 +396,154 @@ const aiMesh *meshAt(const ModelState *p,t_CKINT mesh) {
 }
 using MeshEdge = std::array<unsigned,2>;
 
+struct PolygonPoint { double x,y; };
+
+double turn(PolygonPoint a,PolygonPoint b,PolygonPoint c) {
+    return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+}
+constexpr double polygonEpsilon=1e-9;
+bool onPolygonSegment(PolygonPoint a,PolygonPoint b,PolygonPoint p) {
+    return p.x>=std::min(a.x,b.x)-polygonEpsilon && p.x<=std::max(a.x,b.x)+polygonEpsilon &&
+           p.y>=std::min(a.y,b.y)-polygonEpsilon && p.y<=std::max(a.y,b.y)+polygonEpsilon;
+}
+bool polygonSegmentsCross(PolygonPoint a,PolygonPoint b,PolygonPoint c,PolygonPoint d) {
+    const double abc=turn(a,b,c),abd=turn(a,b,d),cda=turn(c,d,a),cdb=turn(c,d,b);
+    if(std::abs(abc)<=polygonEpsilon && onPolygonSegment(a,b,c)) return true;
+    if(std::abs(abd)<=polygonEpsilon && onPolygonSegment(a,b,d)) return true;
+    if(std::abs(cda)<=polygonEpsilon && onPolygonSegment(c,d,a)) return true;
+    if(std::abs(cdb)<=polygonEpsilon && onPolygonSegment(c,d,b)) return true;
+    return ((abc>polygonEpsilon && abd< -polygonEpsilon) ||
+            (abd>polygonEpsilon && abc< -polygonEpsilon)) &&
+           ((cda>polygonEpsilon && cdb< -polygonEpsilon) ||
+            (cdb>polygonEpsilon && cda< -polygonEpsilon));
+}
+bool triangulatePolygon(const aiMesh &mesh,const aiFace &face,
+                        std::vector<unsigned> &triangles,size_t &complexityBudget) {
+    using Point3=aiVector3t<double>;
+    const auto &base=mesh.mVertices[face.mIndices[0]];
+    std::vector<Point3> points;
+    points.reserve(face.mNumIndices);
+    double extent=0;
+    for(unsigned i=0;i<face.mNumIndices;++i) {
+        const auto &v=mesh.mVertices[face.mIndices[i]];
+        auto &p=points.emplace_back(double(v.x)-base.x,double(v.y)-base.y,double(v.z)-base.z);
+        if(!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+        extent=std::max({extent,std::abs(p.x),std::abs(p.y),std::abs(p.z)});
+    }
+    if(extent==0) return false;
+    Point3 normal;
+    for(auto &point:points) point/=extent;
+    for(size_t i=0;i<points.size();++i) normal+=points[i]^points[(i+1)%points.size()];
+    const double length=std::hypot(normal.x,normal.y,normal.z);
+    if(length<=polygonEpsilon) return false;
+    const auto axis=std::abs(normal.x)>=std::abs(normal.y) &&
+        std::abs(normal.x)>=std::abs(normal.z) ? 0 : (std::abs(normal.y)>=std::abs(normal.z) ? 1 : 2);
+    std::vector<PolygonPoint> projected;
+    projected.reserve(points.size());
+    for(const auto &point:points) {
+        if(std::abs(point*normal)>1e-5*length) return false;
+        if(axis==0) projected.push_back({point.y,point.z});
+        else if(axis==1) projected.push_back({point.z,point.x});
+        else projected.push_back({point.x,point.y});
+    }
+    const double winding=normal[axis]>0 ? 1 : -1;
+    const auto size=projected.size();
+    for(size_t i=0;i<size;++i) {
+        const auto a=projected[i],b=projected[(i+1)%size];
+        if(std::hypot(a.x-b.x,a.y-b.y)<=polygonEpsilon) return false;
+        for(size_t j=i+2;j<size;++j) {
+            if(i==0 && j==size-1) continue;
+            if(!complexityBudget) return false;
+            --complexityBudget;
+            if(polygonSegmentsCross(a,b,projected[j],projected[(j+1)%size])) return false;
+        }
+    }
+    std::vector<unsigned> remaining;
+    remaining.reserve(size);
+    for(unsigned i=0;i<size;++i) remaining.push_back(i);
+    while(remaining.size()>3) {
+        bool clipped=false;
+        for(size_t i=0;i<remaining.size();++i) {
+            const auto a=remaining[(i+remaining.size()-1)%remaining.size()];
+            const auto b=remaining[i],c=remaining[(i+1)%remaining.size()];
+            if(winding*turn(projected[a],projected[b],projected[c])<=polygonEpsilon) continue;
+            bool occupied=false;
+            for(auto point:remaining) {
+                if(point==a || point==b || point==c) continue;
+                if(!complexityBudget) return false;
+                --complexityBudget;
+                const auto p=projected[point];
+                if(winding*turn(projected[a],projected[b],p)>=-polygonEpsilon &&
+                   winding*turn(projected[b],projected[c],p)>=-polygonEpsilon &&
+                   winding*turn(projected[c],projected[a],p)>=-polygonEpsilon) {
+                    occupied=true;
+                    break;
+                }
+            }
+            if(occupied) continue;
+            triangles.insert(triangles.end(),{face.mIndices[a],face.mIndices[b],face.mIndices[c]});
+            remaining.erase(remaining.begin()+i);
+            clipped=true;
+            break;
+        }
+        if(!clipped) return false;
+    }
+    if(winding*turn(projected[remaining[0]],projected[remaining[1]],projected[remaining[2]])
+       <=polygonEpsilon) return false;
+    for(auto corner:remaining) triangles.push_back(face.mIndices[corner]);
+    return true;
+}
+
+t_CKINT triangulatedFaceCount(const aiMesh *mesh) {
+    if(!mesh || !mesh->mVertices || mesh->mNumVertices>1000000 || !mesh->mNumFaces)
+        return -1;
+    size_t triangles=0;
+    for(unsigned i=0;i<mesh->mNumFaces;++i) {
+        const auto size=mesh->mFaces[i].mNumIndices;
+        if(size<3 || size>4096) return -1;
+        triangles+=size-2;
+        if(triangles>1000000) return -1;
+    }
+    return static_cast<t_CKINT>(triangles);
+}
+bool triangleBuffers(const aiMesh &mesh,t_CKINT count,std::vector<unsigned> &triangles) {
+    triangles.reserve(3*count);
+    size_t complexityBudget=20000000;
+    for(unsigned i=0;i<mesh.mNumFaces;++i) {
+        const auto &face=mesh.mFaces[i];
+        for(unsigned j=0;j<face.mNumIndices;++j)
+            if(face.mIndices[j]>=mesh.mNumVertices) return false;
+        if(face.mNumIndices==3) {
+            triangles.insert(triangles.end(),face.mIndices,face.mIndices+3);
+        } else if(!triangulatePolygon(mesh,face,triangles,complexityBudget)) return false;
+    }
+    return true;
+}
+std::unique_ptr<aiVector3D[]> smoothMeshNormals(const aiMesh *mesh) {
+    const auto count=triangulatedFaceCount(mesh);
+    if(count<0) return {};
+    std::vector<unsigned> triangles;
+    if(!triangleBuffers(*mesh,count,triangles)) return {};
+    using Vector=aiVector3t<double>;
+    std::vector<Vector> sums(mesh->mNumVertices);
+    for(size_t i=0;i<triangles.size();i+=3) {
+        const auto a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+        const auto &x=mesh->mVertices[a],&y=mesh->mVertices[b],&z=mesh->mVertices[c];
+        const Vector u(double(y.x)-x.x,double(y.y)-x.y,double(y.z)-x.z);
+        const Vector v(double(z.x)-x.x,double(z.y)-x.y,double(z.z)-x.z);
+        const auto normal=u^v;
+        for(unsigned index:{a,b,c}) sums[index]+=normal;
+    }
+    auto result=std::make_unique<aiVector3D[]>(mesh->mNumVertices);
+    for(unsigned i=0;i<mesh->mNumVertices;++i) {
+        const auto &v=sums[i];
+        const double length=std::hypot(v.x,v.y,v.z);
+        if(!std::isfinite(length) || length<=0) return {};
+        result[i]=aiVector3D(v.x/length,v.y/length,v.z/length);
+    }
+    return result;
+}
+
 bool collectMeshEdges(const aiMesh *mesh,std::vector<MeshEdge> &edges) {
     if(!mesh) return false;
     size_t corners=0;
@@ -627,6 +775,23 @@ CK_DLL_MFUN(model3d_mesh_vertices) {
 CK_DLL_MFUN(model3d_faces) {
     auto *m=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
     RETURN->v_int=m?static_cast<t_CKINT>(m->mNumFaces):-1;
+}
+CK_DLL_MFUN(model3d_triangulated_faces) {
+    RETURN->v_int=triangulatedFaceCount(meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS)));
+}
+CK_DLL_MFUN(model3d_export_triangulated_indices) {
+    RETURN->v_int=0;
+    try {
+        const auto *mesh=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        const auto count=triangulatedFaceCount(mesh);
+        if(count<0 || !output || API->object->array_int_size(output)!=3*count) return;
+        std::vector<unsigned> triangles;
+        if(!triangleBuffers(*mesh,count,triangles)) return;
+        for(size_t i=0;i<triangles.size();++i)
+            API->object->array_int_set_idx(output,i,triangles[i]);
+        RETURN->v_int=1;
+    } catch(...) {}
 }
 CK_DLL_MFUN(model3d_edges) {
     RETURN->v_int=-1;
@@ -860,26 +1025,27 @@ CK_DLL_MFUN(model3d_compute_normals) {
     RETURN->v_int=0;
     try {
         auto *m=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
-        if(!m) return;
-        struct V { double x=0,y=0,z=0; };
-        std::vector<V> sums(m->mNumVertices);
-        for(unsigned i=0;i<m->mNumFaces;++i) {
-            auto &f=m->mFaces[i]; if(f.mNumIndices!=3) return;
-            unsigned a=f.mIndices[0],b=f.mIndices[1],c=f.mIndices[2];
-            if(a>=m->mNumVertices||b>=m->mNumVertices||c>=m->mNumVertices) return;
-            auto A=m->mVertices[a],B=m->mVertices[b],C=m->mVertices[c];
-            double ux=double(B.x)-A.x,uy=double(B.y)-A.y,uz=double(B.z)-A.z;
-            double vx=double(C.x)-A.x,vy=double(C.y)-A.y,vz=double(C.z)-A.z;
-            V cross{uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx};
-            for(unsigned j:{a,b,c}) { sums[j].x+=cross.x; sums[j].y+=cross.y; sums[j].z+=cross.z; }
-        }
-        auto next=std::make_unique<aiVector3D[]>(m->mNumVertices);
-        for(unsigned i=0;i<m->mNumVertices;++i) {
-            auto v=sums[i]; double len=std::hypot(v.x,v.y,v.z);
-            if(!std::isfinite(len)||len<=0) return;
-            next[i]=aiVector3D(v.x/len,v.y/len,v.z/len);
-        }
+        auto next=smoothMeshNormals(m);
+        if(!next) return;
         invalidateNormals(m); m->mNormals=next.release(); RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_export_computed_normals) {
+    RETURN->v_int=0;
+    try {
+        const auto *mesh=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!mesh || !output ||
+           API->object->array_float_size(output)!=static_cast<int64_t>(mesh->mNumVertices)*3)
+            return;
+        auto normals=smoothMeshNormals(mesh);
+        if(!normals) return;
+        for(unsigned i=0;i<mesh->mNumVertices;++i) {
+            API->object->array_float_set_idx(output,3*i,normals[i].x);
+            API->object->array_float_set_idx(output,3*i+1,normals[i].y);
+            API->object->array_float_set_idx(output,3*i+2,normals[i].z);
+        }
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(model3d_has_normals) {
@@ -2607,6 +2773,11 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_faces,"int","faces");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_triangulated_faces,"int","triangulatedFaces");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_export_triangulated_indices,"int","exportTriangulatedIndices");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_mfun(QUERY,model3d_edges,"int","edges");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_export_edges,"int","exportEdges");
@@ -2656,6 +2827,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float[]","vertices");
     QUERY->add_mfun(QUERY,model3d_compute_normals,"int","computeNormals");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_export_computed_normals,"int","exportComputedNormals");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float[]","normals");
     QUERY->add_mfun(QUERY,model3d_has_normals,"int","hasNormals");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_export_normals,"int","exportNormals");
