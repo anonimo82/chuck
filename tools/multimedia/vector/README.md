@@ -96,3 +96,7 @@ VectorImage.save preserves title, description, FPS and duration in bounded data-
 ## Parametric primitives
 
 New ellipse, rounded rectangle and radial polygon creations retain parameters. primitiveKind(index) returns 0, 1, 2 respectively, or -1; getPrimitive(index,float[]) and setPrimitive(index,float[]) use [x,y,rx,ry], [x,y,width,height,rx,ry], or [x,y,outer,inner,vertices,degrees]. Existing shape types and rendering remain unchanged. Parameters survive editable SVG round-trip; legacy shapes without metadata remain ordinary paths/polygons. Manual geometry editing or primitiveToPath detaches parametric state. No new dependency.
+
+## Closed path node editing
+
+removePathNode accepts initial node 0 when at least two explicit segments remain before removal. splitPathSegment accepts the implicit nonzero closing edge at index pathSegments(index,subpath) for closed paths. Tangent operations on closed endpoints materialize the closing line when necessary, preserving the remaining Z closure. Node modes remain one-shot operations; persistent constraints are not included in this increment.
