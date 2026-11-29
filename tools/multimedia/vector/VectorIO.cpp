@@ -2441,6 +2441,28 @@ CK_DLL_MFUN(vector_image_import_palette) {
             RETURN->v_int=static_cast<t_CKINT>(added);
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_update_shared_geometry) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS);
+        auto in=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        GradientData d;
+        if(!sharedUnlocked(p)||id<0||static_cast<size_t>(id)>=p->gradients.size()||!in||
+           !readGradientDefinition(p->gradients[id],d)||API->object->array_float_size(in)!=static_cast<t_CKINT>(d.geometry.size()))return;
+        for(size_t k=0;k<d.geometry.size();++k) {
+            double v=API->object->array_float_get_idx(in,k);
+            if(!validAlpha(v))return;
+            d.geometry[k]=v;
+        }
+        const auto &g=d.geometry;
+        if((d.kind==0&&g[0]==g[2]&&g[1]==g[3])||(d.kind==1&&g[2]<=0))return;
+        auto defs=p->gradients;
+        const char *linear[]={"x1","y1","x2","y2"},*radial[]={"cx","cy","r"};
+        for(size_t k=0;k<g.size();++k)
+            if(!replaceAttribute(defs[id],d.kind==0?linear[k]:radial[k],numberAttribute(g[k])))return;
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,std::move(defs),p->masks);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_update_shared_stop) {
     RETURN->v_int=0;
     try {
@@ -6293,6 +6315,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_import_palette,"int","importPalette");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_update_shared_geometry,"int","updateSharedGradientGeometry");
+    QUERY->add_arg(QUERY,"int","resource");
+    QUERY->add_arg(QUERY,"float[]","geometry");
     QUERY->add_mfun(QUERY,vector_image_update_shared_stop,"int","updateSharedGradientStop");
     QUERY->add_arg(QUERY,"int","resource");
     QUERY->add_arg(QUERY,"int","stop");
