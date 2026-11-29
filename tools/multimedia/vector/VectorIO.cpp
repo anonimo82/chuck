@@ -3066,7 +3066,22 @@ bool temporalEdit(std::vector<std::string> &items,const std::vector<t_CKINT> &pa
 }
 // F04.24: curves travel with the editable SVG node and use shared scalar interpolation.
 const char *curveNames[]={"data-ck-curve-x","data-ck-curve-y","data-ck-curve-rotation",
-    "data-ck-curve-sx","data-ck-curve-sy","data-ck-curve-opacity"};
+    "data-ck-curve-sx","data-ck-curve-sy","data-ck-curve-opacity",
+    "data-ck-curve-fill-r","data-ck-curve-fill-g","data-ck-curve-fill-b","data-ck-curve-fill-alpha",
+    "data-ck-curve-stroke-r","data-ck-curve-stroke-g","data-ck-curve-stroke-b","data-ck-curve-stroke-alpha","data-ck-curve-stroke-width"};
+constexpr int curveCount=sizeof(curveNames)/sizeof(curveNames[0]);
+bool curveValueValid(int property,double value) {
+    if(!coord(value))return false;
+    if(property==5||property==9||property==13)return validAlpha(value);
+    if((property>=6&&property<=8)||(property>=10&&property<=12))return value>=0&&value<=255;
+    if(property==14)return value>0;
+    return true;
+}
+bool paintCurveAllowed(const std::string &tag,int property) {
+    if(property<6)return true;
+    if(tag=="g"||tag=="use"||tag=="image")return false;
+    return tag!="line"||property>=10;
+}
 bool curveProperty(const std::string &name) {
     for(const auto *key:curveNames) if(name==key) return true;
     return false;
@@ -3096,6 +3111,7 @@ bool curveEdit(std::vector<std::string> &items,const std::vector<t_CKINT> &path,
     if(i>=items.size()||ownLockedLayer(items[i])) return false;
     auto &node=items[i];
     if(d+1==path.size()) {
+        if(!paintCurveAllowed(shapeTag(node),property))return false;
         if(!raw.empty()) return nodeHeaderAttribute(node,curveNames[property],raw);
         std::string old;
         if(!shapeAttribute(node,curveNames[property],old)) return true;
@@ -3126,6 +3142,36 @@ bool sampleCurves(const std::string &node,double time,std::string &sampled) {
         if(!nodeHeaderAttribute(sampled,"transform",o.str())) return false;
     }
     if(opacity&&!nodeHeaderAttribute(sampled,"opacity",numberAttribute(std::max(0.0,std::min(1.0,v[5]))))) return false;
+    for(int first:{6,10}) {
+        bool active=false;std::string probe;
+        for(int j=0;j<4;++j)if(shapeAttribute(node,curveNames[first+j],probe))active=true;
+        if(!active)continue;
+        const char *paint=first==6?"fill":"stroke";
+        double rgb; if(!readPaint(node,paint,first==6?0:-1,rgb))return false;
+        int packed=rgb>=0?static_cast<int>(rgb):0;
+        int channels[3]={(packed>>16)&255,(packed>>8)&255,packed&255};
+        bool changed=false;
+        for(int j=0;j<3;++j) {
+            std::string raw;
+            if(!shapeAttribute(node,curveNames[first+j],raw))continue;
+            keyframes::Curve c;double value;
+            if(!parseNodeCurve(raw,c)||!c.sample(time,value)||!std::isfinite(value))return false;
+            channels[j]=static_cast<int>(std::lround(std::max(0.0,std::min(255.0,value))));changed=true;
+        }
+        if(changed&&!nodeHeaderAttribute(sampled,paint,paintAttribute((channels[0]<<16)|(channels[1]<<8)|channels[2])))return false;
+        std::string raw;
+        if(shapeAttribute(node,curveNames[first+3],raw)) {
+            keyframes::Curve c;double value;
+            if(!parseNodeCurve(raw,c)||!c.sample(time,value)||!std::isfinite(value))return false;
+            if(!nodeHeaderAttribute(sampled,first==6?"fill-opacity":"stroke-opacity",numberAttribute(std::max(0.0,std::min(1.0,value)))))return false;
+        }
+    }
+    std::string width;
+    if(shapeAttribute(node,curveNames[14],width)) {
+        keyframes::Curve c;double value;
+        if(!parseNodeCurve(width,c)||!c.sample(time,value)||!coord(value)||value<=0)return false;
+        if(!nodeHeaderAttribute(sampled,"stroke-width",numberAttribute(value)))return false;
+    }
     return true;
 }
 bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out) {
@@ -3186,14 +3232,14 @@ CK_DLL_MFUN(vector_image_set_node_curve) {
         auto property=GET_NEXT_INT(ARGS);
         auto file=GET_NEXT_STRING_SAFE(ARGS);
         std::vector<t_CKINT> path;
-        if(!p||!p->canvasW||property<0||property>=6||!hierarchyPath(a,API,path)) return;
+        if(!p||!p->canvasW||property<0||property>=curveCount||!hierarchyPath(a,API,path)) return;
         std::string raw;
         if(!file.empty()) {
             keyframes::Curve curve;
             if(!keyframes::load(file,curve)) return;
             auto o=svgStream(); o<<std::setprecision(17);
             for(const auto &k:curve.keys) {
-                if(!coord(k.value)||(property==5&&!validAlpha(k.value))) return;
+                if(!curveValueValid(static_cast<int>(property),k.value)) return;
                 o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
             }
             raw=o.str(); if(raw.size()>1024*1024) return;
@@ -3634,7 +3680,9 @@ struct EditableParser {
             if(!curveProperty(it->first)) { ++it; continue; }
             keyframes::Curve curve;
             if(!parseNodeCurve(it->second,curve)) return false;
-            for(const auto &k:curve.keys) if(!coord(k.value)||(it->first==curveNames[5]&&!validAlpha(k.value))) return false;
+            int property=0;while(property<curveCount&&it->first!=curveNames[property])++property;
+            if(property==curveCount||!paintCurveAllowed(tag,property))return false;
+            for(const auto &k:curve.keys)if(!curveValueValid(property,k.value))return false;
             animation+=" "+it->first+"=\""+it->second+"\"";
             it=a.erase(it);
         }
@@ -3882,6 +3930,7 @@ bool lottieLayer(const std::string &node,size_t index,double fps,double duration
     if(sx<=0||sy<=0||m[0]*m[3]-m[1]*m[2]<=0||
        std::abs(m[0]*m[2]+m[1]*m[3])>1e-8*sx*sy)return false;
     const double rot=std::atan2(m[1],m[0])*180/3.14159265358979323846;
+    for(int k=6;k<curveCount;++k)if(shapeAttribute(node,curveNames[k],tmp))return false;
     keyframes::Curve curves[6];bool animated[6]={};
     for(int k=0;k<6;++k)if(shapeAttribute(node,curveNames[k],tmp)) {
         if(!parseNodeCurve(tmp,curves[k]))return false;
@@ -3997,6 +4046,7 @@ bool androidNode(const std::string &node,size_t index,double duration,bool anima
     double rotation=std::atan2(m[1],m[0])*180/3.14159265358979323846;
     double base[5]={m[4],m[5],rotation,sx,sy};
     const char *names[]={"translateX","translateY","rotation","scaleX","scaleY"};
+    for(int k=6;k<curveCount;++k)if(shapeAttribute(node,curveNames[k],tmp))return false;
     auto o=svgStream(),a=svgStream();bool hasAnimation=false;
     for(int k=0;k<6;++k)if(shapeAttribute(node,curveNames[k],tmp)){
         if(!animated||k==5||m[0]!=1||m[1]!=0||m[2]!=0||m[3]!=1||m[4]!=0||m[5]!=0)return false;
