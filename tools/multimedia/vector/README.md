@@ -132,3 +132,7 @@ setMaskCurve(path,property,file): 0 animates mask path opacity, 1 animates grays
 ## Mask geometry animation
 
 setMaskMorph(path,targetPath,curveFile) interpolates the original mask path to a compatible canonical M/L/Q/C/Z target using a normalized scalar curve. Empty target and file clear the morph. Compatible topology is required. Works with clip paths, alpha/luminance and inverted masks; combines with mask paint curves, persists in editable SVG, and participates in sampled export. Replacing or clearing the static mask clears its animation. Inversion retains geometry morphing but clears paint curves because their semantics change.
+
+## Non-destructive modifier chain
+
+setPathModifiers(path,modifiers) accepts up to 16 consecutive five-number records [kind,a,b,c,samples]. Kind 0 trim(start,end,offset), 1 zigzag(amplitude,teeth,0), 2 offset(distance,miterLimit,0), 3 inflate(amount,0,0). Empty array removes chain. Evaluation in order at sampled rendering/SMIL, original path and static export unchanged. Editable SVG retains chain. Existing destructive APIs share geometry helpers. Invalid evaluated geometry rejects sampling. Parameter animation follows separately.
