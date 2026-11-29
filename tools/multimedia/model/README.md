@@ -140,7 +140,8 @@ optional component binding.
 
 Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
 the `model-scene-copy` smoke group to also run the 39-check headless ChuGL
-probe. The ordinary native group does not require ChuGL.
+scene probe and the 18-check collection probe. The ordinary native group
+does not require ChuGL.
 
 ## Material properties and optional ChuGL textures
 
@@ -171,6 +172,24 @@ This operation edits the ChuGL view. Rebinding reconstructs the original
 attachments from Model3D. Treat the bridge's tracking arrays as read-only.
 
 `exportNodeTRS(nodeIndex,float[] values)` writes ten floats: local XYZ translation, quaternion XYZW, XYZ scale, including the sampled imported pose overlay. Matrices with shear, perspective, near-zero scales or reconstruction error are rejected; exact matrix export remains available. `ModelSceneBridge.ck` reconstructs the node hierarchy using GGen and creates a separate GMesh and material bridge for each mesh attachment. The root can be attached to a ChuGL scene or positioned by the caller. Refresh updates local transforms and geometry after sampling an animation; rebind after topology/material changes, even when counts match. Limits: 4096 nodes and 4096 mesh attachments, plus the individual bridge limits. The default bind(model) gives each attachment its own geometry and material. With bind(model, 1), repeated attachments of the same static source mesh share one geometry and material pair and keep separate transforms. In this mode geometryViews and appearances list resource pairs, while instances lists every attachment. Refresh uploads each shared geometry once. Ambiguous imported skinned attachments remain unsupported. Meshes require triangles and normals. External base-color textures are attempted, embedded textures remain explicit. Camera and light reconstruction is opt-in via bindViewComponents(). Morph targets, global Model3D controls and automatic framing are excluded from the bridge. Refresh is not globally transactional if a later geometry fails. Run `chuck chugl_scene.ck:path/to/model.glb` from this directory with both chugins. Upstream API signatures checked; native and graphical runtime validation pending.
+
+## Logical ChuGL scene collections
+
+Import `ModelSceneCollection.ck` to group existing `GGen` references.
+`addObject` and `removeObject` edit direct membership.
+`addCollection` and `removeCollection` edit nesting by reference.
+Objects and child collections may be shared among parents. Membership
+operations preserve the actual ChuGL scene graph and its transforms.
+Mutators return 1 on success and 0 for a rejected edit, including duplicate
+entries and direct or indirect cycles. Use the count and indexed accessor
+methods for inspection and treat the underlying arrays as read-only.
+
+`collectObjects(output)` returns the unique reachable objects by
+breadth-first collection order and insertion order within each collection.
+It replaces the caller's output on success and leaves it unchanged on
+failure. Each direct list and traversal is bounded at 4096 distinct
+entries per kind. The collection is a logical container for shared
+references. Spatial instantiation of a collection is a separate operation.
 
 ## Explicit animation playback controller
 
