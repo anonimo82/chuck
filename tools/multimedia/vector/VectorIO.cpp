@@ -5544,6 +5544,37 @@ CK_DLL_MFUN(vector_image_refresh_linked_png) {
             RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_linked_png_source) {
+    std::string source,path;
+    try {
+        auto *node=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        if(!node||shapeTag(*node)!="image"||!shapeAttribute(*node,"data-ck-png-source",source)||!textUnhex(source,path))path.clear();
+    }catch(...){path.clear();}
+    RETURN->v_string=API->object->create_string(VM,path.c_str(),FALSE);
+}
+CK_DLL_MFUN(vector_image_relink_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto *node=shapeAt(p,i);
+        if(!node||shapeTag(*node)!="image"||hasLockedLayer(*node)||path.size()>4096||
+           !g_utf8_validate(path.c_str(),static_cast<gssize>(path.size()),nullptr))return;
+        auto next=p->shapes;auto &item=next[i];
+        if(path.empty()) {
+            const std::string key=" data-ck-png-source=\"";
+            auto start=item.find(key);
+            if(start==std::string::npos)return;
+            auto end=item.find('"',start+key.size());
+            if(end==std::string::npos)return;
+            item.erase(start,end+1-start);
+        } else {
+            std::string uri;
+            if(!embeddedPngFile(path,uri)||!replaceAttribute(item,"xlink:href",uri)||
+               !putAttribute(item,"data-ck-png-source",textHex(path)))return;
+        }
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_import_png) {
     RETURN->v_int=0;
     try {
@@ -6665,6 +6696,11 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","height");
     QUERY->add_mfun(QUERY,vector_image_refresh_linked_png,"int","refreshLinkedPng");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_linked_png_source,"string","linkedPngSource");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_relink_png,"int","relinkPng");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","x");
