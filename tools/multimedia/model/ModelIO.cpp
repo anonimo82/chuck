@@ -1022,6 +1022,25 @@ bool copyModel(ModelState &destination,const ModelState &source) {
 bool nodeIndex(const std::vector<SceneNodeEntry> &nodes,t_CKINT i) {
     return i>=0&&static_cast<uint64_t>(i)<nodes.size();
 }
+template<size_t Count>
+t_CKINT exportSceneComponent(const ModelState *state,const aiString &name,
+                              const std::array<double,Count> &values,
+                              Chuck_DL_Api::ArrayFloat output,CK_DL_API API) {
+    if(!output || API->object->array_float_size(output)!=Count ||
+       !std::all_of(values.begin(),values.end(),[](double v){ return std::isfinite(v); }))
+        return -1;
+    std::vector<SceneNodeEntry> nodes;
+    if(!sceneNodes(state,nodes)) return -1;
+    t_CKINT index=-1;
+    for(size_t i=0;i<nodes.size();++i) {
+        if(nodes[i].node->mName!=name) continue;
+        if(index>=0) return -1;
+        index=static_cast<t_CKINT>(i);
+    }
+    if(index<0) return -1;
+    for(size_t i=0;i<Count;++i) API->object->array_float_set_idx(output,i,values[i]);
+    return index;
+}
 bool writeNodeMatrix(ModelState *p,t_CKINT index,Chuck_DL_Api::ArrayFloat a,
                      bool world,CK_DL_API API) {
     if(!a||API->object->array_float_size(a)!=16) return false;
@@ -1058,6 +1077,49 @@ CK_DLL_MFUN(model3d_node_count) {
     try {
         std::vector<SceneNodeEntry> nodes;
         if(sceneNodes(modelState(SELF,API),nodes)) RETURN->v_int=nodes.size();
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_camera_count) {
+    auto *p=modelState(SELF,API);
+    RETURN->v_int=p && p->scene ? static_cast<t_CKINT>(p->scene->mNumCameras) : -1;
+}
+CK_DLL_MFUN(model3d_light_count) {
+    auto *p=modelState(SELF,API);
+    RETURN->v_int=p && p->scene ? static_cast<t_CKINT>(p->scene->mNumLights) : -1;
+}
+CK_DLL_MFUN(model3d_export_camera) {
+    RETURN->v_int=-1;
+    auto *p=modelState(SELF,API);
+    auto index=GET_NEXT_INT(ARGS);
+    auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    if(!p || !p->scene || index<0 || static_cast<uint64_t>(index)>=p->scene->mNumCameras) return;
+    const auto *camera=p->scene->mCameras[index];
+    if(!camera) return;
+    const auto &pos=camera->mPosition, &direction=camera->mLookAt, &up=camera->mUp;
+    const std::array<double,14> values{{pos.x,pos.y,pos.z,direction.x,direction.y,direction.z,
+        up.x,up.y,up.z,camera->mHorizontalFOV,camera->mAspect,camera->mClipPlaneNear,
+        camera->mClipPlaneFar,camera->mOrthographicWidth}};
+    try {
+        RETURN->v_int=exportSceneComponent(p,camera->mName,values,output,API);
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_export_light) {
+    RETURN->v_int=-1;
+    auto *p=modelState(SELF,API);
+    auto index=GET_NEXT_INT(ARGS);
+    auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    if(!p || !p->scene || index<0 || static_cast<uint64_t>(index)>=p->scene->mNumLights) return;
+    const auto *light=p->scene->mLights[index];
+    if(!light) return;
+    const auto &pos=light->mPosition, &direction=light->mDirection;
+    const auto &color=light->mColorDiffuse;
+    const bool spot=light->mType==aiLightSource_SPOT;
+    const std::array<double,15> values{{static_cast<double>(light->mType),pos.x,pos.y,pos.z,
+        direction.x,direction.y,direction.z,color.r,color.g,color.b,light->mAttenuationConstant,
+        light->mAttenuationLinear,light->mAttenuationQuadratic,
+        spot ? light->mAngleInnerCone : 0.0,spot ? light->mAngleOuterCone : 0.0}};
+    try {
+        RETURN->v_int=exportSceneComponent(p,light->mName,values,output,API);
     } catch(...) {}
 }
 CK_DLL_MFUN(model3d_node_parent) {
@@ -2226,6 +2288,14 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","weights");
     QUERY->add_mfun(QUERY,model3d_node_count,"int","nodes");
+    QUERY->add_mfun(QUERY,model3d_camera_count,"int","cameras");
+    QUERY->add_mfun(QUERY,model3d_light_count,"int","lights");
+    QUERY->add_mfun(QUERY,model3d_export_camera,"int","exportCamera");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
+    QUERY->add_mfun(QUERY,model3d_export_light,"int","exportLight");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,model3d_node_parent,"int","nodeParent");
     QUERY->add_arg(QUERY,"int","nodeIndex");
     QUERY->add_mfun(QUERY,model3d_node_mesh_count,"int","nodeMeshes");

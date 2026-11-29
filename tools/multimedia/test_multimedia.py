@@ -18265,13 +18265,14 @@ def model_scene_copy():
         path = pathlib.Path(directory)
         geometry = struct.pack("<9f3H2x8f", 0,0,0, 1,0,0, 0,1,0,
                                0,1,2, 0,2, 0,0,0, 2,0,0)
+        geometry += struct.pack("<9f", 0,0,1, 0,0,1, 0,0,1)
         (path / "scene.bin").write_bytes(geometry)
         scene = {
             "asset": {"version": "2.0"},
             "buffers": [{"uri": "scene.bin", "byteLength": len(geometry)}],
             "bufferViews": [
                 {"buffer": 0, "byteOffset": offset, "byteLength": length}
-                for offset, length in [(0,36), (36,6), (44,8), (52,24)]
+                for offset, length in [(0,36), (36,6), (44,8), (52,24), (76,36)]
             ],
             "accessors": [
                 {"bufferView": 0, "componentType": 5126, "count": 3,
@@ -18280,9 +18281,23 @@ def model_scene_copy():
                 {"bufferView": 2, "componentType": 5126, "count": 2,
                  "type": "SCALAR", "min": [0], "max": [2]},
                 {"bufferView": 3, "componentType": 5126, "count": 2, "type": "VEC3"},
+                {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC3"},
             ],
-            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
-            "nodes": [{"name": "Root", "children": [1]}, {"name": "Moving", "mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 4},
+                                         "indices": 1}]}],
+            "nodes": [
+                {"name": "Root", "children": [1]},
+                {"name": "Moving", "mesh": 0, "children": [2, 3]},
+                {"name": "Camera", "camera": 0, "translation": [0, 0, 3]},
+                {"name": "Spot", "extensions": {"KHR_lights_punctual": {"light": 0}}},
+            ],
+            "cameras": [{"type": "perspective", "perspective": {
+                "aspectRatio": 1.5, "yfov": 0.8, "znear": 0.1, "zfar": 30}}],
+            "extensionsUsed": ["KHR_lights_punctual"],
+            "extensions": {"KHR_lights_punctual": {"lights": [{
+                "type": "spot", "color": [0.5, 0.25, 1], "intensity": 2,
+                "spot": {"innerConeAngle": 0.15, "outerConeAngle": 0.5},
+            }]}},
             "scenes": [{"nodes": [0]}],
             "scene": 0,
             "animations": [{"samplers": [{"input": 2, "output": 3}],
@@ -18321,7 +18336,7 @@ check(!copy.loaded() && source.loaded());
 check(imported.load(me.dir() + "scene.gltf"));
 check(imported.playAnimation(0,0));
 check(imported.advanceAnimation(1.0));
-check(imported.nodes()==2 && imported.nodeParent(1)==0);
+check(imported.nodes()==4 && imported.nodeParent(1)==0);
 check(importedCopy.copyFrom(imported));
 check(importedCopy.playbackClip()==0 && importedCopy.playbackTime()==1.0);
 imported.clear();
@@ -18330,7 +18345,33 @@ check(importedCopy.exportNodeLocalMatrix(1,matrix) && Math.fabs(matrix[3]-1.0)<0
 check(importedCopy.advanceAnimation(0.5));
 check(importedCopy.exportNodeLocalMatrix(1,matrix) && Math.fabs(matrix[3]-1.5)<0.00001);
 check(!importedCopy.setVertex(1,4.0,0.0,0.0));
-""", 27, path)
+check(imported.cameras()==-1 && imported.lights()==-1);
+check(source.cameras()==0 && source.lights()==0);
+check(importedCopy.cameras()==1 && importedCopy.lights()==1);
+float camera[14], light[15];
+check(importedCopy.exportCamera(0,camera)==2 && importedCopy.nodeParent(2)==1);
+check(Math.fabs(camera[10]-1.5)<0.00001 &&
+      Math.fabs(camera[11]-0.1)<0.00001 && camera[12]==30.0);
+check(importedCopy.exportLight(0,light)==3 && importedCopy.nodeParent(3)==1);
+check(light[0]==3 && light[7]==1.0 && light[8]==0.5 && light[9]==2.0);
+check(Math.fabs(light[13]-0.15)<0.00001 && Math.fabs(light[14]-0.5)<0.00001);
+check(importedCopy.exportCamera(-1,camera)==-1 && camera[12]==30.0);
+check(importedCopy.exportLight(1,light)==-1 && light[7]==1.0);
+check(importedCopy.exportCamera(0,light)==-1 && light[7]==1.0);
+""", 38, path)
+        chugl_dir = os.environ.get("CHUGL_CHUGIN_DIR")
+        if chugl_dir:
+            script = HERE / "model" / "chugl_scene_components_test.ck"
+            result = subprocess.run([
+                os.environ.get("CHUCK_EXE", str(CHUCK)), "--silent",
+                "--chugin-path:" + chugl_dir,
+                "--chugin-path:" + os.environ.get("CHUGIN_DIR", str(HERE / "model")),
+                script.as_posix(),
+            ], cwd=path, capture_output=True, text=True, timeout=60)
+            output = result.stdout + result.stderr
+            if result.returncode or output.count("PASS ") != 14 or "FAIL " in output:
+                raise RuntimeError("ChuGL scene component probe failed:\n" + output)
+            print("ChuGL scene component probe: 14 checks succeeded")
 
 
 if __name__ == "__main__":

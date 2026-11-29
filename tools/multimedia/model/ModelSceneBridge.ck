@@ -12,10 +12,13 @@ public class ModelSceneBridge {
     GMesh @ instances[0];
     ModelGeometryBridge @ geometryViews[0];
     ModelMaterialBridge @ appearances[0];
+    GCamera @ cameras[0];
+    GLight @ lights[0];
     float trs[10];
     int ready;
 
     fun void clear() {
+        clearViewComponents();
         root.detachChildren();
         root.detachParent();
         nodes.clear();
@@ -24,6 +27,93 @@ public class ModelSceneBridge {
         appearances.clear();
         null @=> source;
         0 => ready;
+    }
+
+    fun void clearViewComponents() {
+        for(auto camera : cameras) camera.detachParent();
+        for(auto light : lights) light.detachParent();
+        cameras.clear();
+        lights.clear();
+    }
+
+    fun int bindViewComponents() {
+        if(!ready || source==null || source.nodes()!=nodes.size()) return 0;
+        source.cameras() => int cameraCount;
+        source.lights() => int lightCount;
+        if(cameraCount<0 || cameraCount>256 || lightCount<0 || lightCount>256) return 0;
+
+        GCamera @ stagedCameras[0];
+        GLight @ stagedLights[0];
+        int cameraParents[0], lightParents[0];
+        float cameraData[14], lightData[15];
+        for(0 => int i; i<cameraCount; i++) {
+            source.exportCamera(i,cameraData) => int parentIndex;
+            if(parentIndex<0 || parentIndex>=nodes.size()) return 0;
+            @(cameraData[0],cameraData[1],cameraData[2]) => vec3 position;
+            @(cameraData[3],cameraData[4],cameraData[5]) => vec3 direction;
+            @(cameraData[6],cameraData[7],cameraData[8]) => vec3 up;
+            @(direction.y*up.z-direction.z*up.y, direction.z*up.x-direction.x*up.z,
+                direction.x*up.y-direction.y*up.x) => vec3 cross;
+            if(cross.x==0 && cross.y==0 && cross.z==0) return 0;
+            cameraData[10] => float aspect;
+            if(aspect<0 || cameraData[11]<=0 || cameraData[12]<=cameraData[11]
+                || cameraData[13]<0) return 0;
+            GCamera camera;
+            camera.pos(position);
+            camera.lookAt(position+direction,up);
+            camera.clip(cameraData[11],cameraData[12]);
+            if(aspect>0) camera.aspect(aspect);
+            if(cameraData[13]>0) {
+                if(aspect<=0) return 0;
+                camera.orthographic();
+                camera.viewSize(2.0*cameraData[13]/aspect);
+            } else {
+                if(cameraData[9]<=0 || cameraData[9]>=pi) return 0;
+                if(aspect==0) 1.0 => aspect;
+                camera.fov(2.0*Math.atan(Math.tan(cameraData[9]*0.5)/aspect));
+            }
+            stagedCameras << camera;
+            cameraParents << parentIndex;
+        }
+
+        for(0 => int i; i<lightCount; i++) {
+            source.exportLight(i,lightData) => int parentIndex;
+            if(parentIndex<0 || parentIndex>=nodes.size()) return 0;
+            lightData[0] $ int => int kind;
+            GLight @ light;
+            if(kind==1) new GDirLight @=> light;
+            else if(kind==2) new GPointLight @=> light;
+            else if(kind==3) {
+                if(lightData[13]<0 || lightData[14]<=lightData[13] || lightData[14]>pi) return 0;
+                GSpotLight spot;
+                spot.angleMax(lightData[14]);
+                spot.angleMin(lightData[13]);
+                spot @=> light;
+            } else return 0;
+            @(lightData[1],lightData[2],lightData[3]) => vec3 position;
+            if(kind!=1) light.pos(position);
+            if(kind!=2) {
+                @(lightData[4],lightData[5],lightData[6]) => vec3 direction;
+                if(direction.x==0 && direction.y==0 && direction.z==0) return 0;
+                @(0,1,0) => vec3 up;
+                if(direction.x==0 && direction.z==0) @(1,0,0) => up;
+                light.lookAt(light.pos()+direction,up);
+            }
+            light.color(@(lightData[7],lightData[8],lightData[9]));
+            stagedLights << light;
+            lightParents << parentIndex;
+        }
+
+        clearViewComponents();
+        for(0 => int i; i<stagedCameras.size(); i++) {
+            stagedCameras[i] --> nodes[cameraParents[i]];
+            cameras << stagedCameras[i];
+        }
+        for(0 => int i; i<stagedLights.size(); i++) {
+            stagedLights[i] --> nodes[lightParents[i]];
+            lights << stagedLights[i];
+        }
+        return 1;
     }
 
     fun void applyTransform(GGen node, float v[]) {
