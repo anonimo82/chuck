@@ -120,3 +120,7 @@ setNodeCurve(path,property,file) now supports fill RGB channels 6–8, fill alph
 ## Animated gradients
 
 setGradientCurve(path,target,stop,property,file) attaches a scalar curve to one node's gradient. target 0=fill,1=stroke; stop=-1 selects geometry (linear x1,y1,x2,y2 or radial cx,cy,r); nonnegative stop selects offset/R/G/B/alpha (0–4). Empty file removes that curve. Sampling creates private temporary gradient definitions per expanded node/frame; shared original definitions stay unchanged. SVG persists node curves; sampled SMIL and raster exports use temporary resources. Stop offsets are clamped and kept nondecreasing; degenerate geometry rejects sampling. Static resource topology edits can invalidate curves and require clearing/reassigning them. No new dependency.
+
+## Independent radial focus
+
+getGradientFocus(index,target,float[2]) and setGradientFocus(index,target,float[]) support normalized independent focal coordinates on radial gradients. Empty input restores center-following focus. Existing three-element radial geometry is unchanged. Copy-on-write, editable SVG and sampled rendering preserve focus; setGradientCurve with stop=-1/property 3 or 4 animates focal x/y.
