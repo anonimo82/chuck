@@ -2048,15 +2048,7 @@ struct GradientData {
     int kind=0;
     std::vector<double> geometry,stops;
 };
-bool readGradient(VectorImageState *p,t_CKINT index,t_CKINT target,GradientData &out,size_t &resource) {
-    auto *s=shapeAt(p,index);
-    if(!s||target<0||target>1||shapeTag(*s)=="g"||shapeTag(*s)=="use") return false;
-    std::string value;
-    if(!shapeAttribute(*s,target==0?"fill":"stroke",value)) return false;
-    for(resource=0;resource<p->gradients.size();++resource)
-        if(value=="url(#ckg"+std::to_string(resource)+")") break;
-    if(resource==p->gradients.size()) return false;
-    const auto &def=p->gradients[resource];
+bool readGradientDefinition(const std::string &def,GradientData &out) {
     out.kind=def.compare(0,15,"<linearGradient")==0?0:1;
     std::vector<std::string> keys=out.kind==0?std::vector<std::string>{"x1","y1","x2","y2"}:
         std::vector<std::string>{"cx","cy","r"};
@@ -2077,6 +2069,18 @@ bool readGradient(VectorImageState *p,t_CKINT index,t_CKINT target,GradientData 
     }
     return out.stops.size()>=6;
 }
+
+bool readGradient(VectorImageState *p,t_CKINT index,t_CKINT target,GradientData &out,size_t &resource) {
+    auto *s=shapeAt(p,index);
+    if(!s||target<0||target>1||shapeTag(*s)=="g"||shapeTag(*s)=="use") return false;
+    std::string value;
+    if(!shapeAttribute(*s,target==0?"fill":"stroke",value)) return false;
+    for(resource=0;resource<p->gradients.size();++resource)
+        if(value=="url(#ckg"+std::to_string(resource)+")") break;
+    if(resource==p->gradients.size()) return false;
+    return readGradientDefinition(p->gradients[resource],out);
+}
+
 bool writeGradient(VectorImageState *p,t_CKINT index,t_CKINT target,size_t resource,const GradientData &d) {
     auto next=p->shapes; auto defs=p->gradients;
     std::string id="ckg"+std::to_string(resource),reference="url(#"+id+")";
@@ -3174,10 +3178,119 @@ bool sampleCurves(const std::string &node,double time,std::string &sampled) {
     }
     return true;
 }
-bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out) {
+using GradientCurves=std::map<std::pair<int,int>,keyframes::Curve>;
+const char *gradientCurveNames[]={"data-ck-gradient-fill","data-ck-gradient-stroke"};
+bool gradientCurveProperty(const GradientData &d,int stop,int property) {
+    return stop==-1?property>=0&&static_cast<size_t>(property)<d.geometry.size():
+        stop>=0&&static_cast<size_t>(stop)<d.stops.size()/3&&property>=0&&property<=4;
+}
+bool gradientCurveValue(int stop,int property,double value) {
+    return std::isfinite(value)&&(stop>=0&&property>=1&&property<=3?value>=0&&value<=255:validAlpha(value));
+}
+bool parseGradientCurves(const std::string &raw,const GradientData &d,GradientCurves &curves) {
+    if(raw.empty()||raw.size()>1024*1024)return false;
+    std::istringstream in(raw);in.imbue(std::locale::classic());
+    while(true) {
+        in>>std::ws;if(in.eof())break;
+        int stop,property,n;
+        if(!(in>>stop>>property>>n)||n<1||n>4096||curves.size()>=128||
+           !gradientCurveProperty(d,stop,property))return false;
+        keyframes::Curve c;
+        for(int i=0;i<n;++i) {
+            double t,v;int mode;
+            if(!(in>>t>>v>>mode)||mode<0||mode>4||!gradientCurveValue(stop,property,v)||
+               !c.append(t,v,static_cast<keyframes::Mode>(mode)))return false;
+        }
+        if(!curves.emplace(std::make_pair(stop,property),std::move(c)).second)return false;
+    }
+    return !curves.empty();
+}
+std::string encodeGradientCurves(const GradientCurves &curves) {
+    auto o=svgStream();
+    for(const auto &entry:curves) {
+        o<<entry.first.first<<' '<<entry.first.second<<' '<<entry.second.keys.size()<<' ';
+        for(const auto &k:entry.second.keys)o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';
+    }
+    return o.str();
+}
+bool gradientForNode(const std::string &node,int target,const std::vector<std::string> &defs,GradientData &d) {
+    std::string paint;
+    if(!shapeAttribute(node,target?"stroke":"fill",paint))return false;
+    for(size_t i=0;i<defs.size();++i)if(paint=="url(#ckg"+std::to_string(i)+")")return readGradientDefinition(defs[i],d);
+    return false;
+}
+bool gradientCurvesValid(const std::string &node,const std::vector<std::string> &defs) {
+    for(int target=0;target<2;++target) {
+        std::string raw;if(!shapeAttribute(node,gradientCurveNames[target],raw))continue;
+        GradientData d;GradientCurves curves;
+        if(!paintCurveAllowed(shapeTag(node),target?10:6)||!gradientForNode(node,target,defs,d)||!parseGradientCurves(raw,d,curves))return false;
+    }
+    return true;
+}
+bool sampleGradientCurves(const std::string &original,double t,const std::vector<std::string> &source,std::vector<std::string> &defs,std::string &sampled) {
+    for(int target=0;target<2;++target) {
+        std::string raw;
+        if(!shapeAttribute(original,gradientCurveNames[target],raw))continue;
+        GradientData d;GradientCurves curves;
+        if(!gradientForNode(original,target,source,d)||!parseGradientCurves(raw,d,curves))return false;
+        // Explicit RGB paint animation takes precedence over gradient animation.
+        std::string paint;
+        if(!shapeAttribute(sampled,target?"stroke":"fill",paint)||paint.compare(0,8,"url(#ckg")!=0)continue;
+        for(const auto &entry:curves) {
+            int stop=entry.first.first,property=entry.first.second;
+            double value;if(!entry.second.sample(t,value)||!std::isfinite(value))return false;
+            if(stop==-1)d.geometry[property]=std::max(0.0,std::min(1.0,value));
+            else {
+                size_t k=static_cast<size_t>(stop)*3;
+                if(property==0||property==4)d.stops[k+(property==4?2:0)]=std::max(0.0,std::min(1.0,value));
+                else {
+                    int shift=(3-property)*8,rgb=static_cast<int>(d.stops[k+1]);
+                    int channel=static_cast<int>(std::lround(std::max(0.0,std::min(255.0,value))));
+                    d.stops[k+1]=(rgb&~(255<<shift))|(channel<<shift);
+                }
+            }
+        }
+        const auto &g=d.geometry;
+        if((d.kind==0&&g[0]==g[2]&&g[1]==g[3])||(d.kind==1&&g[2]<=0))return false;
+        // SVG stop positions remain nondecreasing, even when independent curves cross.
+        for(size_t k=3;k<d.stops.size();k+=3)d.stops[k]=std::max(d.stops[k],d.stops[k-3]);
+        if(defs.size()>=4096)return false;
+        std::string id="ckg"+std::to_string(defs.size());auto o=svgStream();
+        if(d.kind==0)o<<"<linearGradient id=\""<<id<<"\" x1=\""<<g[0]<<"\" y1=\""<<g[1]<<"\" x2=\""<<g[2]<<"\" y2=\""<<g[3]<<"\">";
+        else o<<"<radialGradient id=\""<<id<<"\" cx=\""<<g[0]<<"\" cy=\""<<g[1]<<"\" r=\""<<g[2]<<"\">";
+        for(size_t k=0;k<d.stops.size();k+=3)o<<"<stop offset=\""<<d.stops[k]<<"\" stop-color=\""<<paintAttribute(static_cast<t_CKINT>(d.stops[k+1]))<<"\" stop-opacity=\""<<d.stops[k+2]<<"\"/>";
+        o<<(d.kind==0?"</linearGradient>":"</radialGradient>");defs.push_back(o.str());
+        if(!nodeHeaderAttribute(sampled,target?"stroke":"fill","url(#"+id+")"))return false;
+    }
+    return true;
+}
+bool gradientCurveEdit(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,int target,int stop,int property,const std::string &file,const std::vector<std::string> &defs) {
+    size_t i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    auto &node=items[i];
+    if(depth+1<path.size()) {
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)||!gradientCurveEdit(children,path,depth+1,target,stop,property,file,defs))return false;
+        node=packGroup(children,node);return true;
+    }
+    GradientData d;GradientCurves curves;
+    if(!paintCurveAllowed(shapeTag(node),target?10:6)||!gradientForNode(node,target,defs,d)||!gradientCurveProperty(d,stop,property))return false;
+    std::string raw;
+    if(shapeAttribute(node,gradientCurveNames[target],raw)&&!parseGradientCurves(raw,d,curves))return false;
+    auto key=std::make_pair(stop,property);
+    if(file.empty())curves.erase(key);
+    else {
+        keyframes::Curve c;if(!keyframes::load(file,c)||c.keys.empty()||c.keys.size()>4096)return false;
+        for(const auto &k:c.keys)if(!gradientCurveValue(stop,property,k.value))return false;
+        curves[key]=std::move(c);
+    }
+    raw=encodeGradientCurves(curves);
+    return curves.size()<=128&&raw.size()<=1024*1024&&setHeaderAttribute(node,gradientCurveNames[target],raw);
+}
+bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out,std::vector<std::string> &defs) {
     if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
     std::string node;
-    if(!sampleCurves(original,t,node)) return false;
+    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)) return false;
     auto tag=shapeTag(node);
     if(tag=="g") {
         if(layerNode(node)) {
@@ -3188,7 +3301,7 @@ bool sampleNode(const VectorImageState *p,const std::string &original,double t,s
         std::vector<std::string> children;
         if(!groupChildren(node,children)) return false;
         out+=node.substr(0,node.find('>')+1);
-        for(const auto &child:children) if(!sampleNode(p,child,t,depth+1,budget,out)) return false;
+        for(const auto &child:children) if(!sampleNode(p,child,t,depth+1,budget,out,defs)) return false;
         out+="</g>";
     } else if(tag=="use") {
         std::array<double,3> v; std::string href,transform;
@@ -3206,23 +3319,35 @@ bool sampleNode(const VectorImageState *p,const std::string &original,double t,s
         std::string opacity;
         if(shapeAttribute(node,"opacity",opacity)) out+=" opacity=\""+opacity+"\"";
         out+=">";
-        for(const auto &child:children) if(!sampleNode(p,child,local,depth+1,budget,out)) return false;
+        for(const auto &child:children) if(!sampleNode(p,child,local,depth+1,budget,out,defs)) return false;
         out+="</g>";
     } else out+=node;
     return out.size()<=16*1024*1024;
 }
 Handle sampledHandle(const VectorImageState *p,double t) {
     if(!p||!p->canvasW||!std::isfinite(t)||t<0||t>1e9) return Handle(nullptr,g_object_unref);
-    std::vector<std::string> items; size_t budget=0,total=0;
+    std::vector<std::string> items; auto defs=p->gradients;size_t budget=0,total=0;
     for(const auto &node:p->shapes) {
         std::string out;
-        if(!sampleNode(p,node,t,0,budget,out)||out.size()>16*1024*1024-total) return Handle(nullptr,g_object_unref);
+        if(!sampleNode(p,node,t,0,budget,out,defs)||out.size()>16*1024*1024-total) return Handle(nullptr,g_object_unref);
         total+=out.size(); if(!out.empty()) items.push_back(std::move(out));
     }
-    auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,p->gradients,p->masks,{});
+    auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,defs,p->masks,{});
     if(svg.empty()) return Handle(nullptr,g_object_unref);
     return Handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
 }
+}
+CK_DLL_MFUN(vector_image_set_gradient_curve) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto target=GET_NEXT_INT(ARGS),stop=GET_NEXT_INT(ARGS),property=GET_NEXT_INT(ARGS);
+        auto file=GET_NEXT_STRING_SAFE(ARGS);std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||target<0||target>1||stop< -1||stop>255||property<0||property>4||!hierarchyPath(a,API,path))return;
+        auto next=p->shapes;
+        if(gradientCurveEdit(next,path,0,static_cast<int>(target),static_cast<int>(stop),static_cast<int>(property),file,p->gradients))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_set_node_curve) {
     RETURN->v_int=0;
@@ -3669,8 +3794,12 @@ struct EditableParser {
         if(++nodes>4096||!take("<")) return false;
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
-        std::string animation,nodeName;
+        std::string animation,nodeName,gradientAnimation;
         for(auto it=a.begin();it!=a.end();) {
+            if(it->first==gradientCurveNames[0]||it->first==gradientCurveNames[1]) {
+                if(!paintCurveAllowed(tag,it->first==gradientCurveNames[0]?6:10))return false;
+                gradientAnimation+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
+            }
             if(it->first=="data-ck-name") {
                 std::string decoded;
                 if(!documentUnhex(it->second,decoded,1024))return false;
@@ -3760,7 +3889,8 @@ struct EditableParser {
             if(hasText||shapeAttribute(out,"data-ck-primitive",primitive)||!shapeAttribute(out,"d",path)||
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
-        out.insert(out.size()-2,animation+nodeName); return true;
+        out.insert(out.size()-2,animation+nodeName+gradientAnimation);
+        return gradientCurvesValid(out,defs);
     }
     static bool dimension(const std::string &s,int &n) {
         if(s.empty()||s.size()>4||s.find_first_not_of("0123456789")!=std::string::npos) return false;
@@ -4145,7 +4275,7 @@ CK_DLL_MFUN(vector_image_export_smil) {
             !std::isfinite(start)||!std::isfinite(step)||start<0||step<=0||count<1||count>512||
             !std::isfinite(step*count)||step*count>86400||start+step*(count-1)>1e9||
             (repeat!=0&&repeat!=1))return;
-        std::vector<std::string> frames;size_t total=0;
+        std::vector<std::string> frames;auto defs=p->gradients;size_t total=0;
         const double duration=step*count;
         for(t_CKINT i=0;i<count;++i) {
             auto o=svgStream();
@@ -4164,14 +4294,14 @@ CK_DLL_MFUN(vector_image_export_smil) {
             std::string frame=o.str();size_t budget=0;
             for(const auto &node:p->shapes) {
                 std::string out;
-                if(!sampleNode(p,node,start+i*step,0,budget,out)||out.size()>16*1024*1024-frame.size())return;
+                if(!sampleNode(p,node,start+i*step,0,budget,out,defs)||out.size()>16*1024*1024-frame.size())return;
                 frame+=out;
             }
             frame+="</g>";
             if(frame.size()>16*1024*1024-total)return;
             total+=frame.size();frames.push_back(std::move(frame));
         }
-        auto svg=VectorImageState::document(p->canvasW,p->canvasH,frames,p->gradients,p->masks,{});
+        auto svg=VectorImageState::document(p->canvasW,p->canvasH,frames,defs,p->masks,{});
         if(svg.empty())return;
         RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char *>(svg.data()),svg.size());
     }catch(...){}
@@ -5023,6 +5153,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","offset");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_set_gradient_curve,"int","setGradientCurve");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"int","stop");
+    QUERY->add_arg(QUERY,"int","property");
+    QUERY->add_arg(QUERY,"string","file");
     QUERY->add_mfun(QUERY,vector_image_set_gradient_geometry,"int","setGradientGeometry");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","target");
