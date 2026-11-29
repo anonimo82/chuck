@@ -219,6 +219,7 @@
     "vector-font-interop-recovery",
     "vector-final-consolidation",
     "model-scene-copy",
-    "model-primitives"
+    "model-primitives",
+    "model-topology"
   ]
 }

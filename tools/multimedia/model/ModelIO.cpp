@@ -20,6 +20,7 @@
 #include <vector>
 #include <utility>
 #include <unordered_map>
+#include <unordered_set>
 #include <assimp/material.h>
 
 namespace {
@@ -304,13 +305,31 @@ bool transformedVertices(const aiMesh *mesh,const AffineMatrix &matrix,
     return true;
 }
 bool makeMesh(ModelState *p,const std::vector<aiVector3D> &vertices,
-              const std::vector<unsigned> &indices) {
+              const std::vector<unsigned> &indices,
+              const std::vector<unsigned> *faceSizes=nullptr) {
     if(!p || vertices.size()<3 || vertices.size()>1000000 ||
-       indices.size()<3 || indices.size()>3000000 || indices.size()%3) return false;
-    for(size_t i=0;i<indices.size();i+=3) {
-        unsigned a=indices[i],b=indices[i+1],c=indices[i+2];
-        if(a>=vertices.size() || b>=vertices.size() || c>=vertices.size() ||
-           a==b || a==c || b==c) return false;
+       indices.size()<3 || indices.size()>3000000) return false;
+    const auto faceCount=faceSizes ? faceSizes->size() : indices.size()/3;
+    if(!faceCount || faceCount>1000000 || (!faceSizes && indices.size()%3)) return false;
+    if(faceSizes) {
+        std::vector<unsigned> seen(vertices.size());
+        size_t offset=0;
+        for(unsigned i=0;i<faceCount;++i) {
+            const auto size=(*faceSizes)[i];
+            if(size<3 || size>4096 || size>indices.size()-offset) return false;
+            for(unsigned j=0;j<size;++j) {
+                auto index=indices[offset++];
+                if(index>=vertices.size() || seen[index]==i+1) return false;
+                seen[index]=i+1;
+            }
+        }
+        if(offset!=indices.size()) return false;
+    } else {
+        for(size_t i=0;i<indices.size();i+=3) {
+            unsigned a=indices[i],b=indices[i+1],c=indices[i+2];
+            if(a>=vertices.size() || b>=vertices.size() || c>=vertices.size() ||
+               a==b || a==c || b==c) return false;
+        }
     }
     auto scene=std::make_unique<aiScene>();
     scene->mRootNode=new aiNode();
@@ -318,16 +337,20 @@ bool makeMesh(ModelState *p,const std::vector<aiVector3D> &vertices,
     scene->mMeshes=new aiMesh*[1]{nullptr}; scene->mNumMeshes=1;
     auto *mesh=scene->mMeshes[0]=new aiMesh();
     mesh->mName=aiString("Mesh");
-    mesh->mPrimitiveTypes=aiPrimitiveType_TRIANGLE;
     mesh->mVertices=new aiVector3D[vertices.size()];
     mesh->mNumVertices=static_cast<unsigned>(vertices.size());
     std::copy(vertices.begin(),vertices.end(),mesh->mVertices);
-    mesh->mFaces=new aiFace[indices.size()/3];
-    mesh->mNumFaces=static_cast<unsigned>(indices.size()/3);
+    mesh->mFaces=new aiFace[faceCount];
+    mesh->mNumFaces=static_cast<unsigned>(faceCount);
+    size_t offset=0;
     for(unsigned i=0;i<mesh->mNumFaces;++i) {
         auto &face=mesh->mFaces[i];
-        face.mIndices=new unsigned[3]{indices[i*3],indices[i*3+1],indices[i*3+2]};
-        face.mNumIndices=3;
+        const unsigned size=faceSizes ? (*faceSizes)[i] : 3;
+        face.mIndices=new unsigned[size];
+        face.mNumIndices=size;
+        std::copy_n(indices.begin()+offset,size,face.mIndices);
+        offset+=size;
+        mesh->mPrimitiveTypes|=size==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
     }
     scene->mMaterials=new aiMaterial*[1]{nullptr}; scene->mNumMaterials=1;
     scene->mMaterials[0]=new aiMaterial();
@@ -344,9 +367,53 @@ bool makeMesh(ModelState *p,const std::vector<aiVector3D> &vertices,
     p->scene=p->generated.get(); p->reset();
     return true;
 }
+bool readMeshBuffers(Chuck_DL_Api::ArrayFloat xyz,Chuck_DL_Api::ArrayInt indices,
+                     std::vector<aiVector3D> &vertices,std::vector<unsigned> &corners,CK_DL_API API) {
+    if(!xyz || !indices) return false;
+    const auto coordinates=API->object->array_float_size(xyz);
+    const auto count=API->object->array_int_size(indices);
+    if(coordinates<9 || coordinates>3000000 || coordinates%3 ||
+       count<3 || count>3000000) return false;
+    vertices.reserve(coordinates/3);
+    for(t_CKINT i=0;i<coordinates;i+=3) {
+        double x=API->object->array_float_get_idx(xyz,i);
+        double y=API->object->array_float_get_idx(xyz,i+1);
+        double z=API->object->array_float_get_idx(xyz,i+2);
+        if(!coordinate(x) || !coordinate(y) || !coordinate(z)) return false;
+        vertices.emplace_back(x,y,z);
+    }
+    corners.reserve(count);
+    for(t_CKINT i=0;i<count;++i) {
+        const auto index=API->object->array_int_get_idx(indices,i);
+        if(index<0 || index>=coordinates/3) return false;
+        corners.push_back(static_cast<unsigned>(index));
+    }
+    return true;
+}
 const aiMesh *meshAt(const ModelState *p,t_CKINT mesh) {
     if(!p || !p->scene || mesh<0 || static_cast<uint64_t>(mesh)>=p->scene->mNumMeshes) return nullptr;
     return p->scene->mMeshes[mesh];
+}
+using MeshEdge = std::array<unsigned,2>;
+
+bool collectMeshEdges(const aiMesh *mesh,std::vector<MeshEdge> &edges) {
+    if(!mesh) return false;
+    size_t corners=0;
+    std::unordered_set<uint64_t> seen;
+    for(unsigned i=0;i<mesh->mNumFaces;++i) {
+        const auto &face=mesh->mFaces[i];
+        corners+=face.mNumIndices;
+        if(corners>3000000) return false;
+        if(face.mNumIndices<2) continue;
+        for(unsigned j=0;j<face.mNumIndices;++j) {
+            const auto a=face.mIndices[j],b=face.mIndices[(j+1)%face.mNumIndices];
+            if(a>=mesh->mNumVertices || b>=mesh->mNumVertices) return false;
+            if(a==b) continue;
+            const auto lo=std::min(a,b),hi=std::max(a,b);
+            if(seen.emplace((uint64_t(lo)<<32)|hi).second) edges.push_back({lo,hi});
+        }
+    }
+    return true;
 }
 bool copyStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index) {
     const auto *mesh=meshAt(&source,index);
@@ -459,24 +526,33 @@ CK_DLL_MFUN(model3d_create_mesh) {
         auto *p=modelState(SELF,API);
         auto xyz=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto tris=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
-        if(!p || !xyz || !tris) return;
-        auto n=API->object->array_float_size(xyz),m=API->object->array_int_size(tris);
-        if(n<9 || n>3000000 || n%3 || m<3 || m>3000000 || m%3) return;
         std::vector<aiVector3D> vertices;
-        vertices.reserve(n/3);
-        for(t_CKINT i=0;i<n;i+=3) {
-            double x=API->object->array_float_get_idx(xyz,i),y=API->object->array_float_get_idx(xyz,i+1),
-                   z=API->object->array_float_get_idx(xyz,i+2);
-            if(!coordinate(x)||!coordinate(y)||!coordinate(z)) return;
-            vertices.emplace_back(x,y,z);
-        }
-        std::vector<unsigned> indices; indices.reserve(m);
-        for(t_CKINT i=0;i<m;++i) {
-            auto v=API->object->array_int_get_idx(tris,i);
-            if(v<0 || v>=n/3) return;
-            indices.push_back(static_cast<unsigned>(v));
-        }
+        std::vector<unsigned> indices;
+        if(!p || !readMeshBuffers(xyz,tris,vertices,indices,API)) return;
         RETURN->v_int=makeMesh(p,vertices,indices);
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_create_polygon_mesh) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        auto xyz=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto sizes=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto corners=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!p || !sizes) return;
+        const auto count=API->object->array_int_size(sizes);
+        if(count<1 || count>1000000) return;
+        std::vector<unsigned> faceSizes;
+        faceSizes.reserve(count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto size=API->object->array_int_get_idx(sizes,i);
+            if(size<3 || size>4096) return;
+            faceSizes.push_back(static_cast<unsigned>(size));
+        }
+        std::vector<aiVector3D> vertices;
+        std::vector<unsigned> indices;
+        if(!readMeshBuffers(xyz,corners,vertices,indices,API)) return;
+        RETURN->v_int=makeMesh(p,vertices,indices,&faceSizes);
     } catch(...) {}
 }
 CK_DLL_MFUN(model3d_create_box) {
@@ -551,6 +627,30 @@ CK_DLL_MFUN(model3d_mesh_vertices) {
 CK_DLL_MFUN(model3d_faces) {
     auto *m=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
     RETURN->v_int=m?static_cast<t_CKINT>(m->mNumFaces):-1;
+}
+CK_DLL_MFUN(model3d_edges) {
+    RETURN->v_int=-1;
+    try {
+        const auto *mesh=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        std::vector<MeshEdge> edges;
+        if(collectMeshEdges(mesh,edges)) RETURN->v_int=edges.size();
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_export_edges) {
+    RETURN->v_int=0;
+    try {
+        const auto *mesh=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!output) return;
+        std::vector<MeshEdge> edges;
+        if(!collectMeshEdges(mesh,edges) || API->object->array_int_size(output)!=2*edges.size())
+            return;
+        for(size_t i=0;i<edges.size();++i) {
+            API->object->array_int_set_idx(output,2*i,edges[i][0]);
+            API->object->array_int_set_idx(output,2*i+1,edges[i][1]);
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
 }
 CK_DLL_MFUN(model3d_vertex) {
     auto *p=modelState(SELF,API);
@@ -684,6 +784,43 @@ CK_DLL_MFUN(model3d_set_mesh_vertex) {
        !coordinate(x)||!coordinate(y)||!coordinate(z)) return;
     m->mVertices[index]=aiVector3D(x,y,z); invalidateNormals(m);
     RETURN->v_int=1;
+}
+CK_DLL_MFUN(model3d_set_face_indices) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto index=GET_NEXT_INT(ARGS);
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto *m=editableMesh(p,mesh);
+        if(!m || !input || index<0 || static_cast<uint64_t>(index)>=m->mNumFaces) return;
+        const auto count=API->object->array_int_size(input);
+        if(count<3 || count>4096) return;
+        unsigned primitiveTypes=0;
+        size_t total=0;
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            const auto size=i==index ? static_cast<unsigned>(count) : m->mFaces[i].mNumIndices;
+            total+=size;
+            if(total>3000000) return;
+            primitiveTypes|=size==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+        }
+        auto next=std::make_unique<unsigned[]>(count);
+        std::unordered_set<unsigned> seen;
+        seen.reserve(count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto vertex=API->object->array_int_get_idx(input,i);
+            if(vertex<0 || static_cast<uint64_t>(vertex)>=m->mNumVertices ||
+               !seen.emplace(static_cast<unsigned>(vertex)).second) return;
+            next[i]=static_cast<unsigned>(vertex);
+        }
+        auto &face=m->mFaces[index];
+        delete[] face.mIndices;
+        face.mIndices=next.release();
+        face.mNumIndices=static_cast<unsigned>(count);
+        m->mPrimitiveTypes=primitiveTypes;
+        invalidateNormals(m);
+        RETURN->v_int=1;
+    } catch(...) {}
 }
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
@@ -2453,6 +2590,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_create_mesh,"int","createMesh");
     QUERY->add_arg(QUERY,"float[]","xyz");
     QUERY->add_arg(QUERY,"int[]","triangles");
+    QUERY->add_mfun(QUERY,model3d_create_polygon_mesh,"int","createPolygonMesh");
+    QUERY->add_arg(QUERY,"float[]","xyz");
+    QUERY->add_arg(QUERY,"int[]","faceSizes");
+    QUERY->add_arg(QUERY,"int[]","corners");
     QUERY->add_mfun(QUERY,model3d_create_boxes,"int","createBoxes");
     QUERY->add_arg(QUERY,"float[]","boxes");
     QUERY->add_mfun(QUERY,model3d_create_box,"int","createBox");
@@ -2466,6 +2607,11 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_faces,"int","faces");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_edges,"int","edges");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_export_edges,"int","exportEdges");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_mfun(QUERY,model3d_vertex,"float","vertexAt");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","index");
@@ -2477,6 +2623,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","face");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,model3d_set_face_indices,"int","setFaceIndices");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","face");
+    QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
