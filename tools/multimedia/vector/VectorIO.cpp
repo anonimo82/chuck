@@ -5530,6 +5530,20 @@ CK_DLL_MFUN(vector_image_import_linked_png) {
         RETURN->v_int=p->addShape(o.str());
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_refresh_linked_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        auto *node=shapeAt(p,i);
+        std::string source,path,uri;
+        if(!node||shapeTag(*node)!="image"||hasLockedLayer(*node)||
+           !shapeAttribute(*node,"data-ck-png-source",source)||!textUnhex(source,path)||
+           !embeddedPngFile(path,uri))return;
+        auto next=p->shapes;
+        if(replaceAttribute(next[i],"xlink:href",uri))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_import_png) {
     RETURN->v_int=0;
     try {
@@ -6649,6 +6663,8 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_refresh_linked_png,"int","refreshLinkedPng");
+    QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","x");
