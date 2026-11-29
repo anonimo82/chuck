@@ -5493,6 +5493,21 @@ CK_DLL_MFUN(vector_image_create_shared_png) {
             RETURN->v_int=static_cast<t_CKINT>(id);
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_replace_shared_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        if(!sharedUnlocked(p)||id<0||static_cast<size_t>(id)>=p->compositions.size())return;
+        std::vector<std::string> children;
+        if(!groupChildren(p->compositions[id],children)||children.size()!=1||shapeTag(children[0])!="image")return;
+        std::string oldUri,uri;
+        if(!shapeAttribute(children[0],"xlink:href",oldUri)||!embeddedPngValid(oldUri)||!embeddedPngFile(path,uri))return;
+        if(!replaceAttribute(children[0],"xlink:href",uri))return;
+        auto defs=p->compositions;
+        defs[id]=packGroup(children,defs[id]);
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_import_png) {
     RETURN->v_int=0;
     try {
@@ -6603,6 +6618,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_replace_shared_png,"int","replaceSharedPng");
+    QUERY->add_arg(QUERY,"int","resource");
+    QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","x");
