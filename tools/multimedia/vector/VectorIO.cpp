@@ -4,6 +4,7 @@
 #include "../keyframe/keyframe.h"
 #include <librsvg/rsvg.h>
 #include <cairo.h>
+#include <pango/pangocairo.h>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -552,6 +553,116 @@ bool canonicalPath(const std::string &input,std::string &output) {
     if(!in.eof()||count==0)return false;
     output=o.str();return true;
 }
+}
+namespace {
+std::string textHex(const std::string &s) {
+    const char *digits="0123456789abcdef"; std::string out;
+    for(unsigned char c:s) { out+=digits[c>>4]; out+=digits[c&15]; }
+    return out;
+}
+bool textUnhex(const std::string &s,std::string &out) {
+    if(s.empty()||s.size()>8192||s.size()%2) return false;
+    out.clear();
+    for(size_t i=0;i<s.size();i+=2) {
+        auto digit=[](char c)->int { return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1; };
+        int a=digit(s[i]),b=digit(s[i+1]); if(a<0||b<0||!(a||b)) return false;
+        out+=static_cast<char>(a*16+b);
+    }
+    return g_utf8_validate(out.c_str(),static_cast<gssize>(out.size()),nullptr);
+}
+bool textOutline(const std::string &text,const std::string &family,double size,int weight,bool italic,double x,double y,std::string &d) {
+    if(text.empty()||text.size()>4096||family.empty()||family.size()>256||!g_utf8_validate(text.c_str(),-1,nullptr)||
+       !g_utf8_validate(family.c_str(),-1,nullptr)||!coord(x)||!coord(y)||!std::isfinite(size)||size<1||size>512||weight<100||weight>1000) return false;
+    std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)> surface(cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,nullptr),cairo_surface_destroy);
+    std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
+    std::unique_ptr<PangoLayout,decltype(&g_object_unref)> layout(pango_cairo_create_layout(cr.get()),g_object_unref);
+    std::unique_ptr<PangoFontDescription,decltype(&pango_font_description_free)> font(pango_font_description_new(),pango_font_description_free);
+    if(!layout||!font||cairo_status(cr.get())!=CAIRO_STATUS_SUCCESS) return false;
+    pango_font_description_set_family(font.get(),family.c_str());
+    pango_font_description_set_absolute_size(font.get(),size*PANGO_SCALE);
+    pango_font_description_set_weight(font.get(),static_cast<PangoWeight>(weight));
+    pango_font_description_set_style(font.get(),italic?PANGO_STYLE_ITALIC:PANGO_STYLE_NORMAL);
+    pango_layout_set_font_description(layout.get(),font.get());
+    pango_layout_set_text(layout.get(),text.c_str(),static_cast<int>(text.size()));
+    cairo_move_to(cr.get(),x,y); pango_cairo_layout_path(cr.get(),layout.get());
+    std::unique_ptr<cairo_path_t,decltype(&cairo_path_destroy)> path(cairo_copy_path(cr.get()),cairo_path_destroy);
+    if(!path||path->status!=CAIRO_STATUS_SUCCESS||cairo_status(cr.get())!=CAIRO_STATUS_SUCCESS) return false;
+    auto o=svgStream(); bool drawn=false;
+    for(int i=0;i<path->num_data;) {
+        auto *p=&path->data[i]; int n=0;
+        switch(p->header.type) {
+            case CAIRO_PATH_MOVE_TO:o<<" M";n=1;break;
+            case CAIRO_PATH_LINE_TO:o<<" L";n=1;drawn=true;break;
+            case CAIRO_PATH_CURVE_TO:o<<" C";n=3;drawn=true;break;
+            case CAIRO_PATH_CLOSE_PATH:o<<" Z";break;
+            default:return false;
+        }
+        if(p->header.length!=n+1||i+n>=path->num_data) return false;
+        for(int j=1;j<=n;++j) o<<' '<<p[j].point.x<<' '<<p[j].point.y;
+        i+=p->header.length;
+    }
+    return drawn&&canonicalPath(o.str(),d);
+}
+bool textMetadata(const std::string &node,std::string &text,std::string &family,double &size,int &weight,bool &italic,double &x,double &y) {
+    std::string t,f,v; int it;
+    if(shapeTag(node)!="path"||!shapeAttribute(node,"data-ck-text",t)||!shapeAttribute(node,"data-ck-font",f)||
+       !shapeAttribute(node,"data-ck-typography",v)||!textUnhex(t,text)||!textUnhex(f,family)) return false;
+    std::istringstream in(v);in.imbue(std::locale::classic());
+    if(!(in>>size>>weight>>it>>x>>y)||(it!=0&&it!=1)) return false;
+    in>>std::ws; italic=it!=0;
+    return in.eof()&&family.size()<=256&&std::isfinite(size)&&size>=1&&size<=512&&weight>=100&&weight<=1000&&coord(x)&&coord(y);
+}
+std::string typography(double size,int weight,bool italic,double x,double y) {
+    auto o=svgStream();o<<size<<' '<<weight<<' '<<(italic?1:0)<<' '<<x<<' '<<y;return o.str();
+}
+bool textAttributes(const std::string &key) {
+    return key=="data-ck-text"||key=="data-ck-font"||key=="data-ck-typography";
+}
+}
+CK_DLL_MFUN(vector_image_add_text) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto text=GET_NEXT_STRING_SAFE(ARGS); auto family=GET_NEXT_STRING_SAFE(ARGS);
+        auto size=GET_NEXT_FLOAT(ARGS); auto weight=GET_NEXT_INT(ARGS); auto italic=GET_NEXT_INT(ARGS);
+        auto x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);auto rgb=GET_NEXT_INT(ARGS);auto alpha=GET_NEXT_FLOAT(ARGS);
+        std::string d;
+        if(!p||!color(rgb,alpha)||(italic!=0&&italic!=1)||weight<100||weight>1000||!textOutline(text,family,size,static_cast<int>(weight),italic!=0,x,y,d)) return;
+        RETURN->v_int=p->addShape("<path d=\""+d+"\""+style(rgb,alpha,false)+" data-ck-text=\""+textHex(text)+"\" data-ck-font=\""+textHex(family)+"\" data-ck-typography=\""+typography(size,static_cast<int>(weight),italic!=0,x,y)+"\"/>");
+    } catch(...) {}
+}
+CK_DLL_MFUN(vector_image_get_text) {
+    std::string t,f;double size,x,y;int weight;bool italic;
+    try {auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));if(!s||!textMetadata(*s,t,f,size,weight,italic,x,y))t.clear();} catch(...) {t.clear();}
+    RETURN->v_string=API->object->create_string(VM,t.c_str(),FALSE);
+}
+CK_DLL_MFUN(vector_image_edit_text) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto text=GET_NEXT_STRING_SAFE(ARGS);auto family=GET_NEXT_STRING_SAFE(ARGS);
+        auto size=GET_NEXT_FLOAT(ARGS);auto weight=GET_NEXT_INT(ARGS);auto italic=GET_NEXT_INT(ARGS);
+        auto *s=shapeAt(p,i);std::string old,f,d;double oldSize,x,y;int oldWeight;bool oldItalic;
+        if(!s||!textMetadata(*s,old,f,oldSize,oldWeight,oldItalic,x,y)||(italic!=0&&italic!=1)||weight<100||weight>1000||
+           !textOutline(text,family,size,static_cast<int>(weight),italic!=0,x,y,d))return;
+        auto next=p->shapes;auto &node=next[i];
+        if(!replaceAttribute(node,"d",d)||!replaceAttribute(node,"data-ck-text",textHex(text))||
+           !replaceAttribute(node,"data-ck-font",textHex(family))||!replaceAttribute(node,"data-ck-typography",typography(size,static_cast<int>(weight),italic!=0,x,y)))return;
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_text_to_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto *s=shapeAt(p,i);
+        std::string t,f;double size,x,y;int weight;bool italic;
+        if(!s||!textMetadata(*s,t,f,size,weight,italic,x,y))return;
+        auto next=p->shapes;auto &node=next[i];
+        for(const auto *key:{"data-ck-text","data-ck-font","data-ck-typography"}) {
+            std::string v;if(!shapeAttribute(node,key,v))return;
+            auto pos=node.find(" "+std::string(key)+"=\"");
+            node.erase(pos,std::string(key).size()+4+v.size());
+        }
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
 }
 CK_DLL_MFUN(vector_image_add_path) {
     RETURN->v_int=0;
@@ -2650,7 +2761,7 @@ struct EditableParser {
         if(tag=="circle") return key=="cx"||key=="cy"||key=="r";
         if(tag=="line") return key=="x1"||key=="y1"||key=="x2"||key=="y2";
         if(tag=="polygon") return key=="points";
-        if(tag=="path") return key=="d";
+        if(tag=="path") return key=="d"||textAttributes(key);
         return false;
     }
     bool gradientReference(const std::string &s,const char *key,double value) {
@@ -2863,6 +2974,12 @@ struct EditableParser {
         }
         out+="/>";
         if(!leafValid(out,tag)) return false;
+        bool hasText=false;
+        for(const auto &p:a) if(textAttributes(p.first)) hasText=true;
+        if(hasText) {
+            std::string t,f;double size,x,y;int weight;bool italic;
+            if(!textMetadata(out,t,f,size,weight,italic,x,y)) return false;
+        }
         out.insert(out.size()-2,animation); return true;
     }
     static bool dimension(const std::string &s,int &n) {
@@ -3348,6 +3465,27 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float[]","points");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_add_text,"int","addText");
+    QUERY->add_arg(QUERY,"string","text");
+    QUERY->add_arg(QUERY,"string","family");
+    QUERY->add_arg(QUERY,"float","size");
+    QUERY->add_arg(QUERY,"int","weight");
+    QUERY->add_arg(QUERY,"int","italic");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"int","rgb");
+    QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_get_text,"string","getText");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_edit_text,"int","editText");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"string","text");
+    QUERY->add_arg(QUERY,"string","family");
+    QUERY->add_arg(QUERY,"float","size");
+    QUERY->add_arg(QUERY,"int","weight");
+    QUERY->add_arg(QUERY,"int","italic");
+    QUERY->add_mfun(QUERY,vector_image_text_to_path,"int","textToPath");
+    QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_add_path,"int","addPath");
     QUERY->add_arg(QUERY,"string","commands");
     QUERY->add_arg(QUERY,"int","rgb");
