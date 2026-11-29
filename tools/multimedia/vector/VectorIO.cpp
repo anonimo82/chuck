@@ -5356,6 +5356,29 @@ bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,i
     return canonicalPath(o.str(),d);
 }
 }
+// Inspect exact visible RGB frequencies before passing a palette to tracePixels.
+CK_DLL_MFUN(vector_image_detect_palette) {
+    RETURN->v_int=-1;
+    try {
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto threshold=GET_NEXT_INT(ARGS);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!a||!out||threshold<0||threshold>255)return;
+        auto n=API->object->array_int_size(a),capacity=API->object->array_int_size(out);
+        if(n<4||n%4||n>4194304||capacity<1||capacity>256)return;
+        std::map<int,int> frequencies;
+        for(t_CKINT i=0;i<n;i+=4) {
+            int v[4];
+            for(int c=0;c<4;++c){auto z=API->object->array_int_get_idx(a,i+c);if(z<0||z>255)return;v[c]=static_cast<int>(z);}
+            if(v[3]&&v[3]>=threshold)++frequencies[(v[0]<<16)|(v[1]<<8)|v[2]];
+        }
+        std::vector<std::pair<int,int>> colors(frequencies.begin(),frequencies.end());
+        std::sort(colors.begin(),colors.end(),[](const auto &x,const auto &y){return x.second!=y.second?x.second>y.second:x.first<y.first;});
+        auto count=std::min(static_cast<size_t>(capacity),colors.size());
+        for(size_t j=0;j<static_cast<size_t>(capacity);++j)API->object->array_int_set_idx(out,j,j<count?colors[j].first:-1);
+        RETURN->v_int=static_cast<t_CKINT>(count);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_trace_pixels) {
     RETURN->v_int=0;
     try {
@@ -6219,6 +6242,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","pixelWidth");
     QUERY->add_arg(QUERY,"int","pixelHeight");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_mfun(QUERY,vector_image_detect_palette,"int","detectTracePalette");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"int","alphaThreshold");
+    QUERY->add_arg(QUERY,"int[]","colors");
     QUERY->add_mfun(QUERY,vector_image_trace_pixels,"int","tracePixels");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
