@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
+#include <zlib.h>
 
 namespace {
 using Handle = std::unique_ptr<RsvgHandle, decltype(&g_object_unref)>;
@@ -3323,6 +3324,148 @@ bool temporalRange(t_CKINT w,t_CKINT h,double start,double step,t_CKINT count) {
         start+step*(count-1)<=1e9&&static_cast<uint64_t>(w)*h*count<=268435456;
 }
 }
+namespace {
+void lottieScalar(std::ostringstream &o,double v) { o<<"{\"a\":0,\"k\":"<<v<<"}"; }
+void lottiePair(std::ostringstream &o,double x,double y) {o<<"{\"a\":0,\"k\":["<<x<<','<<y<<"]}";}
+void lottieColor(std::ostringstream &o,int rgb) {
+    o<<"{\"a\":0,\"k\":["<<((rgb>>16)&255)/255.0<<','<<((rgb>>8)&255)/255.0<<','<<(rgb&255)/255.0<<",1]}";
+}
+bool lottieCurve(std::ostringstream &o,const keyframes::Curve &c,double fps,double factor,double duration) {
+    if(c.keys.empty()||c.keys.size()>4096)return false;
+    if(c.keys.size()==1){lottieScalar(o,c.keys.front().value*factor);return true;}
+    o<<"{\"a\":1,\"k\":[";
+    for(size_t i=0;i<c.keys.size();++i) {
+        const auto &k=c.keys[i]; if(k.time>duration||!coord(k.value))return false;
+        if(i)o<<',';
+        o<<"{\"t\":"<<k.time*fps<<",\"s\":["<<k.value*factor<<']';
+        if(i+1<c.keys.size()) {
+            if(k.outgoing==keyframes::Mode::Step)o<<",\"h\":1";
+            else {
+                double y1=1.0/3,y2=2.0/3;
+                if(k.outgoing==keyframes::Mode::Smooth){y1=0;y2=1;}
+                else if(k.outgoing==keyframes::Mode::EaseIn){y1=0;y2=1.0/3;}
+                else if(k.outgoing==keyframes::Mode::EaseOut){y1=2.0/3;y2=1;}
+                o<<",\"e\":["<<c.keys[i+1].value*factor<<"],\"o\":{\"x\":0.3333333333333333,\"y\":"<<y1
+                 <<"},\"i\":{\"x\":0.6666666666666667,\"y\":"<<y2<<'}';
+            }
+        }
+        o<<'}';
+    }
+    o<<"]}";return true;
+}
+bool lottieLayer(const std::string &node,size_t index,double fps,double duration,std::string &out) {
+    auto tag=shapeTag(node);std::vector<double> v;ShapePaint paint;ShapeMatrix m;
+    std::string tmp;
+    if(tag!="rect"&&tag!="circle"&&tag!="polygon"&&tag!="line")return false;
+    if(shapeAttribute(node,"mask",tmp)||shapeAttribute(node,"clip-path",tmp)||
+       !parseGeometry(node,v)||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
+       !validPaint(paint[0])||!validPaint(paint[2])||!validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5]))return false;
+    // Decompose only orthogonal affine transforms; reject shear/reflection.
+    const double sx=std::hypot(m[0],m[1]),sy=std::hypot(m[2],m[3]);
+    if(sx<=0||sy<=0||m[0]*m[3]-m[1]*m[2]<=0||
+       std::abs(m[0]*m[2]+m[1]*m[3])>1e-8*sx*sy)return false;
+    const double rot=std::atan2(m[1],m[0])*180/3.14159265358979323846;
+    keyframes::Curve curves[6];bool animated[6]={};
+    for(int k=0;k<6;++k)if(shapeAttribute(node,curveNames[k],tmp)) {
+        if(!parseNodeCurve(tmp,curves[k]))return false;
+        animated[k]=true;
+    }
+    // Separate dimensions permit native independently timed X/Y curves.
+    // Animated scale is not representable as independent dimensions here.
+    if(animated[3]||animated[4])return false;
+    if((animated[0]||animated[1]||animated[2])&&(m[0]!=1||m[1]!=0||m[2]!=0||m[3]!=1||m[4]!=0||m[5]!=0))return false;
+    auto o=svgStream();
+    o<<"{\"ddd\":0,\"ind\":"<<index<<",\"ty\":4,\"nm\":\"Shape "<<index<<"\",\"sr\":1,\"ks\":{\"a\":";
+    lottiePair(o,0,0);o<<",\"p\":";
+    if(animated[0]||animated[1]) {
+        o<<"{\"s\":true,\"x\":";
+        if(animated[0]){if(!lottieCurve(o,curves[0],fps,1,duration))return false;}else lottieScalar(o,0);
+        o<<",\"y\":";
+        if(animated[1]){if(!lottieCurve(o,curves[1],fps,1,duration))return false;}else lottieScalar(o,0);
+        o<<'}';
+    }else lottiePair(o,m[4],m[5]);
+    o<<",\"s\":";lottiePair(o,sx*100,sy*100);
+    o<<",\"r\":";if(animated[2]){if(!lottieCurve(o,curves[2],fps,1,duration))return false;}else lottieScalar(o,rot);
+    o<<",\"o\":";if(animated[5]){if(!lottieCurve(o,curves[5],fps,100,duration))return false;}else lottieScalar(o,paint[5]*100);
+    o<<"},\"shapes\":[";
+    if(tag=="rect"){
+        if(v[2]<=0||v[3]<=0)return false;
+        o<<"{\"ty\":\"rc\",\"d\":1,\"p\":";lottiePair(o,v[0]+v[2]/2,v[1]+v[3]/2);
+        o<<",\"s\":";lottiePair(o,v[2],v[3]);o<<",\"r\":";lottieScalar(o,0);o<<'}';
+    }else if(tag=="circle"){
+        if(v[2]<=0)return false;
+        o<<"{\"ty\":\"el\",\"d\":1,\"p\":";lottiePair(o,v[0],v[1]);
+        o<<",\"s\":";lottiePair(o,v[2]*2,v[2]*2);o<<'}';
+    }else{
+        size_t n=tag=="line"?2:v.size()/2;
+        o<<"{\"ty\":\"sh\",\"ks\":{\"a\":0,\"k\":{\"i\":[";
+        for(size_t j=0;j<n;++j){if(j)o<<',';o<<"[0,0]";}
+        o<<"],\"o\":[";for(size_t j=0;j<n;++j){if(j)o<<',';o<<"[0,0]";}
+        o<<"],\"v\":[";for(size_t j=0;j<n;++j){if(j)o<<',';o<<'['<<v[2*j]<<','<<v[2*j+1]<<']';}
+        o<<"],\"c\":"<<(tag=="line"?"false":"true")<<"}}}";
+    }
+    if(paint[0]>=0){
+        o<<",{\"ty\":\"fl\",\"c\":";lottieColor(o,static_cast<int>(paint[0]));
+        o<<",\"o\":";lottieScalar(o,paint[1]*100);
+        std::string rule;shapeAttribute(node,"fill-rule",rule);o<<",\"r\":"<<(rule=="evenodd"?2:1)<<'}';
+    }
+    if(paint[2]>=0){
+        std::array<double,4> advanced;
+        if(!readAdvancedPaint(node,advanced)||!coord(paint[4])||paint[4]<=0)return false;
+        o<<",{\"ty\":\"st\",\"c\":";lottieColor(o,static_cast<int>(paint[2]));
+        o<<",\"o\":";lottieScalar(o,paint[3]*100);o<<",\"w\":";lottieScalar(o,paint[4]);
+        o<<",\"lc\":"<<int(advanced[1])+1<<",\"lj\":"<<int(advanced[2])+1<<",\"ml\":"<<advanced[3]<<'}';
+    }
+    o<<"],\"ip\":0,\"op\":"<<duration*fps<<",\"st\":0,\"bm\":0}";
+    out=o.str();return true;
+}
+bool lottieDocument(const VectorImageState *p,double fps,double duration,std::string &json) {
+    if(!p||!p->canvasW||!std::isfinite(fps)||fps<1||fps>240||!std::isfinite(duration)||duration<=0||duration>3600||
+       p->shapes.empty()||p->shapes.size()>4096||p->controls!=std::array<double,6>{{0,0,1,1,0,1}})return false;
+    auto o=svgStream();
+    o<<"{\"v\":\"5.7.4\",\"fr\":"<<fps<<",\"ip\":0,\"op\":"<<fps*duration
+     <<",\"w\":"<<p->canvasW<<",\"h\":"<<p->canvasH<<",\"ddd\":0,\"assets\":[],\"layers\":[";
+    size_t total=0;
+    // Lottie layer order is front-to-back, opposite SVG painter order.
+    for(size_t i=0;i<p->shapes.size();++i) {
+        std::string layer;
+        if(!lottieLayer(p->shapes[p->shapes.size()-1-i],i+1,fps,duration,layer)||layer.size()>16*1024*1024-total)return false;
+        total+=layer.size();if(i)o<<',';o<<layer;
+    }
+    o<<"]}";json=o.str();return json.size()<=16*1024*1024;
+}
+bool lottieGzip(const std::string &json,std::vector<unsigned char> &bytes) {
+    z_stream z{};
+    if(deflateInit2(&z,Z_BEST_COMPRESSION,Z_DEFLATED,15+16,8,Z_DEFAULT_STRATEGY)!=Z_OK)return false;
+    struct End {z_stream *p;~End(){deflateEnd(p);}} end{&z};
+    bytes.resize(deflateBound(&z,static_cast<uLong>(json.size())));
+    z.next_in=reinterpret_cast<Bytef*>(const_cast<char*>(json.data()));z.avail_in=static_cast<uInt>(json.size());
+    z.next_out=bytes.data();z.avail_out=static_cast<uInt>(bytes.size());
+    if(deflate(&z,Z_FINISH)!=Z_STREAM_END)return false;
+    bytes.resize(z.total_out);return true;
+}
+}
+CK_DLL_MFUN(vector_image_export_lottie) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double fps=GET_NEXT_FLOAT(ARGS),duration=GET_NEXT_FLOAT(ARGS);
+        std::string json;
+        if(path.size()<5||path.substr(path.size()-5)!=".json"||!lottieDocument(p,fps,duration,json))return;
+        RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char*>(json.data()),json.size());
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_export_tgs) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double duration=GET_NEXT_FLOAT(ARGS);
+        std::string json;std::vector<unsigned char> bytes;
+        if(!p||p->canvasW!=512||p->canvasH!=512||duration>3||path.size()<4||path.substr(path.size()-4)!=".tgs"||
+           !lottieDocument(p,60,duration,json)||!lottieGzip(json,bytes)||bytes.size()>65536)return;
+        RETURN->v_int=writeNew(path,bytes.data(),bytes.size());
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_export_smil) {
     RETURN->v_int=0;
     try {
@@ -4213,6 +4356,13 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_export_lottie,"int","exportLottie");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"float","duration");
+    QUERY->add_mfun(QUERY,vector_image_export_tgs,"int","exportTgs");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","duration");
     QUERY->add_mfun(QUERY,vector_image_export_smil,"int","exportSmil");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","start");
