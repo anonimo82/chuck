@@ -1,17 +1,7 @@
 {
   "version": 1,
   "groups": [
-    "vector-mask-parameter-curves",
-    "vector-mask-morph-curves",
-    "vector-modifier-chain",
-    "vector-modifier-curves",
-    "vector-live-repeater",
-    "vector-repeater-curves",
-    "vector-path-morph-curves",
-    "vector-bezier-curve-persistence",
-    "vector-motion-path",
-    "vector-hierarchy-precompose",
-    "vector-integration-recovery",
-    "vector-integration-recovery-next"
+    "vector-trace-contour-recovery",
+    "vector-shared-linked-recovery"
   ]
 }

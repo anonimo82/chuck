@@ -2441,6 +2441,28 @@ CK_DLL_MFUN(vector_image_import_palette) {
             RETURN->v_int=static_cast<t_CKINT>(added);
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_update_shared_geometry) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS);
+        auto in=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        GradientData d;
+        if(!sharedUnlocked(p)||id<0||static_cast<size_t>(id)>=p->gradients.size()||!in||
+           !readGradientDefinition(p->gradients[id],d)||API->object->array_float_size(in)!=static_cast<t_CKINT>(d.geometry.size()))return;
+        for(size_t k=0;k<d.geometry.size();++k) {
+            double v=API->object->array_float_get_idx(in,k);
+            if(!validAlpha(v))return;
+            d.geometry[k]=v;
+        }
+        const auto &g=d.geometry;
+        if((d.kind==0&&g[0]==g[2]&&g[1]==g[3])||(d.kind==1&&g[2]<=0))return;
+        auto defs=p->gradients;
+        const char *linear[]={"x1","y1","x2","y2"},*radial[]={"cx","cy","r"};
+        for(size_t k=0;k<g.size();++k)
+            if(!replaceAttribute(defs[id],d.kind==0?linear[k]:radial[k],numberAttribute(g[k])))return;
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,std::move(defs),p->masks);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_update_shared_stop) {
     RETURN->v_int=0;
     try {
@@ -4398,7 +4420,7 @@ struct EditableParser {
         }
     }
     static bool allowed(const std::string &tag,const std::string &key) {
-        if(tag=="image") return key=="x"||key=="y"||key=="width"||key=="height"||key=="xlink:href"||key=="transform"||key=="opacity"||key=="preserveAspectRatio"||key=="mask"||key=="clip-path";
+        if(tag=="image") return key=="x"||key=="y"||key=="width"||key=="height"||key=="xlink:href"||key=="transform"||key=="opacity"||key=="preserveAspectRatio"||key=="data-ck-png-source"||key=="mask"||key=="clip-path";
         if(key=="fill"||key=="fill-opacity"||key=="stroke"||key=="stroke-opacity"||
            key=="stroke-width"||key=="opacity"||key=="transform"||key=="fill-rule"||
            key=="stroke-linecap"||key=="stroke-linejoin"||key=="stroke-miterlimit"||key=="clip-path"||key=="mask") return true;
@@ -4542,6 +4564,10 @@ struct EditableParser {
         if(tag=="image") {
             std::string uri,aspect; ShapeMatrix m;double opacity;
             std::vector<double> geometry;
+            std::string source,decoded;
+            if(shapeAttribute(s,"data-ck-png-source",source)&&
+               (!textUnhex(source,decoded)||decoded.find('\0')!=std::string::npos||
+                !g_utf8_validate(decoded.c_str(),static_cast<gssize>(decoded.size()),nullptr)))return false;
             return shapeAttribute(s,"xlink:href",uri)&&embeddedPngValid(uri)&&
                 shapeAttribute(s,"preserveAspectRatio",aspect)&&aspect=="none"&&
                 readTransform(s,m)&&validTransform(m)&&readNumber(s,"opacity",1,opacity)&&validAlpha(opacity)&&
@@ -5457,6 +5483,98 @@ bool embeddedPngFile(const std::string &path,std::string &uri) {
     return embeddedPngValid(uri);
 }
 }
+// Shared PNG resources reuse the existing acyclic composition table.
+CK_DLL_MFUN(vector_image_create_shared_png) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);std::string uri;
+        if(!p||!p->canvasW||p->compositions.size()>=16||!coord(w)||!coord(h)||w<=0||h<=0||!embeddedPngFile(path,uri))return;
+        auto o=svgStream();o<<"<image x=\"0\" y=\"0\" width=\""<<w<<"\" height=\""<<h<<"\" preserveAspectRatio=\"none\" xlink:href=\""<<uri<<"\"/>";
+        auto defs=p->compositions;auto id=defs.size();
+        defs.push_back(compositionDefinition(id,o.str()));
+        if(p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs))
+            RETURN->v_int=static_cast<t_CKINT>(id);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_replace_shared_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        if(!sharedUnlocked(p)||id<0||static_cast<size_t>(id)>=p->compositions.size())return;
+        std::vector<std::string> children;
+        if(!groupChildren(p->compositions[id],children)||children.size()!=1||shapeTag(children[0])!="image")return;
+        std::string oldUri,uri;
+        if(!shapeAttribute(children[0],"xlink:href",oldUri)||!embeddedPngValid(oldUri)||!embeddedPngFile(path,uri))return;
+        if(!replaceAttribute(children[0],"xlink:href",uri))return;
+        auto defs=p->compositions;
+        defs[id]=packGroup(children,defs[id]);
+        RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,p->shapes,p->gradients,p->masks,&defs);
+    }catch(...){}
+}
+// Explicit local file association with an embedded rendering snapshot.
+// Never authorize external resource loading in librsvg.
+CK_DLL_MFUN(vector_image_import_linked_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        std::string uri;
+        if(!p||!p->canvasW||path.empty()||path.size()>4096||
+           !g_utf8_validate(path.c_str(),static_cast<gssize>(path.size()),nullptr)||
+           !coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0||
+           !embeddedPngFile(path,uri))return;
+        auto o=svgStream();
+        o<<"<image x=\""<<x<<"\" y=\""<<y<<"\" width=\""<<w<<"\" height=\""<<h
+         <<"\" preserveAspectRatio=\"none\" xlink:href=\""<<uri<<"\" data-ck-png-source=\""<<textHex(path)<<"\"/>";
+        RETURN->v_int=p->addShape(o.str());
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_refresh_linked_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);
+        auto *node=shapeAt(p,i);
+        std::string source,path,uri;
+        if(!node||shapeTag(*node)!="image"||hasLockedLayer(*node)||
+           !shapeAttribute(*node,"data-ck-png-source",source)||!textUnhex(source,path)||
+           !embeddedPngFile(path,uri))return;
+        auto next=p->shapes;
+        if(replaceAttribute(next[i],"xlink:href",uri))
+            RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_linked_png_source) {
+    std::string source,path;
+    try {
+        auto *node=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        if(!node||shapeTag(*node)!="image"||!shapeAttribute(*node,"data-ck-png-source",source)||!textUnhex(source,path))path.clear();
+    }catch(...){path.clear();}
+    RETURN->v_string=API->object->create_string(VM,path.c_str(),FALSE);
+}
+CK_DLL_MFUN(vector_image_relink_png) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto *node=shapeAt(p,i);
+        if(!node||shapeTag(*node)!="image"||hasLockedLayer(*node)||path.size()>4096||
+           !g_utf8_validate(path.c_str(),static_cast<gssize>(path.size()),nullptr))return;
+        auto next=p->shapes;auto &item=next[i];
+        if(path.empty()) {
+            const std::string key=" data-ck-png-source=\"";
+            auto start=item.find(key);
+            if(start==std::string::npos)return;
+            auto end=item.find('"',start+key.size());
+            if(end==std::string::npos)return;
+            item.erase(start,end+1-start);
+        } else {
+            std::string uri;
+            if(!embeddedPngFile(path,uri)||!replaceAttribute(item,"xlink:href",uri)||
+               !putAttribute(item,"data-ck-png-source",textHex(path)))return;
+        }
+        RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_import_png) {
     RETURN->v_int=0;
     try {
@@ -5537,7 +5655,7 @@ CK_DLL_MFUN(vector_image_replace_embedded_image) {
 namespace {
 // Four-connected regions, oriented pixel edges, deterministic right-turn contour traversal.
 // Retain holes with even-odd fill; collapse collinear edge runs.
-bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,int label,int w,int h,std::string &d) {
+bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,int label,int w,int h,std::string &d,double smoothing) {
     struct Edge {int x,y,dir;bool used=false;};
     std::vector<Edge> edges;
     std::map<std::pair<int,int>,std::vector<size_t>> outgoing;
@@ -5579,9 +5697,23 @@ bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,i
             if((a.first==b.first&&b.first==c.first)||(a.second==b.second&&b.second==c.second))continue;
             corners.push_back(b);
         }
-        if(corners.size()<3||commands+corners.size()+1>4096)return false;
-        commands+=corners.size()+1;
-        for(size_t j=0;j<corners.size();++j)o<<(j?" L ":" M ")<<corners[j].first<<' '<<corners[j].second;
+        size_t needed=smoothing>0?2*corners.size()+2:corners.size()+1;
+        if(corners.size()<3||commands+needed>4096)return false;
+        commands+=needed;
+        if(smoothing==0) {
+            for(size_t j=0;j<corners.size();++j)o<<(j?" L ":" M ")<<corners[j].first<<' '<<corners[j].second;
+        } else {
+            auto point=[&](size_t j,size_t neighbor) {
+                const auto &a=corners[j],&b=corners[neighbor];
+                o<<a.first+(b.first-a.first)*smoothing<<' '<<a.second+(b.second-a.second)*smoothing;
+            };
+            size_t n=corners.size();
+            o<<" M ";point(0,n-1);
+            for(size_t j=0;j<n;++j) {
+                if(j){o<<" L ";point(j,j-1);}
+                o<<" Q "<<corners[j].first<<' '<<corners[j].second<<' ';point(j,(j+1)%n);
+            }
+        }
         o<<" Z";
     }
     return canonicalPath(o.str(),d);
@@ -5627,14 +5759,9 @@ CK_DLL_MFUN(vector_image_detect_palette) {
         RETURN->v_int=static_cast<t_CKINT>(count);
     }catch(...){}
 }
-CK_DLL_MFUN(vector_image_trace_pixels) {
-    RETURN->v_int=0;
-    try {
-        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
-        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
-        auto palette=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
-        auto mode=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS),invert=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS),minArea=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
-        if(!p||!a||!palette||w<1||h<1||w>4096||h>4096||w*h>1048576||
+namespace {
+void tracePixelsImpl(VectorImageState *p,t_CKINT w,t_CKINT h,Chuck_DL_Api::ArrayInt a,Chuck_DL_Api::ArrayInt palette,t_CKINT mode,t_CKINT threshold,t_CKINT invert,t_CKINT tolerance,t_CKINT minArea,t_CKINT output,t_CKINT expand,double smoothing,CK_DL_API API,Chuck_DL_Return *RETURN) {
+        if(expand<0||expand>16||!std::isfinite(smoothing)||smoothing<0||smoothing>0.5||!p||!a||!palette||w<1||h<1||w>4096||h>4096||w*h>1048576||
            API->object->array_int_size(a)!=w*h*4||mode<0||mode>1||threshold<0||threshold>255||
            (invert!=0&&invert!=1)||tolerance<0||tolerance>442||minArea<1||minArea>w*h||output<0||output>0xffffff)return;
         auto n=API->object->array_int_size(palette);if(n<0||n>256)return;
@@ -5653,6 +5780,20 @@ CK_DLL_MFUN(vector_image_trace_pixels) {
             if(!colors.empty()&&best>tolerance*tolerance)continue;
             pixels[i]=chosen;
         }
+        // Multi-source Manhattan dilation; existing colors are never overwritten.
+        if(expand) {
+            std::vector<int> frontier;frontier.reserve(pixels.size());
+            for(size_t i=0;i<pixels.size();++i)if(pixels[i]>=0)frontier.push_back(static_cast<int>(i));
+            size_t begin=0,end=frontier.size();
+            for(t_CKINT pass=0;pass<expand&&begin<end;++pass) {
+                for(size_t j=begin;j<end;++j) {
+                    int k=frontier[j],x=k%w,y=k/w;
+                    int ns[]={x?k-1:-1,x+1<w?k+1:-1,y?k-static_cast<int>(w):-1,y+1<h?k+static_cast<int>(w):-1};
+                    for(int q:ns)if(q>=0&&pixels[q]<0){pixels[q]=pixels[k];frontier.push_back(q);}
+                }
+                begin=end;end=frontier.size();
+            }
+        }
         std::vector<std::string> shapes;int label=0;
         for(int i=0;i<w*h;++i) {
             if(pixels[i]<0||labels[i]>=0)continue;
@@ -5664,12 +5805,33 @@ CK_DLL_MFUN(vector_image_trace_pixels) {
             }
             if(region.size()>=static_cast<size_t>(minArea)) {
                 if(shapes.size()>=4096)return;
-                std::string d;if(!traceRegion(region,labels,label,static_cast<int>(w),static_cast<int>(h),d))return;
+                std::string d;if(!traceRegion(region,labels,label,static_cast<int>(w),static_cast<int>(h),d,smoothing))return;
                 shapes.push_back("<path d=\""+d+"\""+style(pixels[i],1,false)+" fill-rule=\"evenodd\"/>");
             }
             ++label;
         }
         if(p->replaceDocument(w,h,std::move(shapes),{})){p->resetDocumentProperties();p->reset();RETURN->v_int=1;}
+}
+}
+CK_DLL_MFUN(vector_image_trace_pixels) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto palette=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto mode=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS),invert=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS),minArea=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
+        tracePixelsImpl(p,w,h,a,palette,mode,threshold,invert,tolerance,minArea,output,0,0,API,RETURN);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_trace_contours) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto palette=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto mode=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS),invert=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS),minArea=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
+        auto expand=GET_NEXT_INT(ARGS);double smoothing=GET_NEXT_FLOAT(ARGS);
+        tracePixelsImpl(p,w,h,a,palette,mode,threshold,invert,tolerance,minArea,output,expand,smoothing,API,RETURN);
     }catch(...){}
 }
 CK_DLL_MFUN(vector_image_import_pixels) {
@@ -6249,6 +6411,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_import_palette,"int","importPalette");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_update_shared_geometry,"int","updateSharedGradientGeometry");
+    QUERY->add_arg(QUERY,"int","resource");
+    QUERY->add_arg(QUERY,"float[]","geometry");
     QUERY->add_mfun(QUERY,vector_image_update_shared_stop,"int","updateSharedGradientStop");
     QUERY->add_arg(QUERY,"int","resource");
     QUERY->add_arg(QUERY,"int","stop");
@@ -6516,6 +6681,26 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_create_shared_png,"int","createSharedPng");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_replace_shared_png,"int","replaceSharedPng");
+    QUERY->add_arg(QUERY,"int","resource");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,vector_image_import_linked_png,"int","importLinkedPng");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_refresh_linked_png,"int","refreshLinkedPng");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_linked_png_source,"string","linkedPngSource");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_relink_png,"int","relinkPng");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_import_png,"int","importEmbeddedPng");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","x");
@@ -6561,6 +6746,19 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","tolerance");
     QUERY->add_arg(QUERY,"int","minArea");
     QUERY->add_arg(QUERY,"int","outputRGB");
+    QUERY->add_mfun(QUERY,vector_image_trace_contours,"int","traceContours");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"int[]","palette");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","alphaThreshold");
+    QUERY->add_arg(QUERY,"int","invertAlpha");
+    QUERY->add_arg(QUERY,"int","tolerance");
+    QUERY->add_arg(QUERY,"int","minArea");
+    QUERY->add_arg(QUERY,"int","outputRGB");
+    QUERY->add_arg(QUERY,"int","expand");
+    QUERY->add_arg(QUERY,"float","smoothing");
     QUERY->add_mfun(QUERY,vector_image_import_pixels,"int","importPixels");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
