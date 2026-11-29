@@ -5745,12 +5745,10 @@ CK_DLL_MFUN(vector_image_relink_png) {
            !g_utf8_validate(path.c_str(),static_cast<gssize>(path.size()),nullptr))return;
         auto next=p->shapes;auto &item=next[i];
         if(path.empty()) {
-            const std::string key=" data-ck-png-source=\"";
-            auto start=item.find(key);
-            if(start==std::string::npos)return;
-            auto end=item.find('"',start+key.size());
-            if(end==std::string::npos)return;
-            item.erase(start,end+1-start);
+            // Detach only the header attribute, preserving the embedded snapshot.
+            std::string old;
+            if(!shapeAttribute(item,"data-ck-png-source",old)||
+               !setHeaderAttribute(item,"data-ck-png-source",""))return;
         } else {
             std::string uri;
             if(!embeddedPngFile(path,uri)||!replaceAttribute(item,"xlink:href",uri)||
@@ -5775,7 +5773,7 @@ CK_DLL_MFUN(vector_image_replace_png) {
     try {
         auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS);auto path=GET_NEXT_STRING_SAFE(ARGS);
         auto *s=shapeAt(p,i);std::string uri;
-        if(!s||shapeTag(*s)!="image"||!embeddedPngFile(path,uri))return;
+        if(!s||shapeTag(*s)!="image"||hasLockedLayer(*s)||!embeddedPngFile(path,uri))return;
         auto next=p->shapes;
         if(replaceAttribute(next[i],"xlink:href",uri))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
@@ -5831,7 +5829,7 @@ CK_DLL_MFUN(vector_image_replace_embedded_image) {
     try {
         auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS),w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
         auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));auto *s=shapeAt(p,i);std::string uri;
-        if(!s||shapeTag(*s)!="image"||!embeddedPngPixels(w,h,a,API,uri))return;
+        if(!s||shapeTag(*s)!="image"||hasLockedLayer(*s)||!embeddedPngPixels(w,h,a,API,uri))return;
         auto next=p->shapes;
         if(replaceAttribute(next[i],"xlink:href",uri))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...) {}
