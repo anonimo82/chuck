@@ -656,6 +656,23 @@ CK_DLL_MFUN(vector_image_get_text) {
     try {auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));if(!s||!textMetadata(*s,t,f,size,weight,italic,x,y))t.clear();} catch(...) {t.clear();}
     RETURN->v_string=API->object->create_string(VM,t.c_str(),FALSE);
 }
+CK_DLL_MFUN(vector_image_text_font) {
+    std::string t,f;double size,x,y;int weight;bool italic;
+    try {auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));if(!s||!textMetadata(*s,t,f,size,weight,italic,x,y))f.clear();}catch(...){f.clear();}
+    RETURN->v_string=API->object->create_string(VM,f.c_str(),FALSE);
+}
+CK_DLL_MFUN(vector_image_text_typography) {
+    RETURN->v_int=0;
+    try {
+        auto *s=shapeAt(vectorState(SELF,API),GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::string t,f;double size,x,y;int weight;bool italic;
+        if(!s||!out||API->object->array_float_size(out)!=5||!textMetadata(*s,t,f,size,weight,italic,x,y))return;
+        double v[]={size,static_cast<double>(weight),italic?1.0:0.0,x,y};
+        for(int j=0;j<5;++j)API->object->array_float_set_idx(out,j,v[j]);
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_edit_text) {
     RETURN->v_int=0;
     try {
@@ -5681,6 +5698,11 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","alpha");
     QUERY->add_mfun(QUERY,vector_image_get_text,"string","getText");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_text_font,"string","textFont");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,vector_image_text_typography,"int","getTextTypography");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,vector_image_edit_text,"int","editText");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"string","text");
