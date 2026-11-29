@@ -1,14 +1,6 @@
 {
   "version": 1,
   "groups": [
-    "vector-document-persistence",
-    "vector-parametric-primitives",
-    "vector-closed-path-nodes",
-    "vector-persistent-node-modes",
-    "vector-hierarchy-names",
-    "vector-local-hierarchy-transforms",
-    "vector-paint-curves",
-    "vector-gradient-curves",
-    "vector-radial-focus"
+    "vector-mask-parameter-curves"
   ]
 }

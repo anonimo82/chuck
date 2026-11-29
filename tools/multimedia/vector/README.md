@@ -124,3 +124,7 @@ setGradientCurve(path,target,stop,property,file) attaches a scalar curve to one 
 ## Independent radial focus
 
 getGradientFocus(index,target,float[2]) and setGradientFocus(index,target,float[]) support normalized independent focal coordinates on radial gradients. Empty input restores center-following focus. Existing three-element radial geometry is unchanged. Copy-on-write, editable SVG and sampled rendering preserve focus; setGradientCurve with stop=-1/property 3 or 4 animates focal x/y.
+
+## Mask parameter curves
+
+setMaskCurve(path,property,file): 0 animates mask path opacity, 1 animates grayscale luminance (ordinary masks only). Empty file removes a curve. Clip paths do not support paint parameters. Inverted masks support opacity curves, not luminance curves. Sampled rendering and SMIL use private temporary definitions; editable SVG preserves curves. Clear curves before replacing a mask. Geometry animation is a separate increment.
