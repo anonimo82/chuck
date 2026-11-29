@@ -5101,7 +5101,9 @@ bool androidNode(const std::string &node,size_t index,double duration,bool anima
     if(tag=="g"||tag=="use"||tag=="image"||shapeAttribute(node,"mask",tmp)||shapeAttribute(node,"clip-path",tmp)||
        !androidPath(node,data)||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
        !readAdvancedPaint(node,advanced)||!validPaint(paint[0])||!validPaint(paint[2])||
-       !validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5])||paint[5]!=1)return false;
+       !validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5]))return false;
+    // Flatten object opacity only when at most one paint contributes.
+    if(paint[5]!=1&&paint[0]>=0&&paint[2]>=0&&paint[1]>0&&paint[3]>0)return false;
     double sx=std::hypot(m[0],m[1]),sy=std::hypot(m[2],m[3]);
     if(sx<=0||sy<=0||m[0]*m[3]-m[1]*m[2]<=0||
        std::abs(m[0]*m[2]+m[1]*m[3])>1e-8*sx*sy)return false;
@@ -5130,11 +5132,11 @@ bool androidNode(const std::string &node,size_t index,double duration,bool anima
     o<<"<group android:name=\"group"<<index<<"\" android:translateX=\""<<base[0]<<"\" android:translateY=\""<<base[1]
      <<"\" android:rotation=\""<<base[2]<<"\" android:scaleX=\""<<base[3]<<"\" android:scaleY=\""<<base[4]<<"\">";
     o<<"<path android:pathData=\""<<data<<"\" android:fillType=\""<<(advanced[0]==1?"evenOdd":"nonZero")<<"\"";
-    if(paint[0]>=0)o<<" android:fillColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[0]))<<"\" android:fillAlpha=\""<<paint[1]<<"\"";
+    if(paint[0]>=0)o<<" android:fillColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[0]))<<"\" android:fillAlpha=\""<<(paint[1]*paint[5])<<"\"";
     else o<<" android:fillColor=\"#00000000\"";
     if(paint[2]>=0){
         if(!coord(paint[4])||paint[4]<=0)return false;
-        o<<" android:strokeColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[2]))<<"\" android:strokeAlpha=\""<<paint[3]
+        o<<" android:strokeColor=\""<<paintAttribute(static_cast<t_CKINT>(paint[2]))<<"\" android:strokeAlpha=\""<<(paint[3]*paint[5])
          <<"\" android:strokeWidth=\""<<paint[4]<<"\" android:strokeLineCap=\""<<lineCaps[int(advanced[1])]
          <<"\" android:strokeLineJoin=\""<<lineJoins[int(advanced[2])]<<"\" android:strokeMiterLimit=\""<<advanced[3]<<"\"";
     }
