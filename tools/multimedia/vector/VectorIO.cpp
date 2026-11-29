@@ -1291,6 +1291,23 @@ PathSub slicePath(const std::vector<PathPoint> &p,const std::vector<double> &l,d
     polylineSegment(sub,pointAt(p,l,b)); return sub;
 }
 }
+namespace {
+bool applytrimModifier(const std::vector<PathSub> &subs,double start,double end,double offset,int samples,std::vector<PathSub> &result) {
+        if(!std::isfinite(start)||!std::isfinite(end)||!std::isfinite(offset)||
+           start<0||end>1||start>=end||samples<2||samples>128||subs.empty()) return false;
+        if(start==0&&end==1) { result=subs; return true; }
+        double a=std::fmod(start+std::fmod(offset,1.0),1.0); if(a<0) a+=1;
+        double b=a+end-start;
+        for(const auto &sub:subs) {
+            std::vector<PathPoint> points; std::vector<double> lengths;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return false;
+            double total=lengths.back();
+            result.push_back(slicePath(points,lengths,a*total,std::min(b,1.0)*total));
+            if(b>1) result.push_back(slicePath(points,lengths,0,(b-1)*total));
+        }
+    return true;
+}
+}
 CK_DLL_MFUN(vector_image_trim_path) {
     RETURN->v_int=0;
     try {
@@ -1298,31 +1315,15 @@ CK_DLL_MFUN(vector_image_trim_path) {
         double start=GET_NEXT_FLOAT(ARGS),end=GET_NEXT_FLOAT(ARGS),offset=GET_NEXT_FLOAT(ARGS);
         auto samples=GET_NEXT_INT(ARGS);
         std::vector<PathSub> subs,result;
-        if(!std::isfinite(start)||!std::isfinite(end)||!std::isfinite(offset)||
-           start<0||end>1||start>=end||samples<2||samples>128||!pathSubs(p,index,subs)) return;
-        if(start==0&&end==1) { RETURN->v_int=1; return; }
-        double a=std::fmod(start+std::fmod(offset,1.0),1.0); if(a<0) a+=1;
-        double b=a+end-start;
-        for(const auto &sub:subs) {
-            std::vector<PathPoint> points; std::vector<double> lengths;
-            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return;
-            double total=lengths.back();
-            result.push_back(slicePath(points,lengths,a*total,std::min(b,1.0)*total));
-            if(b>1) result.push_back(slicePath(points,lengths,0,(b-1)*total));
-        }
-        RETURN->v_int=commitPathSubs(p,index,result);
+        if(pathSubs(p,index,subs)&&applytrimModifier(subs,start,end,offset,samples,result)) RETURN->v_int=commitPathSubs(p,index,result);
     } catch(...) {}
 }
-CK_DLL_MFUN(vector_image_zigzag_path) {
-    RETURN->v_int=0;
-    try {
-        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
-        double amplitude=GET_NEXT_FLOAT(ARGS); auto teeth=GET_NEXT_INT(ARGS),samples=GET_NEXT_INT(ARGS);
-        std::vector<PathSub> subs,result;
-        if(!coord(amplitude)||amplitude<0||teeth<1||teeth>1024||samples<2||samples>128||!pathSubs(p,index,subs)) return;
+namespace {
+bool applyzigzagModifier(const std::vector<PathSub> &subs,double amplitude,int teeth,int samples,std::vector<PathSub> &result) {
+        if(!coord(amplitude)||amplitude<0||teeth<1||teeth>1024||samples<2||samples>128||subs.empty()) return false;
         for(const auto &sub:subs) {
             std::vector<PathPoint> points; std::vector<double> lengths;
-            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return false;
             PathSub out; out.x=sub.x; out.y=sub.y; out.closed=sub.closed;
             double total=lengths.back(),step=total/(2*teeth);
             for(t_CKINT k=1;k<2*teeth;++k) {
@@ -1330,7 +1331,7 @@ CK_DLL_MFUN(vector_image_zigzag_path) {
                 auto q=pointAt(points,lengths,d);
                 auto before=pointAt(points,lengths,d-step*0.01),after=pointAt(points,lengths,d+step*0.01);
                 double dx=after[0]-before[0],dy=after[1]-before[1],n=std::hypot(dx,dy);
-                if(n<=1e-12) return;
+                if(n<=1e-12) return false;
                 double sign=k%2?1:-1;
                 q[0]-=sign*amplitude*dy/n; q[1]+=sign*amplitude*dx/n;
                 polylineSegment(out,q);
@@ -1338,7 +1339,16 @@ CK_DLL_MFUN(vector_image_zigzag_path) {
             if(!sub.closed) polylineSegment(out,points.back());
             result.push_back(std::move(out));
         }
-        RETURN->v_int=commitPathSubs(p,index,result);
+    return true;
+}
+}
+CK_DLL_MFUN(vector_image_zigzag_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
+        double amplitude=GET_NEXT_FLOAT(ARGS); auto teeth=GET_NEXT_INT(ARGS),samples=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs,result;
+        if(pathSubs(p,index,subs)&&applyzigzagModifier(subs,amplitude,teeth,samples,result)) RETURN->v_int=commitPathSubs(p,index,result);
     } catch(...) {}
 }
 
@@ -1385,6 +1395,22 @@ bool offsetPolyline(std::vector<PathPoint> points,bool closed,double distance,do
     return out.size()>=2&&out.size()<=4095;
 }
 }
+namespace {
+bool applyoffsetModifier(const std::vector<PathSub> &subs,double distance,double miter,int samples,std::vector<PathSub> &result) {
+        if(!coord(distance)||!std::isfinite(miter)||miter<1||miter>1000000||
+           samples<2||samples>128||subs.empty()) return false;
+        if(distance==0) { result=subs; return true; }
+        for(const auto &sub:subs) {
+            std::vector<PathPoint> points,out; std::vector<double> lengths;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)||
+               !offsetPolyline(std::move(points),sub.closed,distance,miter,out)) return false;
+            PathSub next; next.x=out[0][0]; next.y=out[0][1]; next.closed=sub.closed;
+            for(size_t k=1;k<out.size();++k) polylineSegment(next,out[k]);
+            result.push_back(std::move(next));
+        }
+    return true;
+}
+}
 CK_DLL_MFUN(vector_image_offset_path) {
     RETURN->v_int=0;
     try {
@@ -1392,33 +1418,17 @@ CK_DLL_MFUN(vector_image_offset_path) {
         double distance=GET_NEXT_FLOAT(ARGS),miter=GET_NEXT_FLOAT(ARGS);
         auto samples=GET_NEXT_INT(ARGS);
         std::vector<PathSub> subs,result;
-        if(!coord(distance)||!std::isfinite(miter)||miter<1||miter>1000000||
-           samples<2||samples>128||!pathSubs(p,index,subs)) return;
-        if(distance==0) { RETURN->v_int=1; return; }
-        for(const auto &sub:subs) {
-            std::vector<PathPoint> points,out; std::vector<double> lengths;
-            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)||
-               !offsetPolyline(std::move(points),sub.closed,distance,miter,out)) return;
-            PathSub next; next.x=out[0][0]; next.y=out[0][1]; next.closed=sub.closed;
-            for(size_t k=1;k<out.size();++k) polylineSegment(next,out[k]);
-            result.push_back(std::move(next));
-        }
-        RETURN->v_int=commitPathSubs(p,index,result);
+        if(pathSubs(p,index,subs)&&applyoffsetModifier(subs,distance,miter,samples,result)) RETURN->v_int=commitPathSubs(p,index,result);
     } catch(...) {}
 }
-CK_DLL_MFUN(vector_image_inflate_path) {
-    RETURN->v_int=0;
-    try {
-        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
-        double amount=GET_NEXT_FLOAT(ARGS);
-        auto samples=GET_NEXT_INT(ARGS);
-        std::vector<PathSub> subs,result;
-        if(!coord(amount)||samples<2||samples>128||!pathSubs(p,index,subs)) return;
-        if(amount==0) { RETURN->v_int=1; return; }
+namespace {
+bool applyinflateModifier(const std::vector<PathSub> &subs,double amount,int samples,std::vector<PathSub> &result) {
+        if(!coord(amount)||samples<2||samples>128||subs.empty()) return false;
+        if(amount==0) { result=subs; return true; }
         // Radial deformation about each sampled subpath's bounding-box center.
         for(const auto &sub:subs) {
             std::vector<PathPoint> points; std::vector<double> lengths;
-            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return;
+            if(!sampledPath(sub,static_cast<int>(samples),points,lengths)) return false;
             if(sub.closed&&points.front()==points.back()) points.pop_back();
             double minx=points[0][0],maxx=minx,miny=points[0][1],maxy=miny;
             for(const auto &q:points) {
@@ -1429,15 +1439,25 @@ CK_DLL_MFUN(vector_image_inflate_path) {
             for(auto &q:points) {
                 double dx=q[0]-cx,dy=q[1]-cy,r=std::hypot(dx,dy);
                 if(r<=1e-12) continue;
-                if(r+amount<=0) return;
+                if(r+amount<=0) return false;
                 q[0]=cx+dx*(r+amount)/r; q[1]=cy+dy*(r+amount)/r;
-                if(!coord(q[0])||!coord(q[1])) return;
+                if(!coord(q[0])||!coord(q[1])) return false;
             }
             PathSub next; next.x=points[0][0]; next.y=points[0][1]; next.closed=sub.closed;
             for(size_t k=1;k<points.size();++k) polylineSegment(next,points[k]);
             result.push_back(std::move(next));
         }
-        RETURN->v_int=commitPathSubs(p,index,result);
+    return true;
+}
+}
+CK_DLL_MFUN(vector_image_inflate_path) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API); auto index=GET_NEXT_INT(ARGS);
+        double amount=GET_NEXT_FLOAT(ARGS);
+        auto samples=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs,result;
+        if(pathSubs(p,index,subs)&&applyinflateModifier(subs,amount,samples,result)) RETURN->v_int=commitPathSubs(p,index,result);
     } catch(...) {}
 }
 
@@ -3459,10 +3479,59 @@ bool editMaskCurve(std::vector<std::string> &items,const std::vector<t_CKINT> &p
     if(!setHeaderAttribute(node,maskCurveKeys[property],raw))return false;
     return maskCurvesValid(node,masks);
 }
+const char *modifierKey="data-ck-modifiers";
+bool evaluateModifiers(const std::string &raw,const std::string &input,std::string &output) {
+    if(raw.empty()||raw.size()>65536)return false;
+    std::vector<PathSub> subs;
+    if(!readPathSubs(input,subs))return false;
+    std::istringstream in(raw);in.imbue(std::locale::classic());
+    int count=0;
+    while(true) {
+        in>>std::ws;if(in.eof())break;
+        int kind,samples;double a,b,c;
+        if(++count>16||!(in>>kind>>a>>b>>c>>samples)||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c)||samples<2||samples>128)return false;
+        std::vector<PathSub> result;bool ok=false;
+        if(kind==0)ok=applytrimModifier(subs,a,b,c,samples,result);
+        else if(kind==1&&b>=1&&b<=1024&&std::floor(b)==b&&c==0)ok=applyzigzagModifier(subs,a,static_cast<int>(b),samples,result);
+        else if(kind==2&&c==0)ok=applyoffsetModifier(subs,a,b,samples,result);
+        else if(kind==3&&b==0&&c==0)ok=applyinflateModifier(subs,a,samples,result);
+        if(!ok)return false;
+        size_t segments=0;for(const auto &sub:result)segments+=sub.segments.size();
+        if(segments>4096||result.size()>4096)return false;
+        subs=std::move(result);
+    }
+    auto o=svgStream();
+    for(const auto &sub:subs) {
+        if(o.tellp()>0)o<<' ';
+        o<<"M "<<sub.x<<' '<<sub.y;
+        for(const auto &seg:sub.segments){o<<' '<<seg.cmd;for(int k=0;k<segmentArity(seg.cmd);++k)o<<' '<<seg.v[k];}
+        if(sub.closed)o<<" Z";
+    }
+    return count>0&&canonicalPath(o.str(),output);
+}
+bool sampleModifiers(const std::string &original,std::string &node) {
+    std::string raw,input,output;
+    if(!shapeAttribute(original,modifierKey,raw))return true;
+    return shapeTag(node)=="path"&&shapeAttribute(node,"d",input)&&evaluateModifiers(raw,input,output)&&
+           erasePrimitive(node)&&eraseNodeModes(node)&&replaceAttribute(node,"d",output);
+}
+bool editModifiers(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,const std::string &raw) {
+    size_t i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    auto &node=items[i];
+    if(depth+1<path.size()){
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)||!editModifiers(children,path,depth+1,raw))return false;
+        node=packGroup(children,node);return true;
+    }
+    std::string input,output;
+    if(shapeTag(node)!="path"||(!raw.empty()&&(!shapeAttribute(node,"d",input)||!evaluateModifiers(raw,input,output))))return false;
+    return setHeaderAttribute(node,modifierKey,raw);
+}
 bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out,std::vector<std::string> &defs,std::vector<std::string> &masks) {
     if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
     std::string node;
-    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)) return false;
+    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)||!sampleModifiers(original,node)) return false;
     auto tag=shapeTag(node);
     if(tag=="g") {
         if(layerNode(node)) {
@@ -3508,6 +3577,26 @@ Handle sampledHandle(const VectorImageState *p,double t) {
     if(svg.empty()) return Handle(nullptr,g_object_unref);
     return Handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
 }
+}
+CK_DLL_MFUN(vector_image_set_path_modifiers) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto params=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||!params||!hierarchyPath(a,API,path))return;
+        auto n=API->object->array_float_size(params);
+        if(n%5||n>80)return;
+        auto o=svgStream();o<<std::setprecision(17);
+        for(size_t k=0;k<n;++k){
+            double v=API->object->array_float_get_idx(params,k);
+            if(!std::isfinite(v))return;
+            if(k%5==0||k%5==4){if(v!=std::floor(v)||v<0||v>128)return;o<<static_cast<int>(v)<<' ';}
+            else o<<v<<' ';
+        }
+        auto next=p->shapes;
+        if(editModifiers(next,path,0,o.str()))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_set_mask_morph) {
     RETURN->v_int=0;try {
@@ -4007,8 +4096,12 @@ struct EditableParser {
         if(++nodes>4096||!take("<")) return false;
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
-        std::string animation,nodeName,gradientAnimation,maskAnimation;
+        std::string animation,nodeName,gradientAnimation,maskAnimation,modifierMetadata;
         for(auto it=a.begin();it!=a.end();) {
+            if(it->first==modifierKey) {
+                if(tag!="path")return false;
+                modifierMetadata=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
+            }
             if(it->first==maskCurveKeys[0]||it->first==maskCurveKeys[1]||it->first==maskMorphPathKey||it->first==maskMorphCurveKey) {
                 if(tag=="g"||tag=="use")return false;
                 maskAnimation+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
@@ -4106,7 +4199,8 @@ struct EditableParser {
             if(hasText||shapeAttribute(out,"data-ck-primitive",primitive)||!shapeAttribute(out,"d",path)||
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
-        out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation);
+        out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation+modifierMetadata);
+        auto sampled=out;if(!sampleModifiers(out,sampled))return false;
         return gradientCurvesValid(out,defs)&&maskCurvesValid(out,maskDefs)&&maskMorphValid(out,maskDefs);
     }
     static bool dimension(const std::string &s,int &n) {
@@ -5370,6 +5464,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","offset");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_set_path_modifiers,"int","setPathModifiers");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"float[]","modifiers");
     QUERY->add_mfun(QUERY,vector_image_set_mask_morph,"int","setMaskMorph");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"string","target");
