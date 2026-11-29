@@ -181,6 +181,7 @@
     "vector-compositions",
     "vector-composition-consolidation",
     "vector-temporal-sampling",
-    "vector-keyframe-integration"
+    "vector-keyframe-integration",
+    "vector-text-outlines"
   ]
 }
