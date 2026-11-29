@@ -8,6 +8,7 @@
     "vector-live-repeater",
     "vector-repeater-curves",
     "vector-path-morph-curves",
-    "vector-bezier-curve-persistence"
+    "vector-bezier-curve-persistence",
+    "vector-motion-path"
   ]
 }
