@@ -5484,6 +5484,41 @@ bool embeddedPngFile(const std::string &path,std::string &uri) {
 }
 }
 // Shared PNG resources reuse the existing acyclic composition table.
+namespace {
+// Change a shared font family in every editable text outline, including nested definitions.
+bool replaceTextFamily(std::string &node,const std::string &oldFamily,const std::string &newFamily,size_t &changed) {
+    if(shapeTag(node)=="g") {
+        std::vector<std::string> children;
+        if(!groupChildren(node,children))return false;
+        for(auto &child:children)if(!replaceTextFamily(child,oldFamily,newFamily,changed))return false;
+        node=packGroup(children,node);
+        return true;
+    }
+    std::string marker;
+    if(!shapeAttribute(node,"data-ck-font",marker))return true;
+    std::string text,family,d;double size,x,y;int weight;bool italic;
+    if(!textMetadata(node,text,family,size,weight,italic,x,y))return false;
+    if(family!=oldFamily)return true;
+    if(!textOutline(text,newFamily,size,weight,italic,x,y,d)||
+       !replaceAttribute(node,"d",d)||!replaceAttribute(node,"data-ck-font",textHex(newFamily)))return false;
+    ++changed;return true;
+}
+}
+CK_DLL_MFUN(vector_image_replace_shared_font) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=vectorState(SELF,API);auto oldFamily=GET_NEXT_STRING_SAFE(ARGS);auto newFamily=GET_NEXT_STRING_SAFE(ARGS);
+        if(!sharedUnlocked(p)||oldFamily.empty()||newFamily.empty()||oldFamily.size()>256||newFamily.size()>256||
+           !g_utf8_validate(oldFamily.c_str(),static_cast<gssize>(oldFamily.size()),nullptr)||
+           !g_utf8_validate(newFamily.c_str(),static_cast<gssize>(newFamily.size()),nullptr))return;
+        auto next=p->shapes,defs=p->compositions;size_t changed=0;
+        for(auto *items:{&next,&defs})for(auto &node:*items)
+            if(!replaceTextFamily(node,oldFamily,newFamily,changed))return;
+        if(!changed){RETURN->v_int=0;return;}
+        if(p->replaceDocument(p->canvasW,p->canvasH,std::move(next),p->gradients,p->masks,&defs))
+            RETURN->v_int=static_cast<t_CKINT>(changed);
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_create_shared_png) {
     RETURN->v_int=-1;
     try {
@@ -6681,6 +6716,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","width");
     QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_mfun(QUERY,vector_image_replace_shared_font,"int","replaceSharedFont");
+    QUERY->add_arg(QUERY,"string","oldFamily");
+    QUERY->add_arg(QUERY,"string","newFamily");
     QUERY->add_mfun(QUERY,vector_image_create_shared_png,"int","createSharedPng");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"float","width");
