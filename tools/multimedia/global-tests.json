@@ -186,6 +186,7 @@
     "vector-embedded-images",
     "vector-temporal-export",
     "vector-layout-alignment",
-    "vector-raster-tracing"
+    "vector-raster-tracing",
+    "vector-shared-resources"
   ]
 }
