@@ -4656,7 +4656,7 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"float","first");
-    QUERY->add_arg(QUERY,"float","second");
+    QUERY->add_arg(QUERY,"float","timeValue2");
     QUERY->add_arg(QUERY,"float","third");
     QUERY->add_mfun(QUERY,vector_image_get_node_time,"int","getNodeTime");
     QUERY->add_arg(QUERY,"int[]","path");
