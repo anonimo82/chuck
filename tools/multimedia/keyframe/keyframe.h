@@ -81,6 +81,26 @@ struct Curve {
         return interpolate(a->value,b->value,u,a->outgoing,result);
     }
 };
+// Numeric SVG records retain the legacy triple for plain keys. Modes 5–9
+// mark a triple followed by enter/exit flags and normalized handle coordinates.
+inline bool readHandles(std::istream &in,Key &key) {
+    int a,b;double ax,ay,bx,by;
+    if(!(in>>a>>ax>>ay>>b>>bx>>by)||(a!=0&&a!=1)||(b!=0&&b!=1)||
+       !validHandle(ax,ay)||!validHandle(bx,by))return false;
+    key.enter={ax,ay,a==1};key.exit={bx,by,b==1};return true;
+}
+inline bool readNumericKey(std::istream &in,Curve &curve) {
+    double t,v;int m;
+    if(!(in>>t>>v>>m)||m<0||m>9||!curve.append(t,v,static_cast<Mode>(m%5)))return false;
+    if(m>=5&&!readHandles(in,curve.keys.back())){curve.keys.pop_back();return false;}
+    return true;
+}
+inline void writeNumericKey(std::ostream &out,const Key &k) {
+    bool handles=k.enter.active||k.exit.active;
+    out<<k.time<<' '<<k.value<<' '<<(static_cast<int>(k.outgoing)+(handles?5:0))<<' ';
+    if(handles)out<<int(k.enter.active)<<' '<<k.enter.x<<' '<<k.enter.y<<' '
+                  <<int(k.exit.active)<<' '<<k.exit.x<<' '<<k.exit.y<<' ';
+}
 inline bool load(const std::string &path,Curve &curve) {
     std::ifstream in(path,std::ios::binary);
     if(!in) return false;
@@ -96,9 +116,14 @@ inline bool load(const std::string &path,Curve &curve) {
         std::istringstream fields(line);
         fields.imbue(std::locale::classic());
         double t,v;
-        std::string name,extra;
+        std::string name;
         Mode m;
-        if(!(fields>>t>>v>>name)||(fields>>extra)||!mode(name,m)||!candidate.append(t,v,m)) return false;
+        if(!(fields>>t>>v>>name)||!mode(name,m)||!candidate.append(t,v,m)) return false;
+        fields>>std::ws;
+        if(!fields.eof()){
+            if(!readHandles(fields,candidate.keys.back()))return false;
+            fields>>std::ws;if(!fields.eof())return false;
+        }
     }
     if(!in.eof()||in.bad()||candidate.keys.empty()) return false;
     curve=std::move(candidate);
