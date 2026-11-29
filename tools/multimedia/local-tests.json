@@ -34,6 +34,7 @@
     "vector-smil-export",
     "vector-lottie-tgs",
     "vector-android-drawable",
-    "vector-animated-raster"
+    "vector-animated-raster",
+    "vector-resource-recovery"
   ]
 }
