@@ -116,3 +116,7 @@ setNodeLocalTransform/getNodeLocalTransform/getNodeWorldTransform take an int[] 
 ## Animated paint
 
 setNodeCurve(path,property,file) now supports fill RGB channels 6–8, fill alpha 9, stroke RGB channels 10–12, stroke alpha 13 and stroke width 14. RGB is interpolated per channel in sRGB byte space and clamped/rounded at sampling; alpha is clamped to [0,1], width must remain positive. Curves persist in editable SVG and participate in sampled rendering. Color curves override the corresponding static paint, including gradient paint. Groups, instances and images reject paint curves; lines reject fill curves. Native Lottie/TGS and Android exporters reject paint curves rather than silently flatten them. No new dependency.
+
+## Animated gradients
+
+setGradientCurve(path,target,stop,property,file) attaches a scalar curve to one node's gradient. target 0=fill,1=stroke; stop=-1 selects geometry (linear x1,y1,x2,y2 or radial cx,cy,r); nonnegative stop selects offset/R/G/B/alpha (0–4). Empty file removes that curve. Sampling creates private temporary gradient definitions per expanded node/frame; shared original definitions stay unchanged. SVG persists node curves; sampled SMIL and raster exports use temporary resources. Stop offsets are clamped and kept nondecreasing; degenerate geometry rejects sampling. Static resource topology edits can invalidate curves and require clearing/reassigning them. No new dependency.

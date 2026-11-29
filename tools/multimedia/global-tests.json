@@ -199,6 +199,7 @@
     "vector-persistent-node-modes",
     "vector-hierarchy-names",
     "vector-local-hierarchy-transforms",
-    "vector-paint-curves"
+    "vector-paint-curves",
+    "vector-gradient-curves"
   ]
 }
