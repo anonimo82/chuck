@@ -190,3 +190,15 @@ All operations are synchronous and not real-time safe. Image placement, original
 ## Trace contour recovery (GLX-22.10/.14)
 
 `traceContours(width,height,pixels,palette,mode,alphaThreshold,invertAlpha,tolerance,minArea,outputRGB,expand,smoothing)` extends `tracePixels` with clipped Manhattan expansion of 0–16 pixels and quadratic corner rounding (0–0.5 fraction of neighboring edge length). Expansion preserves already assigned pixels; equal-distance ties follow row-major seed and fixed neighbor order. Area filtering occurs after expansion. Rounding is local, not topology-aware curve fitting; complex outlines can exceed the existing command limit. Zero expansion and smoothing preserve legacy behavior. No dependencies added. 19 regression checks registered; Windows validation pending.
+
+## Shared and linked PNG recovery (GLX-21.02, GLX-23.08/.10)
+
+- `updateSharedGradientGeometry(resource, geometry)`: update normalized linear/radial geometry globally, preserving stops, IDs and radial focus. Reject invalid or degenerate geometry and locked documents.
+- `createSharedPng(path,width,height)`: return a composition resource ID (or -1); reuse `addCompositionInstance` and existing instance transforms. Shares the 16-entry composition budget.
+- `replaceSharedPng(resource,path)`: replace PNG in a composition containing exactly one embedded image; preserve geometry and instances. Reject locked documents and invalid files.
+- `importLinkedPng(path,x,y,width,height)`: embed a validated PNG snapshot and retain the original UTF-8 path as SVG I/O metadata. Relative paths resolve against the process working directory, not SVG location. No automatic external resource loading.
+- `refreshLinkedPng(index)`: explicitly reread the associated local file, retaining previous snapshot on failure.
+- `linkedPngSource(index)`: return recorded path or empty string.
+- `relinkPng(index,path)`: atomically associate and import a different PNG; empty path detaches an existing association without changing its pixels. Existing embedded replacement APIs retain the source association; use relinkPng to change or detach it. Refresh only trusted document sources.
+
+56 regression checks for these methods, plus 19 contour checks; Windows runtime validation pending. No additional dependencies or CI.
