@@ -88,3 +88,7 @@ moveShape(from,to) moves a top-level item to the final zero-based index; later i
 ## Editable SVG persistence
 
 loadEditable(path) and setEditableSvg(svg) explicitly adopt a bounded SVG subset into the editable model. Ordinary load/setSvg remain unchanged. Supports generated rect/circle/line/polygon, waveform path and structural groups, matching integer canvas dimensions and viewBox, explicit solid paints and affine matrices. Only self-closing leaves, attribute-free groups, whitelisted attributes and simple generated path commands are accepted; no CSS, external resources, entities, gradients, arbitrary path editing or general SVG DOM. Rejects unsupported documents rather than silently dropping elements. Existing 16 MiB, 4096-node and 16-level limits apply; successful adoption resets global controls, failure preserves existing state. Save remains ordinary SVG. Native validation pending.
+
+## Editable document property persistence
+
+VectorImage.save preserves title, description, FPS and duration in bounded data-ck attributes on generated editable SVG. loadEditable/setEditableSvg recover these values; legacy editable SVG defaults to empty metadata, 24 FPS and zero duration. Invalid metadata is rejected without replacing the document. Opaque SVG load/save still preserves source markup rather than injecting metadata. No overwrite by default. No new dependency.

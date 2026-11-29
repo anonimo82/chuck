@@ -192,6 +192,7 @@
     "vector-lottie-tgs",
     "vector-android-drawable",
     "vector-animated-raster",
-    "vector-resource-recovery"
+    "vector-resource-recovery",
+    "vector-document-persistence"
   ]
 }
