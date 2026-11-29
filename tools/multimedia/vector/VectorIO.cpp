@@ -4942,6 +4942,40 @@ bool lottiePathShapes(std::ostringstream &o,const std::string &node) {
     }
     return !first;
 }
+// Exact native paired scale keys for linear curves, including independent key times.
+bool lottieScale(std::ostringstream &o,const keyframes::Curve *x,const keyframes::Curve *y,double fps,double duration) {
+    std::vector<double> times{0,duration};
+    for(const auto *c:{x,y})if(c) {
+        if(c->keys.empty())return false;
+        for(size_t j=0;j<c->keys.size();++j) {
+            const auto &k=c->keys[j];
+            if(k.time>duration||!coord(k.value)||k.value<=0)return false;
+            if(j+1<c->keys.size()&&(k.outgoing!=keyframes::Mode::Linear||k.exit.active||c->keys[j+1].enter.active))return false;
+            times.push_back(k.time);
+        }
+    }
+    std::sort(times.begin(),times.end());
+    times.erase(std::unique(times.begin(),times.end()),times.end());
+    if(times.size()>4096)return false;
+    auto pair=[&](double t) {
+        double a=1,b=1;
+        if((x&&!x->sample(t,a))||(y&&!y->sample(t,b))||!coord(a)||!coord(b)||a<=0||b<=0)return false;
+        o<<'['<<a*100<<','<<b*100<<']';return true;
+    };
+    o<<"{\"a\":1,\"k\":[";
+    for(size_t j=0;j<times.size();++j) {
+        if(j)o<<',';
+        o<<"{\"t\":"<<times[j]*fps<<",\"s\":";
+        if(!pair(times[j]))return false;
+        if(j+1<times.size()) {
+            o<<",\"e\":";
+            if(!pair(times[j+1]))return false;
+            o<<",\"o\":{\"x\":[0.3333333333333333,0.3333333333333333],\"y\":[0.3333333333333333,0.3333333333333333]},\"i\":{\"x\":[0.6666666666666667,0.6666666666666667],\"y\":[0.6666666666666667,0.6666666666666667]}";
+        }
+        o<<'}';
+    }
+    o<<"]}";return true;
+}
 bool lottieLayer(const std::string &node,size_t index,double fps,double duration,std::string &out) {
     auto tag=shapeTag(node);std::vector<double> v;ShapePaint paint;ShapeMatrix m;
     std::string tmp;
@@ -4961,9 +4995,8 @@ bool lottieLayer(const std::string &node,size_t index,double fps,double duration
         animated[k]=true;
     }
     // Separate dimensions permit native independently timed X/Y curves.
-    // Animated scale is not representable as independent dimensions here.
-    if(animated[3]||animated[4])return false;
-    if((animated[0]||animated[1]||animated[2])&&(m[0]!=1||m[1]!=0||m[2]!=0||m[3]!=1||m[4]!=0||m[5]!=0))return false;
+    // Scale uses paired keys with the union of the two linear timelines.
+    if((animated[0]||animated[1]||animated[2]||animated[3]||animated[4])&&(m[0]!=1||m[1]!=0||m[2]!=0||m[3]!=1||m[4]!=0||m[5]!=0))return false;
     auto o=svgStream();
     o<<"{\"ddd\":0,\"ind\":"<<index<<",\"ty\":4,\"nm\":\"Shape "<<index<<"\",\"sr\":1,\"ks\":{\"a\":";
     lottiePair(o,0,0);o<<",\"p\":";
@@ -4974,7 +5007,10 @@ bool lottieLayer(const std::string &node,size_t index,double fps,double duration
         if(animated[1]){if(!lottieCurve(o,curves[1],fps,1,duration))return false;}else lottieScalar(o,0);
         o<<'}';
     }else lottiePair(o,m[4],m[5]);
-    o<<",\"s\":";lottiePair(o,sx*100,sy*100);
+    o<<",\"s\":";
+    if(animated[3]||animated[4]){
+        if(!lottieScale(o,animated[3]?&curves[3]:nullptr,animated[4]?&curves[4]:nullptr,fps,duration))return false;
+    }else lottiePair(o,sx*100,sy*100);
     o<<",\"r\":";if(animated[2]){if(!lottieCurve(o,curves[2],fps,1,duration))return false;}else lottieScalar(o,rot);
     o<<",\"o\":";if(animated[5]){if(!lottieCurve(o,curves[5],fps,100,duration))return false;}else lottieScalar(o,paint[5]*100);
     o<<"},\"shapes\":[";
