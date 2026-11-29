@@ -4903,12 +4903,51 @@ bool lottieCurve(std::ostringstream &o,const keyframes::Curve &c,double fps,doub
     }
     o<<"]}";return true;
 }
+// SVG absolute line/quadratic/cubic segments to Lottie relative Bezier handles.
+bool lottiePathShapes(std::ostringstream &o,const std::string &node) {
+    std::string raw;std::vector<PathSub> subs;
+    if(!shapeAttribute(node,"d",raw)||!readPathSubs(raw,subs))return false;
+    using Point=std::array<double,2>;
+    bool first=true;
+    for(const auto &sub:subs) {
+        if(sub.segments.empty())continue;
+        std::vector<Point> vertices{{sub.x,sub.y}},incoming{{0,0}},outgoing{{0,0}};
+        for(const auto &seg:sub.segments) {
+            auto n=segmentArity(seg.cmd);
+            double x=seg.v[n-2],y=seg.v[n-1];
+            Point a{{0,0}},b{{0,0}};
+            if(seg.cmd=='Q') {
+                a={{(seg.v[0]-seg.startX)*2/3,(seg.v[1]-seg.startY)*2/3}};
+                b={{(seg.v[0]-x)*2/3,(seg.v[1]-y)*2/3}};
+            } else if(seg.cmd=='C') {
+                a={{seg.v[0]-seg.startX,seg.v[1]-seg.startY}};
+                b={{seg.v[2]-x,seg.v[3]-y}};
+            }
+            outgoing.back()=a;
+            vertices.push_back({{x,y}});incoming.push_back(b);outgoing.push_back({{0,0}});
+        }
+        if(sub.closed&&vertices.size()>2&&vertices.front()==vertices.back()) {
+            incoming.front()=incoming.back();
+            vertices.pop_back();incoming.pop_back();outgoing.pop_back();
+        }
+        if(!first)o<<',';first=false;
+        auto points=[&](const std::vector<Point> &values) {
+            o<<'[';
+            for(size_t j=0;j<values.size();++j){if(j)o<<',';o<<'['<<values[j][0]<<','<<values[j][1]<<']';}
+            o<<']';
+        };
+        o<<"{\"ty\":\"sh\",\"ks\":{\"a\":0,\"k\":{\"i\":";points(incoming);
+        o<<",\"o\":";points(outgoing);o<<",\"v\":";points(vertices);
+        o<<",\"c\":"<<(sub.closed?"true":"false")<<"}}}";
+    }
+    return !first;
+}
 bool lottieLayer(const std::string &node,size_t index,double fps,double duration,std::string &out) {
     auto tag=shapeTag(node);std::vector<double> v;ShapePaint paint;ShapeMatrix m;
     std::string tmp;
-    if(tag!="rect"&&tag!="circle"&&tag!="polygon"&&tag!="line")return false;
+    if(tag!="rect"&&tag!="circle"&&tag!="polygon"&&tag!="line"&&tag!="path")return false;
     if(shapeAttribute(node,"mask",tmp)||shapeAttribute(node,"clip-path",tmp)||
-       !parseGeometry(node,v)||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
+       (tag!="path"&&!parseGeometry(node,v))||!readStyle(node,paint)||!readTransform(node,m)||!validTransform(m)||
        !validPaint(paint[0])||!validPaint(paint[2])||!validAlpha(paint[1])||!validAlpha(paint[3])||!validAlpha(paint[5]))return false;
     // Decompose only orthogonal affine transforms; reject shear/reflection.
     const double sx=std::hypot(m[0],m[1]),sy=std::hypot(m[2],m[3]);
@@ -4939,7 +4978,9 @@ bool lottieLayer(const std::string &node,size_t index,double fps,double duration
     o<<",\"r\":";if(animated[2]){if(!lottieCurve(o,curves[2],fps,1,duration))return false;}else lottieScalar(o,rot);
     o<<",\"o\":";if(animated[5]){if(!lottieCurve(o,curves[5],fps,100,duration))return false;}else lottieScalar(o,paint[5]*100);
     o<<"},\"shapes\":[";
-    if(tag=="rect"){
+    if(tag=="path"){
+        if(!lottiePathShapes(o,node))return false;
+    }else if(tag=="rect"){
         if(v[2]<=0||v[3]<=0)return false;
         o<<"{\"ty\":\"rc\",\"d\":1,\"p\":";lottiePair(o,v[0]+v[2]/2,v[1]+v[3]/2);
         o<<",\"s\":";lottiePair(o,v[2],v[3]);o<<",\"r\":";lottieScalar(o,0);o<<'}';
