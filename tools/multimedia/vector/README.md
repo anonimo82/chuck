@@ -104,3 +104,7 @@ removePathNode accepts initial node 0 when at least two explicit segments remain
 ## Persistent node modes
 
 setPathNodeMode(index,subpath,node,mode) stores corner (0), smooth (1) or symmetric (2). pathNodeMode returns the mode or -1 for invalid input. Constrained tangents update the opposite handle; moving a constrained node translates its handles. Explicit coincident closing endpoints move together. Modes persist in editable SVG. Topology-changing edits clear modes conservatively rather than reindexing them; applyPathNodeMode remains a one-shot operation and clears the selected persistent constraint. No new dependency.
+
+## Hierarchy names
+
+nodeName(int[] path) and setNodeName(int[] path,string name) read and update a bounded UTF-8 name on editable hierarchy nodes. Empty clears it; names need not be unique. Locked nodes and descendants of locked layers cannot be renamed. Names survive editable SVG, duplication and group/layer conversion. Layer state changes preserve unrelated opening-tag attributes; conversion to a group still removes layer-only visibility, lock and timing. No new dependency.
