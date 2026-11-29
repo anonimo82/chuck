@@ -5537,7 +5537,7 @@ CK_DLL_MFUN(vector_image_replace_embedded_image) {
 namespace {
 // Four-connected regions, oriented pixel edges, deterministic right-turn contour traversal.
 // Retain holes with even-odd fill; collapse collinear edge runs.
-bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,int label,int w,int h,std::string &d) {
+bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,int label,int w,int h,std::string &d,double smoothing) {
     struct Edge {int x,y,dir;bool used=false;};
     std::vector<Edge> edges;
     std::map<std::pair<int,int>,std::vector<size_t>> outgoing;
@@ -5579,9 +5579,23 @@ bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,i
             if((a.first==b.first&&b.first==c.first)||(a.second==b.second&&b.second==c.second))continue;
             corners.push_back(b);
         }
-        if(corners.size()<3||commands+corners.size()+1>4096)return false;
-        commands+=corners.size()+1;
-        for(size_t j=0;j<corners.size();++j)o<<(j?" L ":" M ")<<corners[j].first<<' '<<corners[j].second;
+        size_t needed=smoothing>0?2*corners.size()+2:corners.size()+1;
+        if(corners.size()<3||commands+needed>4096)return false;
+        commands+=needed;
+        if(smoothing==0) {
+            for(size_t j=0;j<corners.size();++j)o<<(j?" L ":" M ")<<corners[j].first<<' '<<corners[j].second;
+        } else {
+            auto point=[&](size_t j,size_t neighbor) {
+                const auto &a=corners[j],&b=corners[neighbor];
+                o<<a.first+(b.first-a.first)*smoothing<<' '<<a.second+(b.second-a.second)*smoothing;
+            };
+            size_t n=corners.size();
+            o<<" M ";point(0,n-1);
+            for(size_t j=0;j<n;++j) {
+                if(j){o<<" L ";point(j,j-1);}
+                o<<" Q "<<corners[j].first<<' '<<corners[j].second<<' ';point(j,(j+1)%n);
+            }
+        }
         o<<" Z";
     }
     return canonicalPath(o.str(),d);
@@ -5627,14 +5641,9 @@ CK_DLL_MFUN(vector_image_detect_palette) {
         RETURN->v_int=static_cast<t_CKINT>(count);
     }catch(...){}
 }
-CK_DLL_MFUN(vector_image_trace_pixels) {
-    RETURN->v_int=0;
-    try {
-        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
-        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
-        auto palette=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
-        auto mode=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS),invert=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS),minArea=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
-        if(!p||!a||!palette||w<1||h<1||w>4096||h>4096||w*h>1048576||
+namespace {
+void tracePixelsImpl(VectorImageState *p,t_CKINT w,t_CKINT h,Chuck_DL_Api::ArrayInt a,Chuck_DL_Api::ArrayInt palette,t_CKINT mode,t_CKINT threshold,t_CKINT invert,t_CKINT tolerance,t_CKINT minArea,t_CKINT output,t_CKINT expand,double smoothing,CK_DL_API API,Chuck_DL_Return *RETURN) {
+        if(expand<0||expand>16||!std::isfinite(smoothing)||smoothing<0||smoothing>0.5||!p||!a||!palette||w<1||h<1||w>4096||h>4096||w*h>1048576||
            API->object->array_int_size(a)!=w*h*4||mode<0||mode>1||threshold<0||threshold>255||
            (invert!=0&&invert!=1)||tolerance<0||tolerance>442||minArea<1||minArea>w*h||output<0||output>0xffffff)return;
         auto n=API->object->array_int_size(palette);if(n<0||n>256)return;
@@ -5653,6 +5662,20 @@ CK_DLL_MFUN(vector_image_trace_pixels) {
             if(!colors.empty()&&best>tolerance*tolerance)continue;
             pixels[i]=chosen;
         }
+        // Multi-source Manhattan dilation; existing colors are never overwritten.
+        if(expand) {
+            std::vector<int> frontier;frontier.reserve(pixels.size());
+            for(size_t i=0;i<pixels.size();++i)if(pixels[i]>=0)frontier.push_back(static_cast<int>(i));
+            size_t begin=0,end=frontier.size();
+            for(t_CKINT pass=0;pass<expand&&begin<end;++pass) {
+                for(size_t j=begin;j<end;++j) {
+                    int k=frontier[j],x=k%w,y=k/w;
+                    int ns[]={x?k-1:-1,x+1<w?k+1:-1,y?k-static_cast<int>(w):-1,y+1<h?k+static_cast<int>(w):-1};
+                    for(int q:ns)if(q>=0&&pixels[q]<0){pixels[q]=pixels[k];frontier.push_back(q);}
+                }
+                begin=end;end=frontier.size();
+            }
+        }
         std::vector<std::string> shapes;int label=0;
         for(int i=0;i<w*h;++i) {
             if(pixels[i]<0||labels[i]>=0)continue;
@@ -5664,12 +5687,33 @@ CK_DLL_MFUN(vector_image_trace_pixels) {
             }
             if(region.size()>=static_cast<size_t>(minArea)) {
                 if(shapes.size()>=4096)return;
-                std::string d;if(!traceRegion(region,labels,label,static_cast<int>(w),static_cast<int>(h),d))return;
+                std::string d;if(!traceRegion(region,labels,label,static_cast<int>(w),static_cast<int>(h),d,smoothing))return;
                 shapes.push_back("<path d=\""+d+"\""+style(pixels[i],1,false)+" fill-rule=\"evenodd\"/>");
             }
             ++label;
         }
         if(p->replaceDocument(w,h,std::move(shapes),{})){p->resetDocumentProperties();p->reset();RETURN->v_int=1;}
+}
+}
+CK_DLL_MFUN(vector_image_trace_pixels) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto palette=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto mode=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS),invert=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS),minArea=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
+        tracePixelsImpl(p,w,h,a,palette,mode,threshold,invert,tolerance,minArea,output,0,0,API,RETURN);
+    }catch(...){}
+}
+CK_DLL_MFUN(vector_image_trace_contours) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto palette=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto mode=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS),invert=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS),minArea=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
+        auto expand=GET_NEXT_INT(ARGS);double smoothing=GET_NEXT_FLOAT(ARGS);
+        tracePixelsImpl(p,w,h,a,palette,mode,threshold,invert,tolerance,minArea,output,expand,smoothing,API,RETURN);
     }catch(...){}
 }
 CK_DLL_MFUN(vector_image_import_pixels) {
@@ -6561,6 +6605,19 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","tolerance");
     QUERY->add_arg(QUERY,"int","minArea");
     QUERY->add_arg(QUERY,"int","outputRGB");
+    QUERY->add_mfun(QUERY,vector_image_trace_contours,"int","traceContours");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"int[]","palette");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","alphaThreshold");
+    QUERY->add_arg(QUERY,"int","invertAlpha");
+    QUERY->add_arg(QUERY,"int","tolerance");
+    QUERY->add_arg(QUERY,"int","minArea");
+    QUERY->add_arg(QUERY,"int","outputRGB");
+    QUERY->add_arg(QUERY,"int","expand");
+    QUERY->add_arg(QUERY,"float","smoothing");
     QUERY->add_mfun(QUERY,vector_image_import_pixels,"int","importPixels");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
