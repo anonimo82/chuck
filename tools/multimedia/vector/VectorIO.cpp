@@ -5099,6 +5099,27 @@ const char *exportDiagnostic(const VectorImageState *p,const std::string &format
         if(!lottieGzip(data,bytes))return "compression-failed";
         return bytes.size()<=65536?"ok":"size-limit";
     }
+    if(format=="svg")return p->markup.empty()?"invalid-document":"ok";
+    if(format=="png")return sampledHandle(p,0)?"ok":"unsupported-content";
+    if(format=="smil"||format=="gif"||format=="webp"||format=="sequence") {
+        if(!std::isfinite(fps)||fps<=0||!std::isfinite(duration)||duration<=0)
+            return "invalid-timing";
+        double frames=std::ceil(fps*duration);
+        if(!std::isfinite(frames)||frames<1||frames>(format=="sequence"?4096:512))
+            return "frame-limit";
+        if(format=="smil"&&duration>86400)return "invalid-duration";
+        if(format=="gif"||format=="webp") {
+            if(frames<2)return "frame-limit";
+            double step=1.0/fps;
+            if(step<(format=="gif"?0.01:0.001)||step>60)return "invalid-timing";
+            if(static_cast<double>(p->canvasW)*p->canvasH*frames>16777216)return "pixel-limit";
+        }
+        if(format=="sequence"&&!temporalRange(p->canvasW,p->canvasH,0,1.0/fps,static_cast<t_CKINT>(frames)))
+            return "pixel-or-timing-limit";
+        // Parameter preflight only: validate endpoints, not every sampled frame or encoder.
+        if(!sampledHandle(p,0)||!sampledHandle(p,(frames-1)/fps))return "unsupported-content-or-timing";
+        return "ok";
+    }
     return "unknown-format";
 }
 }
