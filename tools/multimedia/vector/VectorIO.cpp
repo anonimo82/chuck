@@ -1526,6 +1526,8 @@ CK_DLL_MFUN(vector_image_set_path_mask) {
         }
         auto next=p->shapes; auto masks=p->masks;
         if(!eraseShapeAttribute(next[i],"clip-path")||!eraseShapeAttribute(next[i],"mask")||
+           !eraseShapeAttribute(next[i],"data-ck-mask-alpha")||!eraseShapeAttribute(next[i],"data-ck-mask-luminance")||
+           !eraseShapeAttribute(next[i],"data-ck-mask-morph-path")||!eraseShapeAttribute(next[i],"data-ck-mask-morph-curve")||
            !putAttribute(next[i],kind==0?"clip-path":"mask","url(#"+id+")")) return;
         masks.push_back(o.str());
         RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,std::move(next),p->gradients,std::move(masks));
@@ -1538,7 +1540,9 @@ CK_DLL_MFUN(vector_image_clear_path_mask) {
         auto *s=shapeAt(p,i);
         if(!s||shapeTag(*s)=="g") return;
         auto next=p->shapes;
-        if(!eraseShapeAttribute(next[i],"clip-path")||!eraseShapeAttribute(next[i],"mask")) return;
+        if(!eraseShapeAttribute(next[i],"clip-path")||!eraseShapeAttribute(next[i],"mask")||
+           !eraseShapeAttribute(next[i],"data-ck-mask-alpha")||!eraseShapeAttribute(next[i],"data-ck-mask-luminance")||
+           !eraseShapeAttribute(next[i],"data-ck-mask-morph-path")||!eraseShapeAttribute(next[i],"data-ck-mask-morph-curve")) return;
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     } catch(...) {}
 }
@@ -1588,6 +1592,7 @@ CK_DLL_MFUN(vector_image_invert_path_mask) {
          <<"<path d=\""<<canonical<<"\" fill=\"#000000\" fill-opacity=\""<<alpha*luminance<<"\"/></mask>";
         auto next=p->shapes; auto masks=p->masks;
         if(!eraseShapeAttribute(next[index],"clip-path")||!eraseShapeAttribute(next[index],"mask")||
+           !eraseShapeAttribute(next[index],"data-ck-mask-alpha")||!eraseShapeAttribute(next[index],"data-ck-mask-luminance")||
            !putAttribute(next[index],"mask","url(#"+id+")")) return;
         masks.push_back(o.str());
         RETURN->v_int=p->replaceDocument(p->canvasW,p->canvasH,std::move(next),p->gradients,std::move(masks));
@@ -3342,6 +3347,71 @@ bool maskCurveSource(const std::string &node,const std::vector<std::string> &mas
     for(size_t i=0;i<masks.size();++i)if(ref=="url(#ckm"+std::to_string(i)+")"){def=masks[i];return true;}
     return false;
 }
+const char *maskMorphPathKey="data-ck-mask-morph-path";
+const char *maskMorphCurveKey="data-ck-mask-morph-curve";
+bool maskGeometrySource(const std::string &node,const std::vector<std::string> &masks,std::string &def,bool &clip) {
+    std::string ref;clip=shapeAttribute(node,"clip-path",ref);
+    if(!clip&&!shapeAttribute(node,"mask",ref))return false;
+    for(size_t i=0;i<masks.size();++i)if(ref=="url(#ckm"+std::to_string(i)+")"){def=masks[i];return true;}
+    return false;
+}
+bool maskPathData(const std::string &def,std::string &path) {
+    auto start=def.find("<path "),end=def.find("/>",start);
+    return start!=std::string::npos&&end!=std::string::npos&&shapeAttribute(def.substr(start,end+2-start),"d",path);
+}
+bool maskMorphValid(const std::string &node,const std::vector<std::string> &masks) {
+    std::string target,raw,def,original;
+    bool a=shapeAttribute(node,maskMorphPathKey,target),b=shapeAttribute(node,maskMorphCurveKey,raw),clip;
+    if(!a&&!b)return true;
+    if(a!=b||target.size()>65536||!maskGeometrySource(node,masks,def,clip)||!maskPathData(def,original))return false;
+    std::vector<PathSub> x,y;keyframes::Curve c;
+    if(!readPathSubs(original,x)||!readPathSubs(target,y)||!compatiblePaths(x,y)||!parseNodeCurve(raw,c))return false;
+    for(const auto &k:c.keys)if(!validAlpha(k.value))return false;
+    return true;
+}
+bool sampleMaskMorph(const std::string &original,double time,const std::vector<std::string> &source,std::vector<std::string> &masks,std::string &node) {
+    std::string target,raw;
+    bool a=shapeAttribute(original,maskMorphPathKey,target),b=shapeAttribute(original,maskMorphCurveKey,raw);
+    if(!a&&!b)return true;
+    if(a!=b)return false;
+    // Read the already sampled mask, so paint curves and morphing compose.
+    std::string def,from;bool clip;
+    if(!maskGeometrySource(node,masks,def,clip)||!maskPathData(def,from))return false;
+    std::vector<PathSub> x,y;keyframes::Curve c;double v;
+    if(!readPathSubs(from,x)||!readPathSubs(target,y)||!compatiblePaths(x,y)||!parseNodeCurve(raw,c)||!c.sample(time,v)||!std::isfinite(v))return false;
+    v=std::max(0.0,std::min(1.0,v));auto mix=[v](double a,double b){return (1-v)*a+v*b;};
+    auto o=svgStream();
+    for(size_t i=0;i<x.size();++i) {
+        if(i)o<<' ';
+        o<<"M "<<mix(x[i].x,y[i].x)<<' '<<mix(x[i].y,y[i].y);
+        for(size_t j=0;j<x[i].segments.size();++j) {
+            auto &a=x[i].segments[j];auto &b=y[i].segments[j];o<<' '<<a.cmd;
+            for(int k=0;k<segmentArity(a.cmd);++k)o<<' '<<mix(a.v[k],b.v[k]);
+        }
+        if(x[i].closed)o<<" Z";
+    }
+    std::string canonical;
+    if(!canonicalPath(o.str(),canonical)||masks.size()>=4096)return false;
+    auto start=def.find("<path "),end=def.find("/>",start);
+    auto path=def.substr(start,end+2-start);
+    if(!replaceAttribute(path,"d",canonical))return false;
+    def.replace(start,end+2-start,path);
+    auto id="ckm"+std::to_string(masks.size());
+    if(!replaceAttribute(def,"id",id)||!nodeHeaderAttribute(node,clip?"clip-path":"mask","url(#"+id+")"))return false;
+    masks.push_back(std::move(def));return true;
+}
+bool editMaskMorph(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,const std::string &target,const std::string &raw,const std::vector<std::string> &masks) {
+    auto i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    auto &node=items[i];
+    if(depth+1<path.size()) {
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)||!editMaskMorph(children,path,depth+1,target,raw,masks))return false;
+        node=packGroup(children,node);return true;
+    }
+    if(!setHeaderAttribute(node,maskMorphPathKey,target)||!setHeaderAttribute(node,maskMorphCurveKey,raw))return false;
+    return maskMorphValid(node,masks);
+}
 bool maskCurvesValid(const std::string &node,const std::vector<std::string> &masks) {
     for(int k=0;k<2;++k) {
         std::string raw,def;
@@ -3392,7 +3462,7 @@ bool editMaskCurve(std::vector<std::string> &items,const std::vector<t_CKINT> &p
 bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out,std::vector<std::string> &defs,std::vector<std::string> &masks) {
     if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
     std::string node;
-    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)) return false;
+    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)||!sampleMaskMorph(original,t,p->masks,masks,node)) return false;
     auto tag=shapeTag(node);
     if(tag=="g") {
         if(layerNode(node)) {
@@ -3438,6 +3508,25 @@ Handle sampledHandle(const VectorImageState *p,double t) {
     if(svg.empty()) return Handle(nullptr,g_object_unref);
     return Handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
 }
+}
+CK_DLL_MFUN(vector_image_set_mask_morph) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto target=GET_NEXT_STRING_SAFE(ARGS),file=GET_NEXT_STRING_SAFE(ARGS);
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||!hierarchyPath(a,API,path)||target.empty()!=file.empty())return;
+        std::string canonical,raw;
+        if(!file.empty()) {
+            if(target.size()>65536||!canonicalPath(target,canonical)||canonical.size()>65536)return;
+            keyframes::Curve c;if(!keyframes::load(file,c)||c.keys.empty())return;
+            auto o=svgStream();o<<std::setprecision(17);
+            for(const auto &k:c.keys){if(!validAlpha(k.value))return;o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';}
+            raw=o.str();if(raw.size()>1024*1024)return;
+        }
+        auto next=p->shapes;
+        if(editMaskMorph(next,path,0,canonical,raw,p->masks))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_set_mask_curve) {
     RETURN->v_int=0;try {
@@ -3920,7 +4009,7 @@ struct EditableParser {
         if(!name(tag)||!attrs(a)) return false;
         std::string animation,nodeName,gradientAnimation,maskAnimation;
         for(auto it=a.begin();it!=a.end();) {
-            if(it->first==maskCurveKeys[0]||it->first==maskCurveKeys[1]) {
+            if(it->first==maskCurveKeys[0]||it->first==maskCurveKeys[1]||it->first==maskMorphPathKey||it->first==maskMorphCurveKey) {
                 if(tag=="g"||tag=="use")return false;
                 maskAnimation+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
             }
@@ -4018,7 +4107,7 @@ struct EditableParser {
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
         out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation);
-        return gradientCurvesValid(out,defs)&&maskCurvesValid(out,maskDefs);
+        return gradientCurvesValid(out,defs)&&maskCurvesValid(out,maskDefs)&&maskMorphValid(out,maskDefs);
     }
     static bool dimension(const std::string &s,int &n) {
         if(s.empty()||s.size()>4||s.find_first_not_of("0123456789")!=std::string::npos) return false;
@@ -5281,6 +5370,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","offset");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_set_mask_morph,"int","setMaskMorph");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"string","target");
+    QUERY->add_arg(QUERY,"string","file");
     QUERY->add_mfun(QUERY,vector_image_set_mask_curve,"int","setMaskCurve");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","property");
