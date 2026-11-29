@@ -164,7 +164,7 @@ optional component binding.
 
 Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
 the `model-scene-copy` smoke group to also run the 63-check headless ChuGL
-scene probe and the 28-check collection probe. The ordinary native group
+scene probe and the 41-check collection and view probe. The ordinary native group
 does not require ChuGL.
 
 ## Material properties and optional ChuGL textures
@@ -248,6 +248,20 @@ transforms only, and custom object behavior and unrelated descendants are
 excluded. An empty collection, a non-mesh member, missing resources or
 an exceeded limit returns null. The source hierarchy remains intact.
 Call `detachSubgraph()` on the returned root to dismantle that instance.
+
+`instantiateView(include, exclude)` builds a filtered mesh snapshot of
+the receiver, using optional logical collections as filters. A null
+include selects all source members. A non-null include selects their
+intersection with the source. Exclusion removes its members from that
+selection and takes precedence. Filters can contain individual objects
+and nested collections. A valid empty selection returns an empty root,
+while invalid data returns null. Excluded ancestors still supply
+transforms to selected descendants through transform-only nodes.
+
+Attach each root to its own ChuGL scene for independent view layers,
+and select the active scene with `GG.scene(scene)`. A view captures
+selection and transforms at creation. Recreate it after membership
+changes. Mesh resources remain shared and the source scene stays intact.
 
 ## Explicit animation playback controller
 

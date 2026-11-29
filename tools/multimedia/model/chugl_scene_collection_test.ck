@@ -82,3 +82,39 @@ check(renderable.addObject(extra) && renderable.instantiateMeshes()==null &&
       "unsupported member leaves source and existing views untouched");
 viewA.detachSubgraph();
 viewB.detachSubgraph();
+
+check(renderable.removeObject(extra), "remove unsupported view member");
+ModelSceneCollection includeOne, excludeOne, excludeAll, noObjects, outside;
+check(includeOne.addObject(nestedMesh) && includeOne.addObject(extra) &&
+      excludeOne.addObject(sourceMesh), "define object filters");
+check(excludeAll.addCollection(subset), "define nested collection exclusion");
+check(outside.addObject(extra), "define filter outside source collection");
+renderable.instantiateView(includeOne,excludeOne) @=> GGen isolatedView;
+check(isolatedView!=null && isolatedView.numChildren()==1, "isolate one source object");
+isolatedView.child().child() @=> GGen transformProxy;
+check(!transformProxy.isa(GMesh) && transformProxy.numChildren()==1 &&
+      transformProxy.child().isa(GMesh), "excluded parent survives as transform proxy");
+check((transformProxy.child().posWorld()-nestedMesh.posWorld()).magnitude()<0.00001,
+      "isolated descendant retains world placement");
+renderable.instantiateView(includeOne,excludeAll) @=> GGen precedenceView;
+check(precedenceView!=null && precedenceView.numChildren()==0,
+      "nested exclusion wins over inclusion");
+renderable.instantiateView(noObjects,null) @=> GGen emptyView;
+check(emptyView!=null && emptyView.numChildren()==0, "empty include hides all objects");
+renderable.instantiateView(outside,null) @=> GGen outsideView;
+check(outsideView!=null && outsideView.numChildren()==0,
+      "inclusion cannot add objects outside the source");
+renderable.instantiateView(null,null) @=> GGen fullView;
+check(fullView!=null && fullView.child().child().isa(GMesh),
+      "null filters show the entire source");
+GScene isolatedScene, fullScene;
+isolatedView --> isolatedScene;
+fullView --> fullScene;
+GG.scene(isolatedScene);
+check(GG.scene()==isolatedScene && isolatedView.parent()==isolatedScene &&
+      fullView.parent()==fullScene, "independent scene views");
+GG.scene(fullScene);
+check(GG.scene()==fullScene && sourceMesh.parent()==sourceRoot &&
+      nestedMesh.parent()==sourceMesh, "view selection leaves source unchanged");
+isolatedView.detachSubgraph();
+fullView.detachSubgraph();
