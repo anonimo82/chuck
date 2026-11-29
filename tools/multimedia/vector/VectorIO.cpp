@@ -5018,23 +5018,40 @@ bool androidDocument(const VectorImageState *p,bool animated,double duration,std
 }
 }
 // Dry-run the existing exporters without creating a destination file.
+namespace {
+const char *exportDiagnostic(const VectorImageState *p,const std::string &format,double fps,double duration) {
+    std::string data;
+    if(!p||!p->canvasW)return "invalid-document";
+    if(format=="android")return androidDocument(p,false,0,data)?"ok":"unsupported-content";
+    if(format=="android-animated")return androidDocument(p,true,duration,data)?"ok":"unsupported-content-or-timing";
+    if(format=="lottie")return lottieDocument(p,fps,duration,data)?"ok":"unsupported-content-or-timing";
+    if(format=="tgs"){
+        if(p->canvasW!=512||p->canvasH!=512)return "invalid-canvas";
+        if(!std::isfinite(duration)||duration<=0||duration>3)return "invalid-duration";
+        if(!lottieDocument(p,60,duration,data))return "unsupported-content-or-timing";
+        std::vector<unsigned char> bytes;
+        if(!lottieGzip(data,bytes))return "compression-failed";
+        return bytes.size()<=65536?"ok":"size-limit";
+    }
+    return "unknown-format";
+}
+}
 CK_DLL_MFUN(vector_image_check_export) {
     RETURN->v_int=0;
     try {
-        auto *p=vectorState(SELF,API);
-        auto format=GET_NEXT_STRING_SAFE(ARGS);
+        auto *p=vectorState(SELF,API);auto format=GET_NEXT_STRING_SAFE(ARGS);
         double fps=GET_NEXT_FLOAT(ARGS),duration=GET_NEXT_FLOAT(ARGS);
-        std::string data;
-        if(!p||!p->canvasW)return;
-        if(format=="android")RETURN->v_int=androidDocument(p,false,0,data);
-        else if(format=="android-animated")RETURN->v_int=androidDocument(p,true,duration,data);
-        else if(format=="lottie")RETURN->v_int=lottieDocument(p,fps,duration,data);
-        else if(format=="tgs"){
-            std::vector<unsigned char> bytes;
-            RETURN->v_int=p->canvasW==512&&p->canvasH==512&&duration<=3&&
-                lottieDocument(p,60,duration,data)&&lottieGzip(data,bytes)&&bytes.size()<=65536;
-        }
+        RETURN->v_int=std::strcmp(exportDiagnostic(p,format,fps,duration),"ok")==0;
     }catch(...){}
+}
+CK_DLL_MFUN(vector_image_export_diagnostic) {
+    const char *result="internal-error";
+    try {
+        auto *p=vectorState(SELF,API);auto format=GET_NEXT_STRING_SAFE(ARGS);
+        double fps=GET_NEXT_FLOAT(ARGS),duration=GET_NEXT_FLOAT(ARGS);
+        result=exportDiagnostic(p,format,fps,duration);
+    }catch(...){}
+    RETURN->v_string=API->object->create_string(VM,result,FALSE);
 }
 CK_DLL_MFUN(vector_image_export_android) {
     RETURN->v_int=0;
@@ -6251,6 +6268,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_export_diagnostic,"string","exportDiagnostic");
+    QUERY->add_arg(QUERY,"string","format");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"float","duration");
     QUERY->add_mfun(QUERY,vector_image_check_export,"int","checkExport");
     QUERY->add_arg(QUERY,"string","format");
     QUERY->add_arg(QUERY,"float","fps");
