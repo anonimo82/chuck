@@ -273,6 +273,36 @@ CK_DLL_MFUN(model3d_set_scaleZ) { RETURN->v_float=modelSet(modelState(SELF,API),
 
 namespace {
 bool coordinate(double v) { return std::isfinite(v) && std::abs(v)<=1e9; }
+using AffineMatrix = std::array<double,12>;
+
+bool readAffine(Chuck_DL_Api::ArrayFloat input,AffineMatrix &matrix,CK_DL_API API) {
+    if(!input || API->object->array_float_size(input)!=matrix.size()) return false;
+    for(size_t i=0;i<matrix.size();++i) {
+        matrix[i]=API->object->array_float_get_idx(input,i);
+        if(!coordinate(matrix[i])) return false;
+    }
+    return true;
+}
+bool writeAffine(Chuck_DL_Api::ArrayFloat output,const AffineMatrix &matrix,CK_DL_API API) {
+    if(!output || API->object->array_float_size(output)!=matrix.size() ||
+       !std::all_of(matrix.begin(),matrix.end(),coordinate)) return false;
+    for(size_t i=0;i<matrix.size();++i) API->object->array_float_set_idx(output,i,matrix[i]);
+    return true;
+}
+bool transformedVertices(const aiMesh *mesh,const AffineMatrix &matrix,
+                          std::vector<aiVector3D> &vertices) {
+    if(!mesh || !mesh->mVertices || mesh->mNumVertices>1000000) return false;
+    vertices.resize(mesh->mNumVertices);
+    for(unsigned i=0;i<mesh->mNumVertices;++i) {
+        const auto &p=mesh->mVertices[i];
+        double x=matrix[0]*p.x+matrix[1]*p.y+matrix[2]*p.z+matrix[3];
+        double y=matrix[4]*p.x+matrix[5]*p.y+matrix[6]*p.z+matrix[7];
+        double z=matrix[8]*p.x+matrix[9]*p.y+matrix[10]*p.z+matrix[11];
+        if(!coordinate(x) || !coordinate(y) || !coordinate(z)) return false;
+        vertices[i]=aiVector3D(x,y,z);
+    }
+    return true;
+}
 bool makeMesh(ModelState *p,const std::vector<aiVector3D> &vertices,
               const std::vector<unsigned> &indices) {
     if(!p || vertices.size()<3 || vertices.size()>1000000 ||
@@ -369,6 +399,48 @@ bool copyStaticMesh(ModelState &destination,const ModelState &source,t_CKINT ind
     destination=std::move(candidate);
     return true;
 }
+}
+CK_DLL_SFUN(model_compose_transform) {
+    RETURN->v_int=0;
+    const auto translation=GET_NEXT_VEC3(ARGS);
+    const auto rotation=GET_NEXT_VEC4(ARGS);
+    const auto scale=GET_NEXT_VEC3(ARGS);
+    const auto pivot=GET_NEXT_VEC3(ARGS);
+    auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    const std::array<double,4> q{{rotation.x,rotation.y,rotation.z,rotation.w}};
+    if(!std::all_of(q.begin(),q.end(),[](double v){ return std::isfinite(v); })) return;
+    const double largest=std::max({std::abs(q[0]),std::abs(q[1]),std::abs(q[2]),std::abs(q[3])});
+    if(largest==0) return;
+    aiQuaternion normalized(q[3]/largest,q[0]/largest,q[1]/largest,q[2]/largest);
+    normalized.Normalize();
+    const auto r=normalized.GetMatrix();
+    const std::array<double,3> t{{translation.x,translation.y,translation.z}};
+    const std::array<double,3> s{{scale.x,scale.y,scale.z}};
+    const std::array<double,3> p{{pivot.x,pivot.y,pivot.z}};
+    AffineMatrix result{};
+    for(size_t i=0;i<3;++i) {
+        if(!coordinate(t[i]) || !coordinate(s[i]) || !coordinate(p[i])) return;
+        result[4*i+3]=t[i]+p[i];
+        for(size_t j=0;j<3;++j) {
+            result[4*i+j]=r[i][j]*s[j];
+            result[4*i+3]-=result[4*i+j]*p[j];
+        }
+    }
+    RETURN->v_int=writeAffine(output,result,API);
+}
+CK_DLL_SFUN(model_multiply_transforms) {
+    RETURN->v_int=0;
+    auto left=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    auto right=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    AffineMatrix a,b,result{};
+    if(!readAffine(left,a,API) || !readAffine(right,b,API)) return;
+    for(size_t i=0;i<3;++i) {
+        for(size_t j=0;j<4;++j)
+            for(size_t k=0;k<3;++k) result[4*i+j]+=a[4*i+k]*b[4*k+j];
+        result[4*i+3]+=a[4*i+3];
+    }
+    RETURN->v_int=writeAffine(output,result,API);
 }
 CK_DLL_MFUN(model3d_copy_mesh_from) {
     RETURN->v_int=0;
@@ -568,20 +640,32 @@ CK_DLL_MFUN(model3d_transform_mesh) {
         auto *p=modelState(SELF,API); auto mesh=GET_NEXT_INT(ARGS);
         auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto *m=editableMesh(p,mesh);
-        if(!m||!a||API->object->array_float_size(a)!=12) return;
-        double v[12];
-        for(int i=0;i<12;++i) { v[i]=API->object->array_float_get_idx(a,i); if(!coordinate(v[i])) return; }
-        std::vector<aiVector3D> next(m->mNumVertices);
-        for(unsigned i=0;i<m->mNumVertices;++i) {
-            auto q=m->mVertices[i];
-            double x=v[0]*q.x+v[1]*q.y+v[2]*q.z+v[3],
-                   y=v[4]*q.x+v[5]*q.y+v[6]*q.z+v[7],
-                   z=v[8]*q.x+v[9]*q.y+v[10]*q.z+v[11];
-            if(!coordinate(x)||!coordinate(y)||!coordinate(z)) return;
-            next[i]=aiVector3D(x,y,z);
-        }
+        AffineMatrix matrix;
+        std::vector<aiVector3D> next;
+        if(!m || !readAffine(a,matrix,API) || !transformedVertices(m,matrix,next)) return;
         std::copy(next.begin(),next.end(),m->mVertices);
         invalidateNormals(m); RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_export_transformed_vertices) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        auto index=GET_NEXT_INT(ARGS);
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        const auto *mesh=meshAt(p,index);
+        if(!mesh || !output ||
+           API->object->array_float_size(output)!=static_cast<int64_t>(mesh->mNumVertices)*3) return;
+        AffineMatrix matrix;
+        std::vector<aiVector3D> vertices;
+        if(!readAffine(input,matrix,API) || !transformedVertices(mesh,matrix,vertices)) return;
+        for(size_t i=0;i<vertices.size();++i) {
+            API->object->array_float_set_idx(output,3*i,vertices[i].x);
+            API->object->array_float_set_idx(output,3*i+1,vertices[i].y);
+            API->object->array_float_set_idx(output,3*i+2,vertices[i].z);
+        }
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(model3d_compute_normals) {
@@ -2148,6 +2232,16 @@ CK_DLL_MFUN(model3d_create_boxes) {
 CK_DLL_QUERY(ModelIO) {
     QUERY->setname(QUERY, "ModelIO");
     QUERY->begin_class(QUERY, "ModelIO", "Object");
+    QUERY->add_sfun(QUERY,model_compose_transform,"int","composeTransform");
+    QUERY->add_arg(QUERY,"vec3","translation");
+    QUERY->add_arg(QUERY,"vec4","rotation");
+    QUERY->add_arg(QUERY,"vec3","scale");
+    QUERY->add_arg(QUERY,"vec3","pivot");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_sfun(QUERY,model_multiply_transforms,"int","multiplyTransforms");
+    QUERY->add_arg(QUERY,"float[]","left");
+    QUERY->add_arg(QUERY,"float[]","right");
+    QUERY->add_arg(QUERY,"float[]","matrix");
     QUERY->add_sfun(QUERY, model_valid, "int", "valid");
     QUERY->add_arg(QUERY, "string", "path");
     QUERY->add_sfun(QUERY, model_meshes, "int", "meshes");
@@ -2295,6 +2389,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_mfun(QUERY,model3d_export_transformed_vertices,"int","exportTransformedVertices");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_arg(QUERY,"float[]","vertices");
     QUERY->add_mfun(QUERY,model3d_compute_normals,"int","computeNormals");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_has_normals,"int","hasNormals");
