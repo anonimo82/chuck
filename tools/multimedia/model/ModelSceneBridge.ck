@@ -138,7 +138,7 @@ public class ModelSceneBridge {
         return 1;
     }
 
-    fun void applyTransform(GGen node, float v[]) {
+    fun static void applyTransform(GGen node, float v[]) {
         node.pos(@(v[0],v[1],v[2]));
         node.sca(@(v[7],v[8],v[9]));
         node.rot(@(0,0,0));
@@ -147,6 +147,37 @@ public class ModelSceneBridge {
             node.rotateOnLocalAxis(@(v[3]/len,v[4]/len,v[5]/len),
                 2.0*Math.atan2(len,v[6]));
         }
+    }
+
+    fun static int worldAffine(GGen node, float matrix[]) {
+        if(node==null || matrix==null || matrix.size()!=12) return 0;
+        node.posLocalToWorld(@(0,0,0)) => vec3 origin;
+        node.posLocalToWorld(@(1,0,0))-origin => vec3 xAxis;
+        node.posLocalToWorld(@(0,1,0))-origin => vec3 yAxis;
+        node.posLocalToWorld(@(0,0,1))-origin => vec3 zAxis;
+        xAxis.x => matrix[0]; yAxis.x => matrix[1]; zAxis.x => matrix[2]; origin.x => matrix[3];
+        xAxis.y => matrix[4]; yAxis.y => matrix[5]; zAxis.y => matrix[6]; origin.y => matrix[7];
+        xAxis.z => matrix[8]; yAxis.z => matrix[9]; zAxis.z => matrix[10]; origin.z => matrix[11];
+        return 1;
+    }
+
+    fun static int reparentPreservingWorld(GGen node, GGen newParent) {
+        if(node==null || node.isa(GScene)) return 0;
+        if(node.parent()==newParent) return 1;
+        newParent @=> GGen cursor;
+        while(cursor!=null) {
+            if(cursor==node) return 0;
+            cursor.parent() @=> cursor;
+        }
+        float world[12], local[10];
+        [1.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0] @=> float parent[];
+        worldAffine(node,world);
+        if(newParent!=null) worldAffine(newParent,parent);
+        if(!ModelIO.relativeTransform(world,parent,local)) return 0;
+        node.detachParent();
+        applyTransform(node,local);
+        if(newParent!=null) node --> newParent;
+        return 1;
     }
 
     fun int bind(Model3D model) {

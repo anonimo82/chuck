@@ -67,6 +67,12 @@ in that layout. Points undergo `right` first and then `left`. The output
 may alias an input. Both utilities return 1 on success and 0 without
 writing on failure. Matrix entries must be finite and within ±1e9.
 
+`ModelIO.relativeTransform(world, parent, values)` computes
+`inverse(parent) * world` from two affine matrices in the same layout.
+It returns 1 and writes ten local TRS values (translation XYZ, quaternion
+XYZW, scale XYZ) when the result can be represented as TRS. Invalid
+matrices, singular parents and shear return 0 and preserve the output.
+
 `exportTransformedVertices(mesh, matrix, vertices)` applies the matrix
 to rest mesh-local positions, for an imported or generated mesh of up to
 one million vertices. Pass exactly three output floats per vertex. The
@@ -157,7 +163,7 @@ coefficients remain available to callers. Ambient and area types fail the
 optional component binding.
 
 Set `CHUGL_CHUGIN_DIR` to the installed ChuGL chugin directory when running
-the `model-scene-copy` smoke group to also run the 39-check headless ChuGL
+the `model-scene-copy` smoke group to also run the 48-check headless ChuGL
 scene probe and the 28-check collection probe. The ordinary native group
 does not require ChuGL.
 
@@ -180,6 +186,14 @@ does not require ChuGL.
 `exportMaterialLighting(materialIndex,float[] properties)` writes eight values: emissive RGB, specular RGB, linear shininess exponent, and double-sided flag. Defaults are black emission, 0.2 specular, exponent 64, single-sided; RGB and exponent are clamped to [0,1] and [0,10000], respectively. Nonfinite input fails before any output writes. Existing exportMaterial stays unchanged. The optional ChuGL bridge retains its PBR material for opaque surfaces, selects a Phong material for scalar opacity below one via activeMaterial(), and maps emission, specular and shininess (log2 exponent) where supported. Both materials receive base-color textures and culling settings; rebinding clears old texture maps. This is a Phong approximation for transparency, not transparent PBR, glTF alpha-mask support or order-independent transparency. Actual alpha blending/depth ordering and compatibility with installed ChuGL remain unverified.
 
 ## Optional ChuGL scene bridge
+
+`ModelSceneBridge.reparentPreservingWorld(node, parent)` changes a ChuGL
+object's parent and retains its world transform and descendant placement
+at the time of the call. Pass null as the parent to detach into world
+space. The method returns 1 on success. Null objects, scene roots, cycles
+and transforms that require shear or a singular inverse return 0 without
+editing the graph. This edits the ChuGL graph. ModelIO source data stays
+intact. Refreshing a bridge-managed node reapplies source local transforms.
 
 `removeInstance(index)` detaches the indexed mesh attachment and removes
 it from the bridge's `instances` array. Indices after it shift by one.
