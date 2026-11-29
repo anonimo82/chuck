@@ -7435,6 +7435,7 @@ check(a.getImageRect(0,rect));
 check(rect[2]==4.0 && rect[3]==4.0);
 check(a.exportPixels(8,8,sampled));
 check(sampled[2]==255 && sampled[3]==255);
+check(sampled[4*7+3]==0);
 check(a.render("source.png",8,8));
 check(b.create(8,8));
 check(b.importEmbeddedPng("source.png",0.0,0.0,8.0,8.0));
@@ -7478,7 +7479,7 @@ check(a.save("roundtrip.svg"));
 check(b.loadEditable("roundtrip.svg"));
 check(b.getSharedColor(resource,shared));
 check(shared[0]==255.0 && shared[1]==1.0);
-""", 58, p)
+""", 59, p)
         assert (p / "selected.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         assert (p / "source.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
