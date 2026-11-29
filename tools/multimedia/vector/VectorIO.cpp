@@ -508,6 +508,13 @@ bool parseGeometry(const std::string &s,std::vector<double> &values) {
 }
 bool erasePrimitive(std::string &s) {
     const std::string key=" data-ck-primitive=\"";
+
+    auto start=s.find(key);if(start==std::string::npos)return true;
+    auto end=s.find('"',start+key.size());if(end==std::string::npos)return false;
+    s.erase(start,end+1-start);return true;
+}
+bool eraseNodeModes(std::string &s) {
+    const std::string key=" data-ck-node-modes=\"";
     auto start=s.find(key);if(start==std::string::npos)return true;
     auto end=s.find('"',start+key.size());if(end==std::string::npos)return false;
     s.erase(start,end+1-start);return true;
@@ -705,7 +712,7 @@ CK_DLL_MFUN(vector_image_set_path) {
         auto *s=shapeAt(p,i);std::string d;
         if(!s||shapeTag(*s)!="path"||!canonicalPath(raw,d))return;
         auto next=p->shapes;
-        if(!erasePrimitive(next[i])||!replaceAttribute(next[i],"d",d))return;
+        if(!erasePrimitive(next[i])||!eraseNodeModes(next[i])||!replaceAttribute(next[i],"d",d))return;
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
@@ -772,7 +779,30 @@ bool pathSubs(VectorImageState *p,t_CKINT i,std::vector<PathSub> &subs) {
     auto *s=shapeAt(p,i); std::string raw;
     return s&&shapeTag(*s)=="path"&&shapeAttribute(*s,"d",raw)&&readPathSubs(raw,subs);
 }
-bool commitPathSubs(VectorImageState *p,t_CKINT i,const std::vector<PathSub> &subs) {
+using NodeModes=std::map<std::pair<size_t,size_t>,int>;
+bool closingAlias(const PathSub &s) {
+    if(!s.closed||s.segments.empty())return false;
+    const auto &last=s.segments.back();int n=segmentArity(last.cmd);
+    return last.v[n-2]==s.x&&last.v[n-1]==s.y;
+}
+size_t canonicalNode(const PathSub &s,size_t node) {
+    return node==s.segments.size()&&closingAlias(s)?0:node;
+}
+bool readNodeModes(const std::string &node,const std::vector<PathSub> &subs,NodeModes &modes) {
+    std::string raw;
+    if(!shapeAttribute(node,"data-ck-node-modes",raw))return true;
+    if(raw.empty()||raw.size()>65536)return false;
+    std::istringstream in(raw);in.imbue(std::locale::classic());
+    while(true) {
+        in>>std::ws;if(in.eof())break;
+        size_t sub,n;int mode;
+        if(!(in>>sub>>n>>mode)||sub>=subs.size()||n>subs[sub].segments.size()||
+           mode<1||mode>2||(!subs[sub].closed&&(n==0||n==subs[sub].segments.size()))||
+           canonicalNode(subs[sub],n)!=n||modes.size()>=4096||!modes.emplace(std::make_pair(sub,n),mode).second)return false;
+    }
+    return true;
+}
+bool commitPathSubs(VectorImageState *p,t_CKINT i,const std::vector<PathSub> &subs,const NodeModes *modes=nullptr) {
     auto o=svgStream();
     for(const auto &sub:subs) {
         if(o.tellp()>0) o<<' ';
@@ -786,7 +816,13 @@ bool commitPathSubs(VectorImageState *p,t_CKINT i,const std::vector<PathSub> &su
     std::string d;
     if(!canonicalPath(o.str(),d)) return false;
     auto next=p->shapes;
-    return erasePrimitive(next[i])&&replaceAttribute(next[i],"d",d)&&p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    if(!erasePrimitive(next[i])||!eraseNodeModes(next[i])||!replaceAttribute(next[i],"d",d))return false;
+    if(modes&&!modes->empty()) {
+        auto meta=svgStream();
+        for(const auto &entry:*modes)meta<<entry.first.first<<' '<<entry.first.second<<' '<<entry.second<<' ';
+        next[i].insert(next[i].size()-2," data-ck-node-modes=\""+meta.str()+"\"");
+    }
+    return p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
 }
 bool subIndex(const std::vector<PathSub> &subs,t_CKINT sub) {
     return sub>=0&&static_cast<size_t>(sub)<subs.size();
@@ -820,9 +856,23 @@ CK_DLL_MFUN(vector_image_move_path_node) {
         if(!coord(x)||!coord(y)||!pathSubs(p,i,subs)||!subIndex(subs,sub)||node<0||
            static_cast<size_t>(node)>subs[sub].segments.size()) return;
         auto &s=subs[sub];
-        if(node==0) { s.x=x; s.y=y; }
-        else { auto &seg=s.segments[node-1]; int n=segmentArity(seg.cmd); seg.v[n-2]=x; seg.v[n-1]=y; }
-        RETURN->v_int=commitPathSubs(p,i,subs);
+        NodeModes modes;if(!readNodeModes(p->shapes[i],subs,modes))return;
+        bool alias=closingAlias(s);node=static_cast<t_CKINT>(canonicalNode(s,static_cast<size_t>(node)));
+        double ox=s.x,oy=s.y;
+        if(node>0){const auto &seg=s.segments[node-1];int n=segmentArity(seg.cmd);ox=seg.v[n-2];oy=seg.v[n-1];}
+        double dx=x-ox,dy=y-oy;
+        bool constrained=modes.count({static_cast<size_t>(sub),static_cast<size_t>(node)})!=0;
+        if(node==0) {
+            s.x=x;s.y=y;
+            if(alias){auto &last=s.segments.back();int n=segmentArity(last.cmd);last.v[n-2]=x;last.v[n-1]=y;}
+        } else {auto &seg=s.segments[node-1];int n=segmentArity(seg.cmd);seg.v[n-2]=x;seg.v[n-1]=y;}
+        if(constrained) {
+            size_t incoming=node==0?s.segments.size()-1:static_cast<size_t>(node-1);
+            size_t outgoing=static_cast<size_t>(node);
+            if(incoming<s.segments.size()&&s.segments[incoming].cmd=='C'){s.segments[incoming].v[2]+=dx;s.segments[incoming].v[3]+=dy;}
+            if(outgoing<s.segments.size()&&s.segments[outgoing].cmd=='C'){s.segments[outgoing].v[0]+=dx;s.segments[outgoing].v[1]+=dy;}
+        }
+        RETURN->v_int=commitPathSubs(p,i,subs,&modes);
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_split_path_segment) {
@@ -923,6 +973,21 @@ bool pathNodePoint(const PathSub &s,t_CKINT node,double &x,double &y) {
     return true;
 }
 }
+namespace {
+bool constrainHandles(PathSub &s,t_CKINT node,t_CKINT side,int mode) {
+    double x,y;if(!pathNodePoint(s,node,x,y))return false;
+    size_t incoming,outgoing;
+    if(!tangentSegment(s,node,0,incoming)||!tangentSegment(s,node,1,outgoing)||incoming==outgoing)return false;
+    auto &a=s.segments[incoming];auto &b=s.segments[outgoing];
+    cubicSegment(a);cubicSegment(b);
+    double *source=side==0?&a.v[2]:&b.v[0];
+    double *target=side==0?&b.v[0]:&a.v[2];
+    double dx=x-source[0],dy=y-source[1],len=std::hypot(dx,dy);
+    if(len<=1e-12){if(mode==2){target[0]=x;target[1]=y;}return true;}
+    double factor=mode==2?1:std::hypot(target[0]-x,target[1]-y)/len;
+    target[0]=x+dx*factor;target[1]=y+dy*factor;return true;
+}
+}
 CK_DLL_MFUN(vector_image_set_path_tangent) {
     RETURN->v_int=0;
     try {
@@ -932,11 +997,15 @@ CK_DLL_MFUN(vector_image_set_path_tangent) {
         if(!coord(x)||!coord(y)||(side!=0&&side!=1)||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
         auto &s=subs[sub];
         if(!pathNodePoint(s,node,nx,ny)) return;
+        NodeModes modes;if(!readNodeModes(p->shapes[i],subs,modes))return;
+        node=static_cast<t_CKINT>(canonicalNode(s,static_cast<size_t>(node)));
         size_t index;
         if(!tangentSegment(s,node,side,index))return;
         auto &a=s.segments[index]; cubicSegment(a);
         int k=side==0?2:0; a.v[k]=x; a.v[k+1]=y;
-        RETURN->v_int=commitPathSubs(p,i,subs);
+        auto it=modes.find({static_cast<size_t>(sub),static_cast<size_t>(node)});
+        if(it!=modes.end()&&!constrainHandles(s,node,side,it->second))return;
+        RETURN->v_int=commitPathSubs(p,i,subs,&modes);
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_path_node_mode) {
@@ -949,8 +1018,11 @@ CK_DLL_MFUN(vector_image_path_node_mode) {
         if(!pathNodePoint(s,node,x,y))return;
         size_t incoming,outgoing;
         if(!tangentSegment(s,node,0,incoming)||!tangentSegment(s,node,1,outgoing)||incoming==outgoing)return;
+        NodeModes modes;if(!readNodeModes(p->shapes[i],subs,modes))return;
+        auto key=std::make_pair(static_cast<size_t>(sub),canonicalNode(s,static_cast<size_t>(node)));
+        bool had=modes.erase(key)!=0;
         // Corner leaves independent handles untouched; smooth aligns, symmetric equalizes.
-        if(mode==0) { RETURN->v_int=1; return; }
+        if(mode==0) { RETURN->v_int=had?commitPathSubs(p,i,subs,&modes):1; return; }
         auto &a=s.segments[incoming]; auto &b=s.segments[outgoing];
         cubicSegment(a); cubicSegment(b);
         double dx=x-a.v[2],dy=y-a.v[3],len=std::hypot(dx,dy);
@@ -958,7 +1030,7 @@ CK_DLL_MFUN(vector_image_path_node_mode) {
         if(len<=1e-12) return;
         double factor=mode==2?1:out/len;
         b.v[0]=x+dx*factor; b.v[1]=y+dy*factor;
-        RETURN->v_int=commitPathSubs(p,i,subs);
+        RETURN->v_int=commitPathSubs(p,i,subs,&modes);
     } catch(...) {}
 }
 CK_DLL_MFUN(vector_image_remove_path_tangent) {
@@ -968,14 +1040,39 @@ CK_DLL_MFUN(vector_image_remove_path_tangent) {
         std::vector<PathSub> subs; double x,y;
         if((side!=0&&side!=1)||!pathSubs(p,i,subs)||!subIndex(subs,sub)) return;
         auto &s=subs[sub];
-        size_t index;
-        if(!pathNodePoint(s,node,x,y)||!tangentSegment(s,node,side,index))return;
+        NodeModes modes;if(!readNodeModes(p->shapes[i],subs,modes))return;
+        if(!pathNodePoint(s,node,x,y))return;
+        node=static_cast<t_CKINT>(canonicalNode(s,static_cast<size_t>(node)));
+        size_t index;if(!tangentSegment(s,node,side,index))return;
         auto &a=s.segments[index]; cubicSegment(a);
         int k=side==0?2:0; a.v[k]=x; a.v[k+1]=y;
-        RETURN->v_int=commitPathSubs(p,i,subs);
+        auto it=modes.find({static_cast<size_t>(sub),static_cast<size_t>(node)});
+        if(it!=modes.end()&&!constrainHandles(s,node,side,it->second))return;
+        RETURN->v_int=commitPathSubs(p,i,subs,&modes);
     } catch(...) {}
 }
 
+CK_DLL_MFUN(vector_image_get_node_mode) {
+    RETURN->v_int=-1;try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs;NodeModes modes;double x,y;
+        if(!pathSubs(p,i,subs)||!subIndex(subs,sub)||!pathNodePoint(subs[sub],node,x,y)||!readNodeModes(p->shapes[i],subs,modes))return;
+        auto it=modes.find({static_cast<size_t>(sub),canonicalNode(subs[sub],static_cast<size_t>(node))});
+        RETURN->v_int=it==modes.end()?0:it->second;
+    }catch(...) {}
+}
+CK_DLL_MFUN(vector_image_set_node_mode) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);auto i=GET_NEXT_INT(ARGS),sub=GET_NEXT_INT(ARGS),node=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS);
+        std::vector<PathSub> subs;NodeModes modes;double x,y;
+        if(mode<0||mode>2||!pathSubs(p,i,subs)||!subIndex(subs,sub)||!pathNodePoint(subs[sub],node,x,y)||!readNodeModes(p->shapes[i],subs,modes))return;
+        auto &s=subs[sub];node=static_cast<t_CKINT>(canonicalNode(s,static_cast<size_t>(node)));
+        auto key=std::make_pair(static_cast<size_t>(sub),static_cast<size_t>(node));
+        if(mode==0)modes.erase(key);
+        else {if(!constrainHandles(s,node,0,mode))return;modes[key]=static_cast<int>(mode);}
+        RETURN->v_int=commitPathSubs(p,i,subs,&modes);
+    }catch(...) {}
+}
 namespace {
 constexpr double bezierCircleK=0.5522847498307936;
 std::string ellipsePath(double x,double y,double rx,double ry) {
@@ -1538,7 +1635,7 @@ CK_DLL_MFUN(vector_image_reverse_path) {
         auto *s=shapeAt(p,i);std::string raw,d;
         if(!s||shapeTag(*s)!="path"||!shapeAttribute(*s,"d",raw)||!reversePath(raw,d))return;
         auto next=p->shapes;
-        if(!erasePrimitive(next[i])||!replaceAttribute(next[i],"d",d))return;
+        if(!erasePrimitive(next[i])||!eraseNodeModes(next[i])||!replaceAttribute(next[i],"d",d))return;
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
 }
@@ -1557,7 +1654,7 @@ CK_DLL_MFUN(vector_image_join_paths) {
            !replaceAttribute(sa,"d","")||!replaceAttribute(sb,"d","")||sa!=sb||
            !canonicalPath(ca+" "+cb,d))return;
         auto next=p->shapes;
-        if(!erasePrimitive(next[a])||!replaceAttribute(next[a],"d",d))return;
+        if(!erasePrimitive(next[a])||!eraseNodeModes(next[a])||!replaceAttribute(next[a],"d",d))return;
         next.erase(next.begin()+b);
         RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...){}
@@ -3252,7 +3349,7 @@ struct EditableParser {
         if(tag=="circle") return key=="cx"||key=="cy"||key=="r";
         if(tag=="line") return key=="x1"||key=="y1"||key=="x2"||key=="y2";
         if(tag=="polygon") return key=="points"||key=="data-ck-primitive";
-        if(tag=="path") return key=="d"||textAttributes(key)||key=="data-ck-primitive";
+        if(tag=="path") return key=="d"||textAttributes(key)||key=="data-ck-primitive"||key=="data-ck-node-modes";
         return false;
     }
     bool gradientReference(const std::string &s,const char *key,double value) {
@@ -3483,6 +3580,12 @@ struct EditableParser {
         if(shapeAttribute(out,"data-ck-primitive",primitive)) {
             int kind;std::vector<double> v;
             if(hasText||!readPrimitive(out,kind,v))return false;
+        }
+        std::string modeData;
+        if(shapeAttribute(out,"data-ck-node-modes",modeData)) {
+            std::string path;std::vector<PathSub> subs;NodeModes modes;
+            if(hasText||shapeAttribute(out,"data-ck-primitive",primitive)||!shapeAttribute(out,"d",path)||
+               !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
         out.insert(out.size()-2,animation); return true;
     }
@@ -4590,6 +4693,15 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","side");
     QUERY->add_arg(QUERY,"float","x");
     QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_mfun(QUERY,vector_image_get_node_mode,"int","pathNodeMode");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","node");
+    QUERY->add_mfun(QUERY,vector_image_set_node_mode,"int","setPathNodeMode");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","node");
+    QUERY->add_arg(QUERY,"int","mode");
     QUERY->add_mfun(QUERY,vector_image_path_node_mode,"int","applyPathNodeMode");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","subpath");
