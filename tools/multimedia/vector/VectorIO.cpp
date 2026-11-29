@@ -2316,6 +2316,19 @@ CK_DLL_MFUN(vector_image_paint_resource) {
         if(readGradient(p,index,target,d,id))RETURN->v_int=static_cast<t_CKINT>(id);
     }catch(...){}
 }
+CK_DLL_MFUN(vector_image_get_shared_color) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto id=GET_NEXT_INT(ARGS);
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        t_CKINT rgb;double alpha;
+        if(!p||!p->canvasW||id<0||static_cast<size_t>(id)>=p->gradients.size()||!out||
+           API->object->array_float_size(out)!=2||!sharedSolid(p->gradients[id],rgb,alpha))return;
+        API->object->array_float_set_idx(out,0,static_cast<double>(rgb));
+        API->object->array_float_set_idx(out,1,alpha);
+        RETURN->v_int=1;
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_update_shared_color) {
     RETURN->v_int=0;
     try {
@@ -6170,6 +6183,9 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_mfun(QUERY,vector_image_paint_resource,"int","paintResource");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_mfun(QUERY,vector_image_get_shared_color,"int","getSharedColor");
+    QUERY->add_arg(QUERY,"int","id");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_mfun(QUERY,vector_image_update_shared_color,"int","updateSharedColor");
     QUERY->add_arg(QUERY,"int","resource");
     QUERY->add_arg(QUERY,"int","rgb");
