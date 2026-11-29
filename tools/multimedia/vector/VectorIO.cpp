@@ -3335,10 +3335,64 @@ bool gradientCurveEdit(std::vector<std::string> &items,const std::vector<t_CKINT
     raw=encodeGradientCurves(curves);
     return curves.size()<=128&&raw.size()<=1024*1024&&setHeaderAttribute(node,gradientCurveNames[target],raw);
 }
-bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out,std::vector<std::string> &defs) {
+const char *maskCurveKeys[]={"data-ck-mask-alpha","data-ck-mask-luminance"};
+bool maskCurveSource(const std::string &node,const std::vector<std::string> &masks,std::string &def) {
+    std::string ref;
+    if(!shapeAttribute(node,"mask",ref))return false;
+    for(size_t i=0;i<masks.size();++i)if(ref=="url(#ckm"+std::to_string(i)+")"){def=masks[i];return true;}
+    return false;
+}
+bool maskCurvesValid(const std::string &node,const std::vector<std::string> &masks) {
+    for(int k=0;k<2;++k) {
+        std::string raw,def;
+        if(!shapeAttribute(node,maskCurveKeys[k],raw))continue;
+        keyframes::Curve c;
+        if(!maskCurveSource(node,masks,def)||!parseNodeCurve(raw,c)||
+           (k==1&&def.find("<rect ")!=std::string::npos))return false;
+        for(const auto &key:c.keys)if(!validAlpha(key.value))return false;
+    }
+    return true;
+}
+bool sampleMaskCurves(const std::string &original,double time,const std::vector<std::string> &source,std::vector<std::string> &masks,std::string &node) {
+    std::string def;bool active=false;
+    for(int k=0;k<2;++k) {
+        std::string raw;
+        if(!shapeAttribute(original,maskCurveKeys[k],raw))continue;
+        if(!active&&!maskCurveSource(original,source,def))return false;
+        active=true;
+        keyframes::Curve c;double v;
+        if(!parseNodeCurve(raw,c)||!c.sample(time,v)||!std::isfinite(v))return false;
+        v=std::max(0.0,std::min(1.0,v));
+        auto start=def.find("<path "),end=def.find("/>",start);
+        if(start==std::string::npos||end==std::string::npos)return false;
+        auto path=def.substr(start,end+2-start);
+        if(k==1&&def.find("<rect ")!=std::string::npos)return false;
+        auto rgb=static_cast<t_CKINT>(std::lround(v*255));
+        if(!replaceAttribute(path,k==0?"fill-opacity":"fill",k==0?numberAttribute(v):paintAttribute(rgb*65793)))return false;
+        def.replace(start,end+2-start,path);
+    }
+    if(!active)return true;
+    if(masks.size()>=4096)return false;
+    auto id="ckm"+std::to_string(masks.size());
+    if(!replaceAttribute(def,"id",id)||!nodeHeaderAttribute(node,"mask","url(#"+id+")"))return false;
+    masks.push_back(std::move(def));return true;
+}
+bool editMaskCurve(std::vector<std::string> &items,const std::vector<t_CKINT> &path,size_t depth,int property,const std::string &raw,const std::vector<std::string> &masks) {
+    auto i=static_cast<size_t>(path[depth]);
+    if(i>=items.size()||ownLockedLayer(items[i]))return false;
+    auto &node=items[i];
+    if(depth+1<path.size()) {
+        std::vector<std::string> children;
+        if(!groupChildren(node,children)||!editMaskCurve(children,path,depth+1,property,raw,masks))return false;
+        node=packGroup(children,node);return true;
+    }
+    if(!setHeaderAttribute(node,maskCurveKeys[property],raw))return false;
+    return maskCurvesValid(node,masks);
+}
+bool sampleNode(const VectorImageState *p,const std::string &original,double t,size_t depth,size_t &budget,std::string &out,std::vector<std::string> &defs,std::vector<std::string> &masks) {
     if(depth>300||++budget>65536||!std::isfinite(t)||std::abs(t)>1e15) return false;
     std::string node;
-    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)) return false;
+    if(!sampleCurves(original,t,node)||!sampleGradientCurves(original,t,p->gradients,defs,node)||!sampleMaskCurves(original,t,p->masks,masks,node)) return false;
     auto tag=shapeTag(node);
     if(tag=="g") {
         if(layerNode(node)) {
@@ -3349,7 +3403,7 @@ bool sampleNode(const VectorImageState *p,const std::string &original,double t,s
         std::vector<std::string> children;
         if(!groupChildren(node,children)) return false;
         out+=node.substr(0,node.find('>')+1);
-        for(const auto &child:children) if(!sampleNode(p,child,t,depth+1,budget,out,defs)) return false;
+        for(const auto &child:children) if(!sampleNode(p,child,t,depth+1,budget,out,defs,masks)) return false;
         out+="</g>";
     } else if(tag=="use") {
         std::array<double,3> v; std::string href,transform;
@@ -3367,23 +3421,41 @@ bool sampleNode(const VectorImageState *p,const std::string &original,double t,s
         std::string opacity;
         if(shapeAttribute(node,"opacity",opacity)) out+=" opacity=\""+opacity+"\"";
         out+=">";
-        for(const auto &child:children) if(!sampleNode(p,child,local,depth+1,budget,out,defs)) return false;
+        for(const auto &child:children) if(!sampleNode(p,child,local,depth+1,budget,out,defs,masks)) return false;
         out+="</g>";
     } else out+=node;
     return out.size()<=16*1024*1024;
 }
 Handle sampledHandle(const VectorImageState *p,double t) {
     if(!p||!p->canvasW||!std::isfinite(t)||t<0||t>1e9) return Handle(nullptr,g_object_unref);
-    std::vector<std::string> items; auto defs=p->gradients;size_t budget=0,total=0;
+    std::vector<std::string> items; auto defs=p->gradients;auto masks=p->masks;size_t budget=0,total=0;
     for(const auto &node:p->shapes) {
         std::string out;
-        if(!sampleNode(p,node,t,0,budget,out,defs)||out.size()>16*1024*1024-total) return Handle(nullptr,g_object_unref);
+        if(!sampleNode(p,node,t,0,budget,out,defs,masks)||out.size()>16*1024*1024-total) return Handle(nullptr,g_object_unref);
         total+=out.size(); if(!out.empty()) items.push_back(std::move(out));
     }
-    auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,defs,p->masks,{});
+    auto svg=VectorImageState::document(p->canvasW,p->canvasH,items,defs,masks,{});
     if(svg.empty()) return Handle(nullptr,g_object_unref);
     return Handle(rsvg_handle_new_from_data(reinterpret_cast<const guint8 *>(svg.data()),svg.size(),nullptr),g_object_unref);
 }
+}
+CK_DLL_MFUN(vector_image_set_mask_curve) {
+    RETURN->v_int=0;try {
+        auto *p=vectorState(SELF,API);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto property=GET_NEXT_INT(ARGS);auto file=GET_NEXT_STRING_SAFE(ARGS);
+        std::vector<t_CKINT> path;
+        if(!p||!p->canvasW||property<0||property>1||!hierarchyPath(a,API,path))return;
+        std::string raw;
+        if(!file.empty()) {
+            keyframes::Curve c;if(!keyframes::load(file,c))return;
+            auto o=svgStream();o<<std::setprecision(17);
+            for(const auto &k:c.keys){if(!validAlpha(k.value))return;o<<k.time<<' '<<k.value<<' '<<static_cast<int>(k.outgoing)<<' ';}
+            raw=o.str();if(raw.size()>1024*1024)return;
+        }
+        auto next=p->shapes;
+        if(editMaskCurve(next,path,0,static_cast<int>(property),raw,p->masks))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
+    }catch(...) {}
 }
 CK_DLL_MFUN(vector_image_set_gradient_curve) {
     RETURN->v_int=0;try {
@@ -3846,8 +3918,12 @@ struct EditableParser {
         if(++nodes>4096||!take("<")) return false;
         std::string tag; Attrs a;
         if(!name(tag)||!attrs(a)) return false;
-        std::string animation,nodeName,gradientAnimation;
+        std::string animation,nodeName,gradientAnimation,maskAnimation;
         for(auto it=a.begin();it!=a.end();) {
+            if(it->first==maskCurveKeys[0]||it->first==maskCurveKeys[1]) {
+                if(tag=="g"||tag=="use")return false;
+                maskAnimation+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
+            }
             if(it->first==gradientCurveNames[0]||it->first==gradientCurveNames[1]) {
                 if(!paintCurveAllowed(tag,it->first==gradientCurveNames[0]?6:10))return false;
                 gradientAnimation+=" "+it->first+"=\""+it->second+"\"";it=a.erase(it);continue;
@@ -3941,8 +4017,8 @@ struct EditableParser {
             if(hasText||shapeAttribute(out,"data-ck-primitive",primitive)||!shapeAttribute(out,"d",path)||
                !readPathSubs(path,subs)||!readNodeModes(out,subs,modes))return false;
         }
-        out.insert(out.size()-2,animation+nodeName+gradientAnimation);
-        return gradientCurvesValid(out,defs);
+        out.insert(out.size()-2,animation+nodeName+gradientAnimation+maskAnimation);
+        return gradientCurvesValid(out,defs)&&maskCurvesValid(out,maskDefs);
     }
     static bool dimension(const std::string &s,int &n) {
         if(s.empty()||s.size()>4||s.find_first_not_of("0123456789")!=std::string::npos) return false;
@@ -4327,7 +4403,7 @@ CK_DLL_MFUN(vector_image_export_smil) {
             !std::isfinite(start)||!std::isfinite(step)||start<0||step<=0||count<1||count>512||
             !std::isfinite(step*count)||step*count>86400||start+step*(count-1)>1e9||
             (repeat!=0&&repeat!=1))return;
-        std::vector<std::string> frames;auto defs=p->gradients;size_t total=0;
+        std::vector<std::string> frames;auto defs=p->gradients;auto masks=p->masks;size_t total=0;
         const double duration=step*count;
         for(t_CKINT i=0;i<count;++i) {
             auto o=svgStream();
@@ -4346,14 +4422,14 @@ CK_DLL_MFUN(vector_image_export_smil) {
             std::string frame=o.str();size_t budget=0;
             for(const auto &node:p->shapes) {
                 std::string out;
-                if(!sampleNode(p,node,start+i*step,0,budget,out,defs)||out.size()>16*1024*1024-frame.size())return;
+                if(!sampleNode(p,node,start+i*step,0,budget,out,defs,masks)||out.size()>16*1024*1024-frame.size())return;
                 frame+=out;
             }
             frame+="</g>";
             if(frame.size()>16*1024*1024-total)return;
             total+=frame.size();frames.push_back(std::move(frame));
         }
-        auto svg=VectorImageState::document(p->canvasW,p->canvasH,frames,defs,p->masks,{});
+        auto svg=VectorImageState::document(p->canvasW,p->canvasH,frames,defs,masks,{});
         if(svg.empty())return;
         RETURN->v_int=writeNew(path,reinterpret_cast<const unsigned char *>(svg.data()),svg.size());
     }catch(...){}
@@ -5205,6 +5281,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"float","offset");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_set_mask_curve,"int","setMaskCurve");
+    QUERY->add_arg(QUERY,"int[]","path");
+    QUERY->add_arg(QUERY,"int","property");
+    QUERY->add_arg(QUERY,"string","file");
     QUERY->add_mfun(QUERY,vector_image_set_gradient_curve,"int","setGradientCurve");
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","target");
