@@ -18395,17 +18395,22 @@ check(isolated.meshes()==1 && isolated.materialAt(0)==0 && isolated.vertexAt(0,1
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         chugl_dir = os.environ.get("CHUGL_CHUGIN_DIR")
         if chugl_dir:
-            script = HERE / "model" / "chugl_scene_components_test.ck"
-            result = subprocess.run([
-                os.environ.get("CHUCK_EXE", str(CHUCK)), "--silent",
-                "--chugin-path:" + chugl_dir,
-                "--chugin-path:" + os.environ.get("CHUGIN_DIR", str(HERE / "model")),
-                script.as_posix(),
-            ], cwd=path, capture_output=True, text=True, timeout=60)
-            output = result.stdout + result.stderr
-            if result.returncode or output.count("PASS ") != 39 or "FAIL " in output:
-                raise RuntimeError("ChuGL scene component probe failed:\n" + output)
-            print("ChuGL scene component probe: 39 checks succeeded")
+            probes = {
+                "chugl_scene_components_test.ck": 39,
+                "chugl_scene_collection_test.ck": 18,
+            }
+            for name, expected in probes.items():
+                script = HERE / "model" / name
+                result = subprocess.run([
+                    os.environ.get("CHUCK_EXE", str(CHUCK)), "--silent",
+                    "--chugin-path:" + chugl_dir,
+                    "--chugin-path:" + os.environ.get("CHUGIN_DIR", str(HERE / "model")),
+                    script.as_posix(),
+                ], cwd=path, capture_output=True, text=True, timeout=60)
+                output = result.stdout + result.stderr
+                if result.returncode or output.count("PASS ") != expected or "FAIL " in output:
+                    raise RuntimeError(f"{name} failed:\n{output}")
+                print(f"{name} {expected} checks succeeded")
 
 
 if __name__ == "__main__":
