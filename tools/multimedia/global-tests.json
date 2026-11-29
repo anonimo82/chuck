@@ -187,6 +187,7 @@
     "vector-temporal-export",
     "vector-layout-alignment",
     "vector-raster-tracing",
-    "vector-shared-resources"
+    "vector-shared-resources",
+    "vector-smil-export"
   ]
 }
