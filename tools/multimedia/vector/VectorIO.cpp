@@ -4767,6 +4767,33 @@ CK_DLL_MFUN(vector_image_set_editable_svg) {
         RETURN->v_int=adoptEditable(p,svg);
     } catch(...) {}
 }
+// Import a local, self-contained vector icon/emoji without replacing the document.
+CK_DLL_MFUN(vector_image_import_vector_emoji) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto path=GET_NEXT_STRING_SAFE(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS),w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        if(!p||!p->canvasW||!coord(x)||!coord(y)||!coord(w)||!coord(h)||w<=0||h<=0)return;
+        std::ifstream in(path,std::ios::binary|std::ios::ate);
+        if(!in)return;
+        auto n=in.tellg();
+        if(n<=0||n>16*1024*1024)return;
+        std::string svg(static_cast<size_t>(n),'\0');
+        in.seekg(0);
+        if(!in.read(svg.data(),static_cast<std::streamsize>(n)))return;
+        EditableParser parser{svg};int sw=0,sh=0;std::vector<std::string> items;
+        if(!parser.parse(sw,sh,items)||sw<=0||sh<=0||items.empty()||
+           !parser.defs.empty()||!parser.maskDefs.empty()||!parser.compositionDefs.empty())return;
+        for(const auto &item:items)
+            if(hasLockedLayer(item)||item.find("<image ")!=std::string::npos||item.find("<use ")!=std::string::npos)return;
+        std::string group="<g>";
+        for(const auto &item:items)group+=item;
+        group+="</g>";
+        ShapeMatrix m{{w/sw,0,0,h/sh,x,y}};
+        if(!writeLocalTransform(group,m))return;
+        RETURN->v_int=p->addShape(std::move(group));
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_load_editable) {
     RETURN->v_int=0;
     try {
@@ -6681,6 +6708,12 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_set_editable_svg,"int","setEditableSvg");
     QUERY->add_arg(QUERY,"string","svg");
+    QUERY->add_mfun(QUERY,vector_image_import_vector_emoji,"int","importVectorEmoji");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
     QUERY->add_mfun(QUERY,vector_image_load_editable,"int","loadEditable");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_save,"int","save");
