@@ -28,6 +28,7 @@
     "vector-text-outlines",
     "vector-embedded-images",
     "vector-temporal-export",
-    "vector-layout-alignment"
+    "vector-layout-alignment",
+    "vector-raster-tracing"
   ]
 }

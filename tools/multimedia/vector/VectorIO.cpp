@@ -20,6 +20,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstring>
+#include <map>
 
 namespace {
 using Handle = std::unique_ptr<RsvgHandle, decltype(&g_object_unref)>;
@@ -3422,6 +3423,104 @@ CK_DLL_MFUN(vector_image_replace_embedded_image) {
         if(replaceAttribute(next[i],"xlink:href",uri))RETURN->v_int=p->replaceShapes(p->canvasW,p->canvasH,std::move(next));
     }catch(...) {}
 }
+namespace {
+// Four-connected regions, oriented pixel edges, deterministic right-turn contour traversal.
+// Retain holes with even-odd fill; collapse collinear edge runs.
+bool traceRegion(const std::vector<int> &region,const std::vector<int> &labels,int label,int w,int h,std::string &d) {
+    struct Edge {int x,y,dir;bool used=false;};
+    std::vector<Edge> edges;
+    std::map<std::pair<int,int>,std::vector<size_t>> outgoing;
+    auto add=[&](int x,int y,int dir) {
+        outgoing[{x,y}].push_back(edges.size());edges.push_back({x,y,dir,false});
+    };
+    auto same=[&](int x,int y) {return x>=0&&y>=0&&x<w&&y<h&&labels[y*w+x]==label;};
+    for(int i:region) {
+        int x=i%w,y=i/w;
+        if(!same(x,y-1))add(x,y,0);
+        if(!same(x+1,y))add(x+1,y,1);
+        if(!same(x,y+1))add(x+1,y+1,2);
+        if(!same(x-1,y))add(x,y+1,3);
+        if(edges.size()>262144)return false;
+    }
+    const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
+    auto o=svgStream();size_t commands=0;
+    for(size_t first=0;first<edges.size();++first) {
+        if(edges[first].used)continue;
+        size_t cur=first;std::vector<std::pair<int,int>> points;
+        do {
+            auto &e=edges[cur];if(e.used)return false;
+            e.used=true;points.push_back({e.x,e.y});
+            int x=e.x+dx[e.dir],y=e.y+dy[e.dir];
+            if(x==edges[first].x&&y==edges[first].y)break;
+            auto it=outgoing.find({x,y});if(it==outgoing.end())return false;
+            size_t next=edges.size();int best=5;
+            for(size_t candidate:it->second) {
+                if(edges[candidate].used)continue;
+                int turn=(edges[candidate].dir-e.dir+4)%4;
+                int rank=turn==1?0:turn==0?1:turn==3?2:3;
+                if(rank<best){best=rank;next=candidate;}
+            }
+            if(next==edges.size())return false;cur=next;
+        }while(true);
+        std::vector<std::pair<int,int>> corners;
+        for(size_t j=0;j<points.size();++j) {
+            const auto &a=points[(j+points.size()-1)%points.size()],&b=points[j],&c=points[(j+1)%points.size()];
+            if((a.first==b.first&&b.first==c.first)||(a.second==b.second&&b.second==c.second))continue;
+            corners.push_back(b);
+        }
+        if(corners.size()<3||commands+corners.size()+1>4096)return false;
+        commands+=corners.size()+1;
+        for(size_t j=0;j<corners.size();++j)o<<(j?" L ":" M ")<<corners[j].first<<' '<<corners[j].second;
+        o<<" Z";
+    }
+    return canonicalPath(o.str(),d);
+}
+}
+CK_DLL_MFUN(vector_image_trace_pixels) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+        auto a=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto palette=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto mode=GET_NEXT_INT(ARGS),threshold=GET_NEXT_INT(ARGS),invert=GET_NEXT_INT(ARGS),tolerance=GET_NEXT_INT(ARGS),minArea=GET_NEXT_INT(ARGS),output=GET_NEXT_INT(ARGS);
+        if(!p||!a||!palette||w<1||h<1||w>4096||h>4096||w*h>1048576||
+           API->object->array_int_size(a)!=w*h*4||mode<0||mode>1||threshold<0||threshold>255||
+           (invert!=0&&invert!=1)||tolerance<0||tolerance>442||minArea<1||minArea>w*h||output<0||output>0xffffff)return;
+        auto n=API->object->array_int_size(palette);if(n<0||n>256)return;
+        std::vector<int> colors;
+        for(t_CKINT i=0;i<n;++i){auto v=API->object->array_int_get_idx(palette,i);if(v<0||v>0xffffff)return;colors.push_back(static_cast<int>(v));}
+        std::vector<int> pixels(w*h,-1),labels(w*h,-1);
+        for(size_t i=0;i<pixels.size();++i) {
+            int v[4];for(int c=0;c<4;++c){auto z=API->object->array_int_get_idx(a,i*4+c);if(z<0||z>255)return;v[c]=static_cast<int>(z);}
+            int alpha=invert?255-v[3]:v[3];if(alpha==0||alpha<threshold)continue;
+            if(mode==1){pixels[i]=static_cast<int>(output);continue;}
+            int rgb=(v[0]<<16)|(v[1]<<8)|v[2],best=442*442+1,chosen=rgb;
+            for(int color:colors) {
+                int r=v[0]-((color>>16)&255),g=v[1]-((color>>8)&255),b=v[2]-(color&255);
+                int dist=r*r+g*g+b*b;if(dist<best){best=dist;chosen=color;}
+            }
+            if(!colors.empty()&&best>tolerance*tolerance)continue;
+            pixels[i]=chosen;
+        }
+        std::vector<std::string> shapes;int label=0;
+        for(int i=0;i<w*h;++i) {
+            if(pixels[i]<0||labels[i]>=0)continue;
+            std::vector<int> region{ i };labels[i]=label;
+            for(size_t j=0;j<region.size();++j) {
+                int k=region[j],x=k%w,y=k/w;
+                int neighbors[]={x? k-1:-1,x+1<w?k+1:-1,y?k-static_cast<int>(w):-1,y+1<h?k+static_cast<int>(w):-1};
+                for(int q:neighbors)if(q>=0&&labels[q]<0&&pixels[q]==pixels[i]){labels[q]=label;region.push_back(q);}
+            }
+            if(region.size()>=static_cast<size_t>(minArea)) {
+                if(shapes.size()>=4096)return;
+                std::string d;if(!traceRegion(region,labels,label,static_cast<int>(w),static_cast<int>(h),d))return;
+                shapes.push_back("<path d=\""+d+"\""+style(pixels[i],1,false)+" fill-rule=\"evenodd\"/>");
+            }
+            ++label;
+        }
+        if(p->replaceDocument(w,h,std::move(shapes),{})){p->resetDocumentProperties();p->reset();RETURN->v_int=1;}
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_import_pixels) {
     RETURN->v_int=0;
     try {
@@ -4096,6 +4195,17 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int","pixelWidth");
     QUERY->add_arg(QUERY,"int","pixelHeight");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_mfun(QUERY,vector_image_trace_pixels,"int","tracePixels");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_arg(QUERY,"int[]","palette");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","alphaThreshold");
+    QUERY->add_arg(QUERY,"int","invertAlpha");
+    QUERY->add_arg(QUERY,"int","tolerance");
+    QUERY->add_arg(QUERY,"int","minArea");
+    QUERY->add_arg(QUERY,"int","outputRGB");
     QUERY->add_mfun(QUERY,vector_image_import_pixels,"int","importPixels");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
