@@ -190,6 +190,7 @@
     "vector-shared-resources",
     "vector-smil-export",
     "vector-lottie-tgs",
-    "vector-android-drawable"
+    "vector-android-drawable",
+    "vector-animated-raster"
   ]
 }
