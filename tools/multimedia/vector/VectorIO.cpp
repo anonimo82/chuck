@@ -4987,6 +4987,25 @@ bool androidDocument(const VectorImageState *p,bool animated,double duration,std
     xml=o.str();return xml.size()<=16*1024*1024;
 }
 }
+// Dry-run the existing exporters without creating a destination file.
+CK_DLL_MFUN(vector_image_check_export) {
+    RETURN->v_int=0;
+    try {
+        auto *p=vectorState(SELF,API);
+        auto format=GET_NEXT_STRING_SAFE(ARGS);
+        double fps=GET_NEXT_FLOAT(ARGS),duration=GET_NEXT_FLOAT(ARGS);
+        std::string data;
+        if(!p||!p->canvasW)return;
+        if(format=="android")RETURN->v_int=androidDocument(p,false,0,data);
+        else if(format=="android-animated")RETURN->v_int=androidDocument(p,true,duration,data);
+        else if(format=="lottie")RETURN->v_int=lottieDocument(p,fps,duration,data);
+        else if(format=="tgs"){
+            std::vector<unsigned char> bytes;
+            RETURN->v_int=p->canvasW==512&&p->canvasH==512&&duration<=3&&
+                lottieDocument(p,60,duration,data)&&lottieGzip(data,bytes)&&bytes.size()<=65536;
+        }
+    }catch(...){}
+}
 CK_DLL_MFUN(vector_image_export_android) {
     RETURN->v_int=0;
     try {
@@ -6092,6 +6111,10 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"int[]","path");
     QUERY->add_arg(QUERY,"int","count");
     QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,vector_image_check_export,"int","checkExport");
+    QUERY->add_arg(QUERY,"string","format");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"float","duration");
     QUERY->add_mfun(QUERY,vector_image_export_android,"int","exportAndroidVector");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,vector_image_export_android_animated,"int","exportAndroidAnimatedVector");
