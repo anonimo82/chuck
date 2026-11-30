@@ -22,6 +22,9 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <assimp/material.h>
+#ifdef MODEL_SOLID_BOOLEANS
+#include <manifold/manifold.h>
+#endif
 
 namespace {
 namespace fs = std::filesystem;
@@ -274,6 +277,7 @@ CK_DLL_MFUN(model3d_set_scaleZ) { RETURN->v_float=modelSet(modelState(SELF,API),
 
 namespace {
 bool coordinate(double v) { return std::isfinite(v) && std::abs(v)<=1e9; }
+bool unit(double v) { return std::isfinite(v)&&v>=0&&v<=1; }
 using AffineMatrix = std::array<double,12>;
 
 bool readAffine(Chuck_DL_Api::ArrayFloat input,AffineMatrix &matrix,CK_DL_API API) {
@@ -2538,6 +2542,132 @@ CK_DLL_MFUN(model3d_bevel_edge) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+#ifdef MODEL_SOLID_BOOLEANS
+namespace {
+bool readSolid(const aiMesh &mesh,t_CKINT count,manifold::Manifold &solid) {
+    std::vector<unsigned> triangles;
+    if(!triangleBuffers(mesh,count,triangles,true)) return false;
+    manifold::MeshGL64 buffers;
+    buffers.numProp=9;
+    buffers.vertProperties.reserve(9*mesh.mNumVertices);
+    for(unsigned i=0;i<mesh.mNumVertices;++i) {
+        const auto &v=mesh.mVertices[i];
+        const auto uv=mesh.HasTextureCoords(0) ? mesh.mTextureCoords[0][i] : aiVector3D();
+        const auto color=mesh.HasVertexColors(0) ? mesh.mColors[0][i] : aiColor4D(1,1,1,1);
+        if(!coordinate(v.x) || !coordinate(v.y) || !coordinate(v.z) ||
+           !coordinate(uv.x) || !coordinate(uv.y) ||
+           !unit(color.r) || !unit(color.g) || !unit(color.b) || !unit(color.a)) return false;
+        buffers.vertProperties.insert(buffers.vertProperties.end(),
+                                      {v.x,v.y,v.z,uv.x,uv.y,color.r,color.g,color.b,color.a});
+    }
+    buffers.triVerts.assign(triangles.begin(),triangles.end());
+    buffers.Merge();
+    solid=manifold::Manifold(buffers);
+    return solid.Status()==manifold::Manifold::Error::NoError &&
+           !solid.IsEmpty() && solid.Volume()>0;
+}
+bool writeSolid(ModelState &destination,const manifold::Manifold &solid,bool hasUV,bool hasColors) {
+    const auto data=solid.GetMeshGL64();
+    if(data.numProp!=9 || data.NumVert()>1000000 || data.NumTri()>1000000) return false;
+    std::vector<aiVector3D> positions;
+    positions.reserve(data.NumVert());
+    for(size_t i=0;i<data.vertProperties.size();i+=data.numProp) {
+        const auto *value=data.vertProperties.data()+i;
+        if(!coordinate(value[0]) || !coordinate(value[1]) || !coordinate(value[2])) return false;
+        positions.emplace_back(value[0],value[1],value[2]);
+    }
+    std::vector<unsigned> indices;
+    indices.reserve(data.triVerts.size());
+    for(auto index:data.triVerts) {
+        if(index>=positions.size()) return false;
+        indices.push_back(static_cast<unsigned>(index));
+    }
+    ModelState candidate;
+    if(!makeMesh(&candidate,positions,indices)) return false;
+    auto *mesh=candidate.generated->mMeshes[0];
+    if(hasUV) {
+        mesh->mTextureCoords[0]=new aiVector3D[positions.size()];
+        mesh->mNumUVComponents[0]=2;
+    }
+    if(hasColors) mesh->mColors[0]=new aiColor4D[positions.size()];
+    for(size_t i=0;i<positions.size();++i) {
+        const auto *value=data.vertProperties.data()+i*data.numProp;
+        if(hasUV) mesh->mTextureCoords[0][i]=aiVector3D(value[3],value[4],0);
+        if(hasColors) mesh->mColors[0][i]=aiColor4D(
+            std::clamp(value[5],0.0,1.0),std::clamp(value[6],0.0,1.0),
+            std::clamp(value[7],0.0,1.0),std::clamp(value[8],0.0,1.0));
+    }
+    mesh->mNormals=smoothMeshNormals(mesh).release();
+    if(!mesh->HasNormals()) return false;
+    destination=std::move(candidate);
+    return true;
+}
+}
+#endif
+CK_DLL_MFUN(model3d_solid_booleans_available) {
+#ifdef MODEL_SOLID_BOOLEANS
+    RETURN->v_int=1;
+#else
+    RETURN->v_int=0;
+#endif
+}
+CK_DLL_MFUN(model3d_solid_boolean_from) {
+    RETURN->v_int=0;
+#ifdef MODEL_SOLID_BOOLEANS
+    try {
+        auto *destination=modelState(SELF,API);
+        auto sources=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto meshes=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        const auto operation=GET_NEXT_INT(ARGS);
+        if(!destination || !sources || !meshes || operation<0 || operation>3) return;
+        const auto count=API->object->array_int_size(sources);
+        if(count<2 || count>16 || API->object->array_int_size(meshes)!=count) return;
+        std::vector<manifold::Manifold> operands;
+        operands.reserve(count);
+        size_t triangleCount=0;
+        bool hasUV=false,hasColors=false;
+        for(t_CKINT i=0;i<count;++i) {
+            auto *object=reinterpret_cast<Chuck_Object*>(
+                static_cast<uintptr_t>(API->object->array_int_get_idx(sources,i)));
+            if(!object) return;
+            const auto index=API->object->array_int_get_idx(meshes,i);
+            const auto *mesh=meshAt(modelState(object,API),index);
+            const auto triangles=triangulatedFaceCount(mesh);
+            if(triangles<0 || mesh->mNumBones || mesh->mNumAnimMeshes) return;
+            triangleCount+=triangles;
+            if(triangleCount>250000) return;
+            hasUV|=mesh->HasTextureCoords(0);
+            hasColors|=mesh->HasVertexColors(0);
+            operands.emplace_back();
+            if(!readSolid(*mesh,triangles,operands.back())) return;
+        }
+        using manifold::Manifold;
+        using manifold::OpType;
+        Manifold result;
+        if(operation==3) {
+            result=operands.front();
+            for(size_t i=1;i<operands.size();++i) {
+                const auto joined=result+operands[i];
+                const auto shared=result^operands[i];
+                if(joined.Status()!=Manifold::Error::NoError ||
+                   shared.Status()!=Manifold::Error::NoError) return;
+                result=joined-shared;
+                if(result.Status()!=Manifold::Error::NoError || result.NumTri()>1000000) return;
+            }
+        } else {
+            const OpType operations[]{OpType::Add,OpType::Intersect,OpType::Subtract};
+            result=Manifold::BatchBoolean(operands,operations[operation]);
+        }
+        if(result.Status()!=Manifold::Error::NoError || result.NumTri()>1000000) return;
+        if(result.IsEmpty()) {
+            *destination=ModelState{};
+            RETURN->v_int=2;
+        } else {
+            RETURN->v_int=writeSolid(*destination,result,hasUV,hasColors);
+        }
+    } catch(...) {}
+#endif
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -2659,9 +2789,6 @@ CK_DLL_MFUN(model3d_export_uv) {
 }
 
 
-namespace {
-bool unit(double v) { return std::isfinite(v)&&v>=0&&v<=1; }
-}
 CK_DLL_MFUN(model3d_material) {
     RETURN->v_int=-1;
     try {
@@ -4241,6 +4368,11 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_copy_mesh_from,"int","copyMeshFrom");
     QUERY->add_arg(QUERY,"Model3D","source");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_solid_booleans_available,"int","solidBooleansAvailable");
+    QUERY->add_mfun(QUERY,model3d_solid_boolean_from,"int","solidBooleanFrom");
+    QUERY->add_arg(QUERY,"Model3D[]","sources");
+    QUERY->add_arg(QUERY,"int[]","meshes");
+    QUERY->add_arg(QUERY,"int","operation");
     QUERY->add_mfun(QUERY,model3d_get_x,"float","x");
     QUERY->add_mfun(QUERY,model3d_set_x,"float","x");
     QUERY->add_arg(QUERY,"float","value");
