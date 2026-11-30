@@ -19225,7 +19225,50 @@ Model3D repeatQuad;
 check(repeatQuad.createPolygonMesh([0.0,0.0,0.0,1.0,0.0,0.0,1.0,1.0,0.0,0.0,1.0,0.0],
       [4],[0,1,2,3]) && repeatQuad.arrayMeshFrom(repeatQuad,0,2,@(0.0,0.0,1.0)) &&
       repeatQuad.faces(0)==2 && repeatQuad.faceSize(0,1)==4 && repeatQuad.vertexAt(0,4,2)==1.0);
-""", 26, path)
+Model3D screw;
+[@(1.0,0.0,0.0),@(2.0,0.0,0.0)] @=> vec3 screwPath[];
+@(0.0,0.0,0.0) => vec3 screwOrigin;
+@(0.0,0.0,1.0) => vec3 screwAxis;
+check(screw.screwProfile(screwPath,screwOrigin,screwAxis,4*pi,8,2.0) &&
+      screw.meshVertices(0)==18 && screw.faces(0)==16 &&
+      Math.fabs(screw.vertexAt(0,8,0)-1.0)<0.0001 && screw.vertexAt(0,8,2)==2.0);
+check(!screw.screwProfile(screwPath,screwOrigin,screwAxis,4*pi,2,2.0) &&
+      screw.meshVertices(0)==18);
+
+Model3D shellSource, shell;
+check(shellSource.createPolygonMesh([0.0,0.0,0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0,2.0,0.0],
+                                    [4],[0,1,2,3]) &&
+      shellSource.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]));
+check(shell.solidifyFrom(shellSource,0,0.25) && shell.meshVertices(0)==8 &&
+      shell.faces(0)==12 && shell.edges(0)==18 &&
+      shell.vertexAt(0,4,2)==(-0.25) && shellSource.faceSize(0,0)==4);
+float shellUV[16];
+check(shell.exportUV(0,shellUV) && shellUV[10]==1.0 && shellUV[13]==1.0 &&
+      !shell.solidifyFrom(shellSource,0,0.0) && shell.faces(0)==12);
+
+Model3D skinnedGraph, wireVolume;
+[@(0.0,0.0,0.0),@(1.0,0.0,0.0),@(2.0,0.0,0.0),@(1.0,1.0,0.0)] @=> vec3 graphPoints[];
+check(skinnedGraph.skinGraph(graphPoints,[0,1,1,2,1,3],[0.5,0.6,0.7,0.5],0.23) &&
+      skinnedGraph.faces(0)>20 && 3*skinnedGraph.faces(0)==2*skinnedGraph.edges(0) &&
+      skinnedGraph.meshVertices(0)-skinnedGraph.edges(0)+skinnedGraph.faces(0)==2);
+skinnedGraph.faces(0) => int graphFaces;
+check(!skinnedGraph.skinGraph(graphPoints,[0,4],[0.5,0.6,0.7,0.5],0.23) &&
+      !skinnedGraph.skinGraph(graphPoints,[0,1],[0.5,0.6,0.7,0.5],0.8) &&
+      skinnedGraph.faces(0)==graphFaces);
+check(wireVolume.wireframeFrom(shellSource,0,0.3,0.17) &&
+      wireVolume.faces(0)>20 && 3*wireVolume.faces(0)==2*wireVolume.edges(0) &&
+      wireVolume.meshVertices(0)-wireVolume.edges(0)+wireVolume.faces(0)==0);
+wireVolume.faces(0) => int wireFaces;
+check(!wireVolume.wireframeFrom(shellSource,1,0.3,0.17) && wireVolume.faces(0)==wireFaces);
+
+Model3D buildStage;
+check(buildStage.buildMeshFrom(repeated,0,2) && buildStage.faces(0)==2 &&
+      buildStage.meshVertices(0)==6 && repeated.faces(0)==3);
+float stageUV[12];
+check(buildStage.exportUV(0,stageUV) && stageUV[8]==1.0 &&
+      !buildStage.buildMeshFrom(repeated,0,4) && buildStage.faces(0)==2);
+check(buildStage.buildMeshFrom(buildStage,0,0) && !buildStage.loaded());
+""", 38, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

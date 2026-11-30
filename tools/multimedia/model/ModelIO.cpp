@@ -3119,7 +3119,8 @@ CK_DLL_MFUN(model3d_create_nurbs_surface) {
 }
 // Sweep an ordered profile around an axis. Full turns share the seam and
 // points on the axis use one vertex regardless of angular resolution.
-CK_DLL_MFUN(model3d_revolve_profile) {
+template<bool Screw>
+void sweepProfile(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
         auto *destination=modelState(SELF,API);
@@ -3128,17 +3129,20 @@ CK_DLL_MFUN(model3d_revolve_profile) {
         const auto axisDirection=GET_NEXT_VEC3(ARGS);
         const double angle=GET_NEXT_FLOAT(ARGS);
         const auto segments=GET_NEXT_INT(ARGS);
+        double rise=0;
+        if constexpr(Screw) rise=GET_NEXT_FLOAT(ARGS);
         const double fullTurn=2*std::acos(-1.0);
         if(!destination || !input || !coordinate(axisOrigin.x) ||
            !coordinate(axisOrigin.y) || !coordinate(axisOrigin.z) ||
            !coordinate(axisDirection.x) || !coordinate(axisDirection.y) ||
            !coordinate(axisDirection.z) || !std::isfinite(angle) ||
-           angle==0 || std::abs(angle)>fullTurn || segments<1 || segments>500000) return;
+           angle==0 || std::abs(angle)>(Screw && rise!=0 ? 64*fullTurn : fullTurn) ||
+           !coordinate(rise) || segments<1 || segments>500000) return;
         const auto count=API->object->array_vec3_size(input);
         if(count<2 || count>500001 || (count-1)*static_cast<int64_t>(segments)>500000) return;
         // Every sector must subtend less than half a turn.
         if(std::abs(angle)/segments>=fullTurn/2) return;
-        const bool closed=std::abs(angle)==fullTurn;
+        const bool closed=rise==0 && std::abs(angle)==fullTurn;
         const auto sectors=static_cast<unsigned>(segments);
         const auto samples=sectors+!closed;
         const ProjectionPoint origin(axisOrigin.x,axisOrigin.y,axisOrigin.z);
@@ -3163,7 +3167,7 @@ CK_DLL_MFUN(model3d_revolve_profile) {
             const ProjectionPoint position(point.x,point.y,point.z);
             const auto offset=position-origin;
             const auto tangent=axis^offset;
-            const bool pole=tangent.SquareLength()<=offset.SquareLength()*1e-24;
+            const bool pole=rise==0 && tangent.SquareLength()<=offset.SquareLength()*1e-24;
             if(vertices.size()+(pole ? 1 : samples)>1000000) return;
             rings.push_back({static_cast<unsigned>(vertices.size()),pole});
             if(pole) {
@@ -3174,7 +3178,7 @@ CK_DLL_MFUN(model3d_revolve_profile) {
             const auto radial=tangent^axis;
             vertices.emplace_back(point.x,point.y,point.z);
             for(unsigned j=1;j<samples;++j) {
-                const auto rotated=center+radial*cosines[j]+tangent*sines[j];
+                const auto rotated=center+radial*cosines[j]+tangent*sines[j]+axis*(rise*j/sectors);
                 if(!coordinate(rotated.x) || !coordinate(rotated.y) || !coordinate(rotated.z)) return;
                 vertices.emplace_back(rotated.x,rotated.y,rotated.z);
             }
@@ -3202,8 +3206,89 @@ CK_DLL_MFUN(model3d_revolve_profile) {
         RETURN->v_int=makeMesh(destination,vertices,indices);
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_revolve_profile) {
+    sweepProfile<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_screw_profile) {
+    sweepProfile<true>(SELF,ARGS,RETURN,API);
+}
 // Subdivide every cell along the same body diagonal so neighboring
 // tetrahedra agree on their shared faces.
+bool makeImplicitSurface(ModelState *destination,const std::vector<double> &values,
+                         unsigned nx,unsigned ny,unsigned nz,ProjectionPoint start,
+                         ProjectionPoint step,double threshold) {
+    const auto width=static_cast<unsigned>(nx),stride=static_cast<unsigned>(nx*ny);
+    const auto position=[&](unsigned index) {
+        return ProjectionPoint(start.x+step.x*(index%width),
+                               start.y+step.y*((index%stride)/width),
+                               start.z+step.z*(index/stride));
+    };
+    std::vector<aiVector3D> vertices;
+    std::vector<unsigned> indices;
+    std::unordered_map<uint64_t,unsigned> crossings;
+    const auto crossing=[&](unsigned a,unsigned b) {
+        if(values[a]==threshold) b=a;
+        else if(values[b]==threshold) a=b;
+        const auto key=(static_cast<uint64_t>(std::min(a,b))<<32)|std::max(a,b);
+        const auto found=crossings.find(key);
+        if(found!=crossings.end()) return found->second;
+        const auto pointA=position(a),pointB=position(b);
+        const auto fraction=a==b ? 0.0 : (threshold-values[a])/(values[b]-values[a]);
+        const auto point=pointA+(pointB-pointA)*fraction;
+        const auto index=static_cast<unsigned>(vertices.size());
+        vertices.emplace_back(point.x,point.y,point.z);
+        crossings.emplace(key,index);
+        return index;
+    };
+    const auto triangle=[&](unsigned a,unsigned b,unsigned c,const ProjectionPoint &outward) {
+        const auto origin=projectionPoint(vertices[a]);
+        const auto normal=(projectionPoint(vertices[b])-origin)^(projectionPoint(vertices[c])-origin);
+        if(normal.SquareLength()==0) return true;
+        if(indices.size()>=3000000) return false;
+        if(normal*outward<0) std::swap(b,c);
+        indices.insert(indices.end(),{a,b,c});
+        return true;
+    };
+    constexpr unsigned tetrahedra[6][4]{
+        {0,1,3,7},{0,3,2,7},{0,2,6,7},{0,6,4,7},{0,4,5,7},{0,5,1,7}
+    };
+    for(unsigned z=0;z+1<nz;++z) {
+        for(unsigned y=0;y+1<ny;++y) {
+            for(unsigned x=0;x+1<nx;++x) {
+                const auto base=z*stride+y*width+x;
+                const unsigned cube[]{base,base+1,base+width,base+width+1,
+                                      base+stride,base+stride+1,
+                                      base+stride+width,base+stride+width+1};
+                for(const auto &tet:tetrahedra) {
+                    unsigned inside[4],outside[4],in=0,out=0;
+                    for(auto corner:tet) {
+                        const auto index=cube[corner];
+                        if(values[index]>=threshold) inside[in++]=index;
+                        else outside[out++]=index;
+                    }
+                    if(!in || !out) continue;
+                    const auto outward=position(outside[0])-position(inside[0]);
+                    if(in==2) {
+                        const auto a=crossing(inside[0],outside[0]);
+                        const auto b=crossing(inside[0],outside[1]);
+                        const auto c=crossing(inside[1],outside[1]);
+                        const auto d=crossing(inside[1],outside[0]);
+                        if(!triangle(a,b,c,outward) || !triangle(a,c,d,outward)) return false;
+                    } else {
+                        const auto pivot=in==1 ? inside[0] : outside[0];
+                        const auto *others=in==1 ? outside : inside;
+                        const auto a=crossing(pivot,others[0]);
+                        const auto b=crossing(pivot,others[1]);
+                        const auto c=crossing(pivot,others[2]);
+                        if(!triangle(a,b,c,outward)) return false;
+                    }
+                    if(vertices.size()>1000000) return false;
+                }
+            }
+        }
+    }
+    return makeMesh(destination,vertices,indices);
+}
 CK_DLL_MFUN(model3d_create_implicit_surface) {
     RETURN->v_int=0;
     try {
@@ -3227,79 +3312,132 @@ CK_DLL_MFUN(model3d_create_implicit_surface) {
             values[i]=API->object->array_float_get_idx(field,i);
             if(!coordinate(values[i])) return;
         }
-        const auto width=static_cast<unsigned>(nx),stride=static_cast<unsigned>(nx*ny);
-        const auto position=[&](unsigned index) {
-            return ProjectionPoint(start.x+step.x*(index%width),
-                                   start.y+step.y*((index%stride)/width),
-                                   start.z+step.z*(index/stride));
-        };
-        std::vector<aiVector3D> vertices;
-        std::vector<unsigned> indices;
-        std::unordered_map<uint64_t,unsigned> crossings;
-        const auto crossing=[&](unsigned a,unsigned b) {
-            if(values[a]==threshold) b=a;
-            else if(values[b]==threshold) a=b;
-            const auto key=(static_cast<uint64_t>(std::min(a,b))<<32)|std::max(a,b);
-            const auto found=crossings.find(key);
-            if(found!=crossings.end()) return found->second;
-            const auto pointA=position(a),pointB=position(b);
-            const auto fraction=a==b ? 0.0 : (threshold-values[a])/(values[b]-values[a]);
-            const auto point=pointA+(pointB-pointA)*fraction;
-            const auto index=static_cast<unsigned>(vertices.size());
-            vertices.emplace_back(point.x,point.y,point.z);
-            crossings.emplace(key,index);
-            return index;
-        };
-        const auto triangle=[&](unsigned a,unsigned b,unsigned c,const ProjectionPoint &outward) {
-            const auto origin=projectionPoint(vertices[a]);
-            const auto normal=(projectionPoint(vertices[b])-origin)^(projectionPoint(vertices[c])-origin);
-            if(normal.SquareLength()==0) return true;
-            if(indices.size()>=3000000) return false;
-            if(normal*outward<0) std::swap(b,c);
-            indices.insert(indices.end(),{a,b,c});
-            return true;
-        };
-        constexpr unsigned tetrahedra[6][4]{
-            {0,1,3,7},{0,3,2,7},{0,2,6,7},{0,6,4,7},{0,4,5,7},{0,5,1,7}
-        };
-        for(unsigned z=0;z+1<nz;++z) {
-            for(unsigned y=0;y+1<ny;++y) {
-                for(unsigned x=0;x+1<nx;++x) {
-                    const auto base=z*stride+y*width+x;
-                    const unsigned cube[]{base,base+1,base+width,base+width+1,
-                                          base+stride,base+stride+1,
-                                          base+stride+width,base+stride+width+1};
-                    for(const auto &tet:tetrahedra) {
-                        unsigned inside[4],outside[4],in=0,out=0;
-                        for(auto corner:tet) {
-                            const auto index=cube[corner];
-                            if(values[index]>=threshold) inside[in++]=index;
-                            else outside[out++]=index;
-                        }
-                        if(!in || !out) continue;
-                        const auto outward=position(outside[0])-position(inside[0]);
-                        if(in==2) {
-                            const auto a=crossing(inside[0],outside[0]);
-                            const auto b=crossing(inside[0],outside[1]);
-                            const auto c=crossing(inside[1],outside[1]);
-                            const auto d=crossing(inside[1],outside[0]);
-                            if(!triangle(a,b,c,outward) || !triangle(a,c,d,outward)) return;
-                        } else {
-                            const auto pivot=in==1 ? inside[0] : outside[0];
-                            const auto *others=in==1 ? outside : inside;
-                            const auto a=crossing(pivot,others[0]);
-                            const auto b=crossing(pivot,others[1]);
-                            const auto c=crossing(pivot,others[2]);
-                            if(!triangle(a,b,c,outward)) return;
-                        }
-                        if(vertices.size()>1000000) return;
-                    }
+        RETURN->v_int=makeImplicitSurface(destination,values,nx,ny,nz,
+            ProjectionPoint(start.x,start.y,start.z),ProjectionPoint(step.x,step.y,step.z),threshold);
+    } catch(...) {}
+}
+struct TubeSegment {
+    ProjectionPoint start,end;
+    double startRadius,endRadius;
+};
+
+bool makeTubeSurface(ModelState *destination,const std::vector<TubeSegment> &segments,
+                     double spacing) {
+    if(segments.empty() || !coordinate(spacing) || spacing<=0) return false;
+    ProjectionPoint lower(1e9,1e9,1e9),upper(-1e9,-1e9,-1e9);
+    for(const auto &segment:segments) {
+        const auto radius=std::max(segment.startRadius,segment.endRadius);
+        if(!coordinate(radius) || std::min(segment.startRadius,segment.endRadius)<spacing) return false;
+        for(unsigned axis=0;axis<3;++axis) {
+            lower[axis]=std::min(lower[axis],std::min(segment.start[axis],segment.end[axis])-radius);
+            upper[axis]=std::max(upper[axis],std::max(segment.start[axis],segment.end[axis])+radius);
+        }
+    }
+    std::array<unsigned,3> counts{};
+    size_t sampleCount=1;
+    for(unsigned axis=0;axis<3;++axis) {
+        lower[axis]-=1.5*spacing;
+        const auto intervals=std::ceil((upper[axis]+1.5*spacing-lower[axis])/spacing);
+        if(!coordinate(lower[axis]) || intervals<1 || intervals>=500000 ||
+           !coordinate(lower[axis]+intervals*spacing)) return false;
+        counts[axis]=static_cast<unsigned>(intervals)+1;
+        sampleCount*=counts[axis];
+        if(sampleCount>1000000) return false;
+    }
+    std::vector<double> field(sampleCount,-spacing*spacing);
+    size_t budget=30000000;
+    for(const auto &segment:segments) {
+        std::array<unsigned,3> first{},last{};
+        const auto radius=std::max(segment.startRadius,segment.endRadius)+spacing;
+        for(unsigned axis=0;axis<3;++axis) {
+            const auto low=(std::min(segment.start[axis],segment.end[axis])-radius-lower[axis])/spacing;
+            const auto high=(std::max(segment.start[axis],segment.end[axis])+radius-lower[axis])/spacing;
+            first[axis]=static_cast<unsigned>(std::max(0.0,std::floor(low)));
+            last[axis]=static_cast<unsigned>(std::min(double(counts[axis]-1),std::ceil(high)));
+        }
+        const size_t visits=static_cast<size_t>(last[0]-first[0]+1)*
+                           (last[1]-first[1]+1)*(last[2]-first[2]+1);
+        if(visits>budget) return false;
+        budget-=visits;
+        const auto direction=segment.end-segment.start;
+        const auto length=direction.SquareLength();
+        for(unsigned z=first[2];z<=last[2];++z) {
+            for(unsigned y=first[1];y<=last[1];++y) {
+                for(unsigned x=first[0];x<=last[0];++x) {
+                    const auto delta=lower+ProjectionPoint(x*spacing,y*spacing,z*spacing)-segment.start;
+                    const auto t=length>0 ? std::clamp((delta*direction)/length,0.0,1.0) : 0.0;
+                    const auto width=segment.startRadius+(segment.endRadius-segment.startRadius)*t;
+                    auto &value=field[(z*counts[1]+y)*counts[0]+x];
+                    value=std::max(value,width*width-(delta-direction*t).SquareLength());
                 }
             }
         }
-        RETURN->v_int=makeMesh(destination,vertices,indices);
+    }
+    return makeImplicitSurface(destination,field,counts[0],counts[1],counts[2],
+                               lower,ProjectionPoint(spacing,spacing,spacing),0);
+}
+
+CK_DLL_MFUN(model3d_skin_graph) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        auto vertices=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        auto edges=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto radii=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        const auto spacing=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !vertices || !edges || !radii) return;
+        const auto count=API->object->array_vec3_size(vertices);
+        const auto indexCount=API->object->array_int_size(edges);
+        if(count<1 || count>4096 || indexCount<0 || indexCount>16384 || indexCount%2 ||
+           API->object->array_float_size(radii)!=count) return;
+        std::vector<TubeSegment> segments;
+        segments.reserve(count+indexCount/2);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto point=API->object->array_vec3_get_idx(vertices,i);
+            const auto radius=API->object->array_float_get_idx(radii,i);
+            if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z) ||
+               !coordinate(radius) || radius<=0) return;
+            const ProjectionPoint center(point.x,point.y,point.z);
+            segments.push_back({center,center,radius,radius});
+        }
+        for(t_CKINT i=0;i<indexCount;i+=2) {
+            const auto a=API->object->array_int_get_idx(edges,i);
+            const auto b=API->object->array_int_get_idx(edges,i+1);
+            if(a<0 || b<0 || a>=count || b>=count || a==b) return;
+            const auto first=segments[a],last=segments[b];
+            if((first.start-last.start).SquareLength()==0) return;
+            segments.push_back({first.start,last.start,first.startRadius,last.startRadius});
+        }
+        RETURN->v_int=makeTubeSurface(destination,segments,spacing);
     } catch(...) {}
 }
+
+CK_DLL_MFUN(model3d_wireframe_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto radius=GET_NEXT_FLOAT(ARGS);
+        const auto spacing=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !coordinate(radius) || radius<=0) return;
+        const auto *mesh=meshAt(source,index);
+        std::vector<MeshEdge> edges;
+        if(!mesh || !mesh->mVertices || !collectMeshEdges(mesh,edges) || edges.size()>8192) return;
+        std::vector<TubeSegment> segments;
+        segments.reserve(edges.size());
+        for(const auto &edge:edges) {
+            const auto a=projectionPoint(mesh->mVertices[edge[0]]);
+            const auto b=projectionPoint(mesh->mVertices[edge[1]]);
+            if(!coordinate(a.x) || !coordinate(a.y) || !coordinate(a.z) ||
+               !coordinate(b.x) || !coordinate(b.y) || !coordinate(b.z) ||
+               (a-b).SquareLength()==0) return;
+            segments.push_back({a,b,radius,radius});
+        }
+        RETURN->v_int=makeTubeSurface(destination,segments,spacing);
+    } catch(...) {}
+}
+
 struct ContourEdge {
     PolygonPoint a,b;
     size_t first,last;
@@ -3407,7 +3545,7 @@ bool contourBoundary(const std::vector<unsigned> &indices,std::vector<MeshEdge> 
     }
     for(const auto &entry:edges)
         if(!entry.second.interior) boundary.push_back({entry.second.from,entry.second.to});
-    return !boundary.empty();
+    return true;
 }
 
 void appendContourCaps(std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices,
@@ -3506,7 +3644,7 @@ bool bevelContourMesh(const std::vector<ContourEdge> &edges,ai_real depth,double
     if(!insetContourEdges(edges,radius,inset,levels) ||
        !tessellateContours(inset,std::move(levels),vertices,indices,&precise)) return false;
     std::vector<MeshEdge> boundary;
-    if(!contourBoundary(indices,boundary) ||
+    if(!contourBoundary(indices,boundary) || boundary.empty() ||
        boundary.size()*inset.size()>20000000 ||
        2*indices.size()+6*(2*steps+1)*boundary.size()>3000000 ||
        2*vertices.size()+2*steps*boundary.size()>1000000) return false;
@@ -3638,6 +3776,134 @@ CK_DLL_MFUN(model3d_extrude_contours) {
 }
 CK_DLL_MFUN(model3d_bevel_contours) {
     createContourMesh<true,true>(SELF,ARGS,RETURN,API);
+}
+
+CK_DLL_MFUN(model3d_solidify_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto thickness=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !source || !coordinate(thickness) || thickness<=0) return;
+        const auto *mesh=meshAt(source,index);
+        const auto count=triangulatedFaceCount(mesh);
+        if(count<1 || count>500000 || mesh->mNumVertices>500000 ||
+           mesh->mNumBones || mesh->mNumAnimMeshes) return;
+        std::vector<unsigned> indices;
+        if(!triangleBuffers(*mesh,count,indices)) return;
+        std::vector<MeshEdge> boundary;
+        if(!contourBoundary(indices,boundary) || 2*indices.size()+6*boundary.size()>3000000) return;
+        auto normals=smoothMeshNormals(mesh);
+        if(!normals) return;
+        const auto width=mesh->mNumVertices;
+        std::vector<unsigned> sources;
+        sources.reserve(width);
+        auto positions=std::make_unique<aiVector3D[]>(2*width);
+        for(unsigned i=0;i<width;++i) {
+            const auto outer=projectionPoint(mesh->mVertices[i]);
+            const auto point=outer-projectionPoint(normals[i])*thickness;
+            if(!coordinate(outer.x) || !coordinate(outer.y) || !coordinate(outer.z) ||
+               !coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return;
+            positions[i]=mesh->mVertices[i];
+            positions[i+width]=aiVector3D(point.x,point.y,point.z);
+            if(positions[i]==positions[i+width]) return;
+            sources.push_back(i);
+        }
+        ModelState candidate;
+        if(!copyStaticMesh(candidate,*source,index,true)) return;
+        const auto triangles=indices.size();
+        indices.reserve(2*triangles+6*boundary.size());
+        for(size_t i=0;i<triangles;i+=3) {
+            const auto a=indices[i],b=indices[i+1],c=indices[i+2];
+            const auto u=projectionPoint(positions[b])-projectionPoint(positions[a]);
+            const auto v=projectionPoint(positions[c])-projectionPoint(positions[a]);
+            const auto innerU=projectionPoint(positions[b+width])-projectionPoint(positions[a+width]);
+            const auto innerV=projectionPoint(positions[c+width])-projectionPoint(positions[a+width]);
+            if(((u^v)*(innerU^innerV))<=0) return;
+            indices.insert(indices.end(),{a+width,c+width,b+width});
+        }
+        for(const auto &edge:boundary) {
+            const auto a=edge[0],b=edge[1];
+            indices.insert(indices.end(),{b,a,a+width,b,a+width,b+width});
+        }
+        auto faces=std::make_unique<aiFace[]>(indices.size()/3);
+        for(size_t i=0;i<indices.size();i+=3) {
+            const auto p=projectionPoint(positions[indices[i]]);
+            const auto u=projectionPoint(positions[indices[i+1]])-p;
+            const auto v=projectionPoint(positions[indices[i+2]])-p;
+            if((u^v).SquareLength()==0) return;
+            auto &face=faces[i/3];
+            face.mNumIndices=3;
+            face.mIndices=new unsigned[3]{indices[i],indices[i+1],indices[i+2]};
+        }
+        auto *copy=candidate.generated->mMeshes[0];
+        for(auto &uv:copy->mTextureCoords)
+            replaceVertexData(uv,duplicateVertexData(uv,width,sources));
+        for(auto &colors:copy->mColors)
+            replaceVertexData(colors,duplicateVertexData(colors,width,sources));
+        invalidateNormals(copy);
+        replaceVertexData(copy->mVertices,std::move(positions));
+        replaceVertexData(copy->mFaces,std::move(faces));
+        copy->mNumVertices=2*width;
+        copy->mNumFaces=indices.size()/3;
+        copy->mPrimitiveTypes=aiPrimitiveType_TRIANGLE;
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_build_mesh_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto count=GET_NEXT_INT(ARGS);
+        if(!destination || !source || count<0) return;
+        const auto *mesh=meshAt(source,index);
+        if(!mesh || mesh->mNumBones || mesh->mNumAnimMeshes || count>mesh->mNumFaces) return;
+        ModelState candidate;
+        if(count>0) {
+            if(!copyStaticMesh(candidate,*source,index,true)) return;
+            auto *copy=candidate.generated->mMeshes[0];
+            const auto missing=copy->mNumVertices;
+            std::vector<unsigned> remap(missing,missing),keep;
+            auto faces=std::make_unique<aiFace[]>(count);
+            unsigned types=0;
+            size_t corners=0;
+            for(t_CKINT i=0;i<count;++i) {
+                const auto &original=copy->mFaces[i];
+                auto &face=faces[i];
+                face.mNumIndices=original.mNumIndices;
+                corners+=face.mNumIndices;
+                if(corners>3000000) return;
+                face.mIndices=new unsigned[face.mNumIndices];
+                for(unsigned j=0;j<face.mNumIndices;++j) {
+                    const auto vertex=original.mIndices[j];
+                    if(vertex>=missing) return;
+                    if(remap[vertex]==missing) {
+                        remap[vertex]=keep.size();
+                        keep.push_back(vertex);
+                    }
+                    face.mIndices[j]=remap[vertex];
+                }
+                types|=face.mNumIndices==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+            }
+            for(auto **data:{&copy->mVertices,&copy->mNormals,&copy->mTangents,&copy->mBitangents})
+                replaceVertexData(*data,compactVertexData(*data,keep));
+            for(auto &uv:copy->mTextureCoords)
+                replaceVertexData(uv,compactVertexData(uv,keep));
+            for(auto &colors:copy->mColors)
+                replaceVertexData(colors,compactVertexData(colors,keep));
+            replaceVertexData(copy->mFaces,std::move(faces));
+            copy->mNumVertices=keep.size();
+            copy->mNumFaces=count;
+            copy->mPrimitiveTypes=types;
+        }
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
 }
 
 CK_DLL_MFUN(model3d_transform_mesh) {
@@ -5610,6 +5876,31 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"vec3","axisDirection");
     QUERY->add_arg(QUERY,"float","angle");
     QUERY->add_arg(QUERY,"int","segments");
+    QUERY->add_mfun(QUERY,model3d_screw_profile,"int","screwProfile");
+    QUERY->add_arg(QUERY,"vec3[]","profile");
+    QUERY->add_arg(QUERY,"vec3","axisOrigin");
+    QUERY->add_arg(QUERY,"vec3","axisDirection");
+    QUERY->add_arg(QUERY,"float","angle");
+    QUERY->add_arg(QUERY,"int","segments");
+    QUERY->add_arg(QUERY,"float","rise");
+    QUERY->add_mfun(QUERY,model3d_solidify_from,"int","solidifyFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float","thickness");
+    QUERY->add_mfun(QUERY,model3d_skin_graph,"int","skinGraph");
+    QUERY->add_arg(QUERY,"vec3[]","vertices");
+    QUERY->add_arg(QUERY,"int[]","edgePairs");
+    QUERY->add_arg(QUERY,"float[]","radii");
+    QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,model3d_wireframe_from,"int","wireframeFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,model3d_build_mesh_from,"int","buildMeshFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","faceCount");
     QUERY->add_mfun(QUERY,model3d_create_implicit_surface,"int","createImplicitSurface");
     QUERY->add_arg(QUERY,"float[]","field");
     QUERY->add_arg(QUERY,"int","width");
