@@ -235,6 +235,17 @@ intervals. Provide one weight in `[1e-9, 1e9]` per point and
 All three methods include both endpoints. Size the output `vec3[]` to
 2–65,536 samples. A failed call returns 0 and preserves the output.
 
+`ModelIO.roundPolyline(controls, setback, segments, samples)` rounds
+the interior corners of an open 3D polyline with quadratic Bézier arcs.
+The setback is measured along each incident edge. Adjacent setbacks
+must leave a positive length between arcs. For 1–64 segments per corner,
+size the output to `2 + (controls.size()-2) * (segments+1)` samples.
+`extrudeProfile(profile, offset)` creates a closed mesh from a simple
+planar contour and an offset with a nonzero normal component. The
+contour closes implicitly and may repeat its first point at the end.
+The operation uses the existing face extrusion to build the side quads
+and cap. Failures preserve the output array or destination mesh.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles

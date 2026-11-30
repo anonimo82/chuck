@@ -18972,7 +18972,29 @@ check(!ModelIO.sampleNurbs(arc,[1.0,0.0,1.0],[0.0,0.0,0.0,1.0,1.0,1.0],2,curveSa
       !ModelIO.sampleBezier(arc,curveSamples) &&
       !ModelIO.samplePolyline([@(0.0,0.0,0.0),@(0.0,0.0,0.0)],curveSamples) &&
       Math.fabs(curveSamples[1].x-2.0/3.0)<0.000001);
-""", 148, path)
+vec3 rounded[5];
+[@(0.0,0.0,0.0),@(2.0,0.0,0.0),@(2.0,0.0,2.0)] @=> vec3 bend[];
+check(ModelIO.roundPolyline(bend,0.5,2,rounded) &&
+      rounded[0].x==0.0 && rounded[1].x==1.5 && rounded[2].x==1.875 &&
+      rounded[2].z==0.125 && rounded[3].z==0.5 && rounded[4].z==2.0);
+check(!ModelIO.roundPolyline(bend,2.0,2,rounded) &&
+      !ModelIO.roundPolyline(bend,0.5,1,rounded) &&
+      !ModelIO.roundPolyline([@(0.0,0.0,0.0),@(2.0,0.0,0.0),@(1.0,0.0,0.0)],0.25,2,rounded) &&
+      rounded[2].z==0.125);
+Model3D profileSolid;
+[@(0.0,0.0,0.0),@(2.0,0.0,0.0),@(2.0,2.0,0.0),@(0.0,2.0,0.0),@(0.0,0.0,0.0)]
+    @=> vec3 closedProfile[];
+check(profileSolid.extrudeProfile(closedProfile,@(0.5,0.0,-1.0)) &&
+      profileSolid.meshVertices(0)==8 && profileSolid.faces(0)==6 && profileSolid.edges(0)==12);
+check(!profileSolid.extrudeProfile(closedProfile,@(1.0,0.0,0.0)) &&
+      !profileSolid.extrudeProfile([@(0.0,0.0,0.0),@(2.0,0.0,0.0),@(2.0,2.0,1.0),@(0.0,2.0,0.0)],
+        @(0.0,0.0,1.0)) && profileSolid.faces(0)==6);
+check(profileSolid.triangulateMesh(0) && Math.fabs(enclosedVolume(profileSolid)-4.0)<0.0001);
+check(profileSolid.extrudeProfile(
+      [@(0.0,0.0,0.0),@(2.0,0.0,0.0),@(2.0,2.0,0.0),@(0.75,1.0,0.0),@(0.0,2.0,0.0)],
+      @(0.0,0.0,2.0)) && profileSolid.faces(0)==7 &&
+      profileSolid.faceSize(0,0)==5 && profileSolid.meshVertices(0)==10);
+""", 154, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
