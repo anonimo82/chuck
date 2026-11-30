@@ -19710,7 +19710,7 @@ check(rig.setBonePose(0,0,1.0,0.0,0.0,0.0,0.0,0.0) &&
       rig.vertexAt(0,0,0)==0.0 && rig.resetPose(0));
 check(rig.addAnimation(0,"travel",[0.0,1.0],
       [0.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0,
-       2.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0])==0 &&
+       2.0,0.0,0.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0,0.0,90.0])==0 &&
       rig.addAnimation(0,"hold",[0.0,1.0],
       [10.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0,
        10.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0])==1);
@@ -19721,7 +19721,21 @@ check(schedule.apply(rig,0.25,0.5) && rig.exportPosedVertices(0,rigPose) && rigP
 check(schedule.apply(rig,1.25,0.5) && rig.exportPosedVertices(0,rigPose) && rigPose[0]==5.25);
 check(schedule.apply(rig,2.5,0.5) && rig.exportPosedVertices(0,rigPose) && rigPose[0]==0.5 &&
       !schedule.apply(rig,3.0,0.5) && rig.exportPosedVertices(0,rigPose) && rigPose[0]==0.5);
-""", 7, path)
+rig.boneNodeIndex(0,0) => int bvhRoot;
+check(bvhRoot>=0 && rig.saveBvh(bvhRoot,0,4.0,"rig-motion.bvh") &&
+      !rig.saveBvh(bvhRoot,0,4.0,"rig-motion.bvh"));
+Model3D bvhMotion;
+float bvhMatrix[16];
+check(bvhMotion.load("rig-motion.bvh") && bvhMotion.animations()==1 &&
+      bvhMotion.nodes()>=2 && bvhMotion.sampleAnimation(0,0.5,0) &&
+      bvhMotion.exportNodeLocalMatrix(0,bvhMatrix) && Math.fabs(bvhMatrix[3]-1.0)<0.0001);
+check(bvhMotion.nodeParent(1)==0 && bvhMotion.exportNodeLocalMatrix(1,bvhMatrix) &&
+      Math.fabs(bvhMatrix[0]-Math.sqrt(0.5))<0.0001 && Math.fabs(bvhMatrix[7]-0.5)<0.0001);
+Model3D reusableMotion;
+check(reusableMotion.copyFrom(bvhMotion) && reusableMotion.sampleAnimation(0,0.75,0) &&
+      reusableMotion.exportNodeLocalMatrix(0,bvhMatrix) && Math.fabs(bvhMatrix[3]-1.5)<0.0001 &&
+      bvhMotion.exportNodeLocalMatrix(0,bvhMatrix) && Math.fabs(bvhMatrix[3]-1.0)<0.0001);
+""", 11, path)
         shapes_source = HERE / "model" / "ModelShapeKeys.ck"
         (path / shapes_source.name).write_bytes(shapes_source.read_bytes())
         run("model", """

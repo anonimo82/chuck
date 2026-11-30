@@ -300,6 +300,15 @@ boneParent(mesh,bone) returns parent bone index, -1 for scene-root parent, -2 fo
 
 ## Skeletal animation clips
 
+Load BVH motion through `Model3D.load` and sample its node animation with
+`sampleAnimation`. `saveBvh(rootNode, clip, fps, path)` exports a
+joint subtree and resamples its clip to a regular 1–240 FPS grid.
+It writes local translation and Z/Y/X rotations for each joint,
+using zero static offsets and zero-length End Sites. The clip must
+have unit scale, and joint names must be distinct BVH tokens. The
+destination must be a new .bvh file. Store reusable clips in ChucK
+collections, and use `copyFrom` for independent playback instances.
+
 The ChucK adapters `ModelCurveDriver.ck`, `ModelClipSchedule.ck`, and
 `ModelShapeKeys.ck` compose the existing animation and mesh APIs.
 

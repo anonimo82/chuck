@@ -16,6 +16,8 @@
 #include <memory>
 #include <map>
 #include <random>
+#include <sstream>
+#include <iomanip>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -42,12 +44,14 @@ bool supportedInput(const std::string &path) {
     return ext == ".obj" || ext == ".fbx" || ext == ".gltf" ||
            ext == ".glb" || ext == ".dae" || ext == ".stl" ||
            ext == ".ply" || ext == ".3ds" || ext == ".off" ||
-           ext == ".x3d";
+           ext == ".x3d" || ext == ".bvh";
 }
 const aiScene *load(Assimp::Importer &importer, const std::string &path) {
     if(!supportedInput(path) || !fs::is_regular_file(fs::path(path))) return nullptr;
     const auto *scene = importer.ReadFile(path, aiProcess_ValidateDataStructure);
-    return scene && scene->mRootNode && !(scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)
+    return scene && scene->mRootNode &&
+           (!(scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) ||
+            (extension(path)==".bvh" && scene->mNumAnimations>0))
         ? scene : nullptr;
 }
 std::string exportId(const std::string &path) {
@@ -6127,6 +6131,92 @@ CK_DLL_MFUN(model3d_sample_animation) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_save_bvh) {
+    RETURN->v_int=0;
+    try {
+        auto *state=modelState(SELF,API);
+        const auto rootIndex=GET_NEXT_INT(ARGS),clip=GET_NEXT_INT(ARGS);
+        const auto fps=GET_NEXT_FLOAT(ARGS);
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto *animation=animationAt(state,clip);
+        if(!animation || !(fps>=1 && fps<=240) || path.find('\0')!=std::string::npos ||
+           extension(path)!=".bvh" || !(animation->mTicksPerSecond>0)) return;
+        const double seconds=animation->mDuration/animation->mTicksPerSecond;
+        const double intervals=std::ceil(seconds*fps);
+        if(!(intervals>=1 && intervals<10000)) return;
+        const auto frames=static_cast<unsigned>(intervals)+1;
+        std::vector<SceneNodeEntry> nodes;
+        if(!sceneNodes(state,nodes) || !nodeIndex(nodes,rootIndex)) return;
+        std::ostringstream data;
+        data.imbue(std::locale::classic());
+        data<<std::setprecision(10)<<"HIERARCHY\n";
+        std::vector<const aiNode*> joints;
+        std::unordered_set<std::string> names;
+        const auto hierarchy=[&](auto &&self,const aiNode *node,unsigned level) -> bool {
+            std::string name=node->mName.C_Str();
+            if(level>64 || joints.size()>=256 || name.empty() || !names.insert(name).second ||
+               !std::all_of(name.begin(),name.end(),[](unsigned char c) {
+                   return std::isalnum(c) || c=='_' || c=='-' || c=='.';
+               })) return false;
+            joints.push_back(node);
+            const std::string tab(2*level,' ');
+            data<<tab<<(level ? "JOINT " : "ROOT ")<<name<<"\n"<<tab<<"{\n"
+                <<tab<<"  OFFSET 0 0 0\n"
+                <<tab<<"  CHANNELS 6 Xposition Yposition Zposition Zrotation Yrotation Xrotation\n";
+            if(!node->mNumChildren) data<<tab<<"  End Site\n"<<tab<<"  {\n"
+                                         <<tab<<"    OFFSET 0 0 0\n"<<tab<<"  }\n";
+            for(unsigned i=0;i<node->mNumChildren;++i)
+                if(!self(self,node->mChildren[i],level+1)) return false;
+            data<<tab<<"}\n";
+            return bool(data);
+        };
+        if(!hierarchy(hierarchy,nodes[rootIndex].node,0) || frames*joints.size()>1000000) return;
+        data<<"MOTION\nFrames: "<<frames<<"\nFrame Time: "<<1.0/fps<<"\n";
+        const double degrees=180.0/std::acos(-1.0);
+        for(unsigned frame=0;frame<frames;++frame) {
+            ClipPose pose;
+            if(!evaluateClip(state,clip,frame/fps,0,pose)) return;
+            bool animated=false;
+            for(const auto *joint:joints) {
+                LocalTRS local;
+                const auto found=pose.find(joint);
+                if(found==pose.end()) {
+                    if(!finiteMatrix(joint->mTransformation)) return;
+                    joint->mTransformation.Decompose(local.scale,local.rotation,local.position);
+                } else {
+                    local=found->second;
+                    animated=true;
+                }
+                if(!validQuaternion(local.rotation) ||
+                   !(std::abs(local.scale.x-1)<1e-5 && std::abs(local.scale.y-1)<1e-5 &&
+                     std::abs(local.scale.z-1)<1e-5) ||
+                   !validDeformPoint(projectionPoint(local.position))) return;
+                local.rotation.Normalize();
+                const auto rotation=local.rotation.GetMatrix();
+                const double pitch=std::asin(std::clamp(-double(rotation.c1),-1.0,1.0));
+                const bool singular=std::abs(rotation.c1)>=1-1e-7;
+                const double yaw=singular ? std::atan2(-rotation.a2,rotation.b2)
+                                          : std::atan2(rotation.b1,rotation.a1);
+                const double roll=singular ? 0 : std::atan2(rotation.c2,rotation.c3);
+                data<<local.position.x<<' '<<local.position.y<<' '<<local.position.z<<' '
+                    <<yaw*degrees<<' '<<pitch*degrees<<' '<<roll*degrees<<' ';
+            }
+            if(!animated || !data) return;
+            data<<'\n';
+        }
+        const auto payload=data.str();
+        auto *file=mediaio::openNew(path.c_str());
+        if(!file) return;
+        const bool written=std::fwrite(payload.data(),1,payload.size(),file)==payload.size();
+        const bool closed=std::fclose(file)==0;
+        if(!written || !closed) {
+            std::error_code error;
+            fs::remove(path,error);
+            return;
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 // Blend local TRS, never already-skinned positions or matrix coefficients.
 // Require matching channel sets so missing tracks cannot depend on prior pose.
 CK_DLL_MFUN(model3d_blend_animations) {
@@ -7325,5 +7415,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","seconds");
     QUERY->add_arg(QUERY,"int","loop");
+    QUERY->add_mfun(QUERY,model3d_save_bvh,"int","saveBvh");
+    QUERY->add_arg(QUERY,"int","rootNode");
+    QUERY->add_arg(QUERY,"int","clip");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"string","path");
     return QUERY->end_class(QUERY);
 }
