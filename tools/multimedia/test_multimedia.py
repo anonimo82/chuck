@@ -19189,7 +19189,22 @@ glyphMesh.faces(0) => int extrudedFaces;
 check(!glyphMesh.extrudeContours(contourXY,contourSizes,0.0) &&
       !glyphMesh.extrudeContours(contourXY,contourSizes,-1.0) &&
       glyphMesh.faces(0)==extrudedFaces);
-""", 15, path)
+[0.0,0.0,6.0,0.0,6.0,6.0,0.0,6.0,
+ 2.0,2.0,4.0,2.0,4.0,4.0,2.0,4.0] @=> float bevelXY[];
+check(contourSolid.bevelContours(bevelXY,[4,4],3.0,0.5,1,0.0) &&
+      3*contourSolid.faces(0)==2*contourSolid.edges(0) &&
+      contourSolid.meshVertices(0)-contourSolid.edges(0)+contourSolid.faces(0)==0);
+contourSolid.faces(0) => int bevelFaces;
+check(contourSolid.bevelContours(bevelXY,[4,4],3.0,0.5,3,1.0) &&
+      contourSolid.faces(0)>bevelFaces && 3*contourSolid.faces(0)==2*contourSolid.edges(0));
+contourSolid.faces(0) => bevelFaces;
+check(!contourSolid.bevelContours(bevelXY,[4,4],3.0,1.1,3,0.5) &&
+      !contourSolid.bevelContours(bevelXY,[4,4],3.0,0.5,0,0.5) &&
+      contourSolid.faces(0)==bevelFaces);
+check(glyphMesh.bevelContours(contourXY,contourSizes,6.0,0.1,2,0.5) &&
+      3*glyphMesh.faces(0)==2*glyphMesh.edges(0) &&
+      glyphMesh.meshVertices(0)-glyphMesh.edges(0)+glyphMesh.faces(0)==0);
+""", 19, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
