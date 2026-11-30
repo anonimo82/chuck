@@ -634,6 +634,29 @@ ChuGL's existing PBR material with `bind`, and samples a raster channel
 at mesh UVs to deform a snapshot with `displace`. Displacement uses
 nearest-pixel sampling, a caller direction and signed strength.
 
+## ChuGL lighting and camera workflows
+
+Use the native point, directional and spot lights and `GScene.ambient`
+for scene lighting. `ModelSceneOptics.areaGrid` approximates a rectangular
+emitter with point lights. It returns a root that you can position in
+the scene, with total intensity divided over the grid.
+
+`ModelSceneOptics.perspective` computes vertical FOV from sensor height
+and focal length in matching units. `orthographic` sets the view height.
+Both configure near and far clip planes.
+
+`panorama` composes six square 90° raster views taken at the same
+position. Supply views in order +X, -X, +Y, -Y, +Z, -Z. Use +Y up on
+horizontal views, -Z up for the +Y view, and +Z up for the -Y view.
+The equirectangular result uses nearest-pixel sampling and faces +Z
+at the center. Render the source views with ChuGL.
+
+`depthOfField` applies a depth-driven raster aperture blur to a
+captured image. Supply one scene depth per pixel and a focus depth.
+The absolute distance from focus divided by spread controls the blur
+radius. This is a post-process approximation with a caller-supplied
+depth field.
+
 ## Geometric distribution
 
 - `ModelIO.sampleBoxPlacements(minimum, maximum, seed, minimumDistance, positions)`

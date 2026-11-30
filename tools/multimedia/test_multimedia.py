@@ -19654,7 +19654,11 @@ check(!cutAtlas.uvSeamsFrom(atlas,0,[1,3]) && cutAtlas.meshVertices(0)==6 &&
 check(ModelUVLayout.unwrap(cutAtlas,atlas,0,[0,2],pi/2.0,0,localFrame,0.1) &&
       cutAtlas.meshVertices(0)==6 && cutAtlas.exportUV(0,atlasUV) && atlasUV[6]>0.5);
 """, 11, path)
-        run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10, "chugl_model_texture_maps_test.ck": 4})
+        run_chugl_probes(path, {
+            "chugl_model_polygon_test.ck": 10,
+            "chugl_model_texture_maps_test.ck": 4,
+            "chugl_model_scene_optics_test.ck": 6,
+        })
 
 
 if __name__ == "__main__":
