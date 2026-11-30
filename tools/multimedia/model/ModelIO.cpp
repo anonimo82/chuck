@@ -1433,6 +1433,95 @@ CK_DLL_MFUN(model3d_bridge_loops) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+namespace {
+template<class T>
+std::unique_ptr<T[]> subdivideVertexData(const T *data,unsigned count,
+                                         const std::vector<MeshEdge> &edges) {
+    if(!data) return {};
+    auto next=std::make_unique<T[]>(count+edges.size());
+    std::copy_n(data,count,next.get());
+    for(size_t i=0;i<edges.size();++i)
+        next[count+i]=data[edges[i][0]]*0.5f+data[edges[i][1]]*0.5f;
+    return next;
+}
+bool rewriteTriangles(ModelState *p,t_CKINT mesh,bool subdivide) {
+    auto *m=editableMesh(p,mesh);
+    const auto count=triangulatedFaceCount(m);
+    if(count<0 || (subdivide && (m->mNumBones || m->mNumAnimMeshes))) return false;
+    size_t faceCount=static_cast<size_t>(count)*(subdivide ? 4 : 1);
+    size_t sceneFaces=faceCount,sceneVertices=0;
+    for(unsigned i=0;i<p->generated->mNumMeshes;++i) {
+        auto *other=p->generated->mMeshes[i];
+        if(other!=m) sceneFaces+=other->mNumFaces;
+        sceneVertices+=other->mNumVertices;
+    }
+    if(sceneFaces>1000000 || sceneVertices>1000000) return false;
+
+    std::vector<unsigned> triangles;
+    if(!triangleBuffers(*m,count,triangles)) return false;
+    const auto vertices=m->mNumVertices;
+    std::vector<MeshEdge> edges;
+    if(subdivide) {
+        std::unordered_map<uint64_t,unsigned> midpoints;
+        const auto midpoint=[&](unsigned a,unsigned b) {
+            const auto lo=std::min(a,b),hi=std::max(a,b);
+            const auto key=(uint64_t(lo)<<32)|hi;
+            const auto index=vertices+static_cast<unsigned>(edges.size());
+            const auto result=midpoints.try_emplace(key,index);
+            if(result.second) edges.push_back({lo,hi});
+            return result.first->second;
+        };
+        std::vector<unsigned> next;
+        next.reserve(3*faceCount);
+        for(size_t i=0;i<triangles.size();i+=3) {
+            const auto a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+            if(a==b || b==c || c==a) return false;
+            const auto ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+            if(sceneVertices+edges.size()>1000000) return false;
+            next.insert(next.end(),{a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca});
+        }
+        triangles.swap(next);
+    }
+    auto faces=std::make_unique<aiFace[]>(faceCount);
+    for(size_t i=0;i<faceCount;++i) {
+        faces[i].mIndices=new unsigned[3]{triangles[3*i],triangles[3*i+1],triangles[3*i+2]};
+        faces[i].mNumIndices=3;
+    }
+    if(subdivide) {
+        auto positions=subdivideVertexData(m->mVertices,vertices,edges);
+        std::array<std::unique_ptr<aiVector3D[]>,AI_MAX_NUMBER_OF_TEXTURECOORDS> uv;
+        std::array<std::unique_ptr<aiColor4D[]>,AI_MAX_NUMBER_OF_COLOR_SETS> colors;
+        for(size_t i=0;i<uv.size();++i)
+            uv[i]=subdivideVertexData(m->mTextureCoords[i],vertices,edges);
+        for(size_t i=0;i<colors.size();++i)
+            colors[i]=subdivideVertexData(m->mColors[i],vertices,edges);
+        replaceVertexData(m->mVertices,std::move(positions));
+        for(size_t i=0;i<uv.size();++i)
+            replaceVertexData(m->mTextureCoords[i],std::move(uv[i]));
+        for(size_t i=0;i<colors.size();++i)
+            replaceVertexData(m->mColors[i],std::move(colors[i]));
+        m->mNumVertices+=static_cast<unsigned>(edges.size());
+        invalidateNormals(m);
+    }
+    delete[] m->mFaces;
+    m->mFaces=faces.release();
+    m->mNumFaces=static_cast<unsigned>(faceCount);
+    m->mPrimitiveTypes=aiPrimitiveType_TRIANGLE;
+    return true;
+}
+}
+CK_DLL_MFUN(model3d_triangulate_mesh) {
+    RETURN->v_int=0;
+    try {
+        RETURN->v_int=rewriteTriangles(modelState(SELF,API),GET_NEXT_INT(ARGS),false);
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_subdivide_mesh) {
+    RETURN->v_int=0;
+    try {
+        RETURN->v_int=rewriteTriangles(modelState(SELF,API),GET_NEXT_INT(ARGS),true);
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3267,6 +3356,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int[]","startLoop");
     QUERY->add_arg(QUERY,"int[]","endLoop");
+    QUERY->add_mfun(QUERY,model3d_triangulate_mesh,"int","triangulateMesh");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_subdivide_mesh,"int","subdivideMesh");
+    QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");

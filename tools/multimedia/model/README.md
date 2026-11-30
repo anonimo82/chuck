@@ -129,6 +129,15 @@ and requires simple planar quads. It returns 1 on success and invalidates
 cached normals and tangents. It returns 0 on failure and leaves the mesh
 unchanged.
 
+`triangulateMesh(mesh)` replaces the faces of a generated mesh with
+triangles using the same tessellation as `exportTriangulatedIndices`.
+Existing vertex indices and attributes are retained.
+`subdivideMesh(mesh)` tessellates a generated unskinned mesh and divides
+each triangle into four, sharing the midpoint of each indexed edge with
+adjacent triangles. It interpolates UVs and colors at the midpoints and
+invalidates normals and tangents. Both methods return 1 on success and
+return 0 without changing the mesh on failure.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
