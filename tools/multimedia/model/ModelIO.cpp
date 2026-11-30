@@ -16,6 +16,8 @@
 #include <memory>
 #include <map>
 #include <random>
+#include <sstream>
+#include <iomanip>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -42,12 +44,14 @@ bool supportedInput(const std::string &path) {
     return ext == ".obj" || ext == ".fbx" || ext == ".gltf" ||
            ext == ".glb" || ext == ".dae" || ext == ".stl" ||
            ext == ".ply" || ext == ".3ds" || ext == ".off" ||
-           ext == ".x3d";
+           ext == ".x3d" || ext == ".bvh";
 }
 const aiScene *load(Assimp::Importer &importer, const std::string &path) {
     if(!supportedInput(path) || !fs::is_regular_file(fs::path(path))) return nullptr;
     const auto *scene = importer.ReadFile(path, aiProcess_ValidateDataStructure);
-    return scene && scene->mRootNode && !(scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)
+    return scene && scene->mRootNode &&
+           (!(scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) ||
+            (extension(path)==".bvh" && scene->mNumAnimations>0))
         ? scene : nullptr;
 }
 std::string exportId(const std::string &path) {
@@ -4461,12 +4465,23 @@ CK_DLL_MFUN(model_vertex_placements) {
     } catch(...) {}
 }
 
+namespace {
+bool copyModel(ModelState &destination,const ModelState &source);
+}
+
 template<class Deform>
-bool deformStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index,
-                      Deform deform) {
+bool deformMesh(ModelState &destination,const ModelState &source,t_CKINT index,
+                Deform deform,bool allowSkin=false) {
     ModelState candidate;
-    if(!copyStaticMesh(candidate,source,index,true)) return false;
-    auto *mesh=candidate.generated->mMeshes[0];
+    const auto *original=meshAt(&source,index);
+    if(!original) return false;
+    const bool skinned=allowSkin && original->HasBones();
+    if(skinned) {
+        // Keep the hierarchy and animation channels for subsequent skin evaluation.
+        if(original->mNumAnimMeshes || !original->mVertices ||
+           original->mNumVertices>1000000 || !copyModel(candidate,source)) return false;
+    } else if(!copyStaticMesh(candidate,source,index,true)) return false;
+    auto *mesh=candidate.scene->mMeshes[skinned ? index : 0];
     for(unsigned i=0;i<mesh->mNumVertices;++i) {
         auto point=projectionPoint(mesh->mVertices[i]);
         if(!validDeformPoint(point) || !deform(i,point) || !validDeformPoint(point)) return false;
@@ -4475,6 +4490,12 @@ bool deformStaticMesh(ModelState &destination,const ModelState &source,t_CKINT i
     invalidateNormals(mesh);
     destination=std::move(candidate);
     return true;
+}
+
+template<class Deform>
+bool deformStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index,
+                      Deform deform) {
+    return deformMesh(destination,source,index,deform);
 }
 
 CK_DLL_MFUN(model3d_deform_axial_from) {
@@ -4577,13 +4598,13 @@ CK_DLL_MFUN(model3d_displace_from) {
         const auto *mesh=meshAt(source,index);
         if(!destination || !mesh || !offsets || !coordinate(strength) ||
            API->object->array_vec3_size(offsets)!=mesh->mNumVertices) return;
-        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
+        RETURN->v_int=deformMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
             const auto value=API->object->array_vec3_get_idx(offsets,i);
             const ProjectionPoint offset(value.x,value.y,value.z);
             if(!validDeformPoint(offset)) return false;
             p+=offset*strength;
             return true;
-        });
+        },true);
     } catch(...) {}
 }
 
@@ -5645,6 +5666,35 @@ CK_DLL_MFUN(model3d_copy_from) {
         if(source && copyModel(*destination,*source)) RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_remove_mesh) {
+    RETURN->v_int=0;
+    try {
+        auto *state=modelState(SELF,API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto *mesh=meshAt(state,index);
+        if(!mesh || !state->generated || mesh->HasBones() ||
+           mesh->mNumAnimMeshes || state->generated->mNumAnimations) return;
+
+        std::vector<SceneNodeEntry> nodes;
+        if(!sceneNodes(state,nodes)) return;
+        auto *scene=state->generated.get();
+        const auto removed=static_cast<unsigned>(index);
+        for(const auto &entry:nodes) {
+            auto *node=const_cast<aiNode *>(entry.node);
+            unsigned kept=0;
+            for(unsigned i=0;i<node->mNumMeshes;++i) {
+                const auto ref=node->mMeshes[i];
+                if(ref!=removed) node->mMeshes[kept++]=ref-(ref>removed);
+            }
+            node->mNumMeshes=kept;
+        }
+        delete scene->mMeshes[removed];
+        std::move(scene->mMeshes+removed+1,scene->mMeshes+scene->mNumMeshes,
+                  scene->mMeshes+removed);
+        scene->mMeshes[--scene->mNumMeshes]=nullptr;
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_node_count) {
     RETURN->v_int=-1;
     try {
@@ -5843,6 +5893,69 @@ CK_DLL_MFUN(model3d_reset_pose) {
     for(unsigned b=0;b<m->mNumBones;++b) if(!skinNode(p,mesh,b)) return;
     for(unsigned b=0;b<m->mNumBones;++b) skinNode(p,mesh,b)->mTransformation=aiMatrix4x4();
     RETURN->v_int=1;
+}
+CK_DLL_MFUN(model3d_solve_ik) {
+    RETURN->v_int=0;
+    try {
+        auto *state=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS), root=GET_NEXT_INT(ARGS), tip=GET_NEXT_INT(ARGS);
+        const auto goal=GET_NEXT_VEC3(ARGS);
+        const auto iterations=GET_NEXT_INT(ARGS);
+        const auto tolerance=GET_NEXT_FLOAT(ARGS);
+        if(!state || !state->generated || root==tip || iterations<1 || iterations>256 ||
+           !coordinate(goal.x) || !coordinate(goal.y) || !coordinate(goal.z) ||
+           !(tolerance>=1e-6 && tolerance<=1.0)) return;
+        auto *first=skinNode(state,mesh,root);
+        auto *last=skinNode(state,mesh,tip);
+        if(!first || !last) return;
+
+        struct Joint { aiNode *node; aiMatrix4x4 local, world; };
+        std::vector<Joint> chain;
+        for(auto *node=last;node && chain.size()<64;node=node->mParent) {
+            chain.push_back({node,node->mTransformation,{}});
+            if(node==first) break;
+        }
+        if(chain.back().node!=first) return;
+        std::reverse(chain.begin(),chain.end());
+        aiMatrix4x4 parent;
+        if(!skinWorld(state,first->mParent,parent)) return;
+        auto update=[&](size_t start) {
+            for(size_t i=start;i<chain.size();++i)
+                chain[i].world=(i ? chain[i-1].world : parent)*chain[i].local;
+        };
+        update(0);
+        const aiVector3D target(goal.x,goal.y,goal.z);
+        const auto position=[](const aiMatrix4x4 &m) { return aiVector3D(m.a4,m.b4,m.c4); };
+        const auto reached=[&] {
+            return (position(chain.back().world)-target).SquareLength()<=tolerance*tolerance;
+        };
+        for(t_CKINT pass=0;pass<iterations && !reached();++pass) {
+            for(size_t i=chain.size()-1;i-- > 0 && !reached();) {
+                auto inverse=chain[i].world;
+                if(std::abs(inverse.Determinant())<1e-8) return;
+                inverse.Inverse();
+                auto current=inverse*position(chain.back().world);
+                auto desired=inverse*target;
+                if(current.SquareLength()<1e-14 || desired.SquareLength()<1e-14) continue;
+                current.Normalize(); desired.Normalize();
+                const auto cosine=std::clamp(current*desired,ai_real(-1),ai_real(1));
+                auto axis=current^desired;
+                const auto sine=axis.Length();
+                if(sine<1e-8) {
+                    if(cosine>=0) continue;
+                    axis=current^(std::abs(current.x)<0.8 ? aiVector3D(1,0,0) : aiVector3D(0,1,0));
+                }
+                aiMatrix4x4 turn;
+                aiMatrix4x4::Rotation(std::atan2(sine,cosine),axis.Normalize(),turn);
+                chain[i].local=chain[i].local*turn;
+                if(!finiteMatrix(chain[i].local)) return;
+                update(i);
+            }
+        }
+        if(!reached()) return;
+        for(const auto &joint:chain) joint.node->mTransformation=joint.local;
+        RETURN->v_int=1;
+    } catch(...) {}
 }
 namespace {
 // One traversal of the skin weights and joint transforms, for either or both
@@ -6124,6 +6237,92 @@ CK_DLL_MFUN(model3d_sample_animation) {
         for(const auto &item:pose) next.emplace(item.first,composeTRS(item.second));
         applyClip(p,next);
         p->playback=ModelState::Playback{};
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_save_bvh) {
+    RETURN->v_int=0;
+    try {
+        auto *state=modelState(SELF,API);
+        const auto rootIndex=GET_NEXT_INT(ARGS),clip=GET_NEXT_INT(ARGS);
+        const auto fps=GET_NEXT_FLOAT(ARGS);
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto *animation=animationAt(state,clip);
+        if(!animation || !(fps>=1 && fps<=240) || path.find('\0')!=std::string::npos ||
+           extension(path)!=".bvh" || !(animation->mTicksPerSecond>0)) return;
+        const double seconds=animation->mDuration/animation->mTicksPerSecond;
+        const double intervals=std::ceil(seconds*fps);
+        if(!(intervals>=1 && intervals<10000)) return;
+        const auto frames=static_cast<unsigned>(intervals)+1;
+        std::vector<SceneNodeEntry> nodes;
+        if(!sceneNodes(state,nodes) || !nodeIndex(nodes,rootIndex)) return;
+        std::ostringstream data;
+        data.imbue(std::locale::classic());
+        data<<std::setprecision(10)<<"HIERARCHY\n";
+        std::vector<const aiNode*> joints;
+        std::unordered_set<std::string> names;
+        const auto hierarchy=[&](auto &&self,const aiNode *node,unsigned level) -> bool {
+            std::string name=node->mName.C_Str();
+            if(level>64 || joints.size()>=256 || name.empty() || !names.insert(name).second ||
+               !std::all_of(name.begin(),name.end(),[](unsigned char c) {
+                   return std::isalnum(c) || c=='_' || c=='-' || c=='.';
+               })) return false;
+            joints.push_back(node);
+            const std::string tab(2*level,' ');
+            data<<tab<<(level ? "JOINT " : "ROOT ")<<name<<"\n"<<tab<<"{\n"
+                <<tab<<"  OFFSET 0 0 0\n"
+                <<tab<<"  CHANNELS 6 Xposition Yposition Zposition Zrotation Yrotation Xrotation\n";
+            if(!node->mNumChildren) data<<tab<<"  End Site\n"<<tab<<"  {\n"
+                                         <<tab<<"    OFFSET 0 0 0\n"<<tab<<"  }\n";
+            for(unsigned i=0;i<node->mNumChildren;++i)
+                if(!self(self,node->mChildren[i],level+1)) return false;
+            data<<tab<<"}\n";
+            return bool(data);
+        };
+        if(!hierarchy(hierarchy,nodes[rootIndex].node,0) || frames*joints.size()>1000000) return;
+        data<<"MOTION\nFrames: "<<frames<<"\nFrame Time: "<<1.0/fps<<"\n";
+        const double degrees=180.0/std::acos(-1.0);
+        for(unsigned frame=0;frame<frames;++frame) {
+            ClipPose pose;
+            if(!evaluateClip(state,clip,frame/fps,0,pose)) return;
+            bool animated=false;
+            for(const auto *joint:joints) {
+                LocalTRS local;
+                const auto found=pose.find(joint);
+                if(found==pose.end()) {
+                    if(!finiteMatrix(joint->mTransformation)) return;
+                    joint->mTransformation.Decompose(local.scale,local.rotation,local.position);
+                } else {
+                    local=found->second;
+                    animated=true;
+                }
+                if(!validQuaternion(local.rotation) ||
+                   !(std::abs(local.scale.x-1)<1e-5 && std::abs(local.scale.y-1)<1e-5 &&
+                     std::abs(local.scale.z-1)<1e-5) ||
+                   !validDeformPoint(projectionPoint(local.position))) return;
+                local.rotation.Normalize();
+                const auto rotation=local.rotation.GetMatrix();
+                const double pitch=std::asin(std::clamp(-double(rotation.c1),-1.0,1.0));
+                const bool singular=std::abs(rotation.c1)>=1-1e-7;
+                const double yaw=singular ? std::atan2(-rotation.a2,rotation.b2)
+                                          : std::atan2(rotation.b1,rotation.a1);
+                const double roll=singular ? 0 : std::atan2(rotation.c2,rotation.c3);
+                data<<local.position.x<<' '<<local.position.y<<' '<<local.position.z<<' '
+                    <<yaw*degrees<<' '<<pitch*degrees<<' '<<roll*degrees<<' ';
+            }
+            if(!animated || !data) return;
+            data<<'\n';
+        }
+        const auto payload=data.str();
+        auto *file=mediaio::openNew(path.c_str());
+        if(!file) return;
+        const bool written=std::fwrite(payload.data(),1,payload.size(),file)==payload.size();
+        const bool closed=std::fclose(file)==0;
+        if(!written || !closed) {
+            std::error_code error;
+            fs::remove(path,error);
+            return;
+        }
         RETURN->v_int=1;
     } catch(...) {}
 }
@@ -6971,6 +7170,8 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_add_mesh,"int","addMesh");
     QUERY->add_arg(QUERY,"float[]","xyz");
     QUERY->add_arg(QUERY,"int[]","triangles");
+    QUERY->add_mfun(QUERY,model3d_remove_mesh,"int","removeMesh");
+    QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_set_mesh_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","index");
@@ -7277,6 +7478,13 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","rotationZ");
     QUERY->add_mfun(QUERY,model3d_reset_pose,"int","resetPose");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_solve_ik,"int","solveIK");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","rootBone");
+    QUERY->add_arg(QUERY,"int","tipBone");
+    QUERY->add_arg(QUERY,"vec3","target");
+    QUERY->add_arg(QUERY,"int","iterations");
+    QUERY->add_arg(QUERY,"float","tolerance");
     QUERY->add_mfun(QUERY,model3d_export_posed,"int","exportPosedVertices");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","xyz");
@@ -7325,5 +7533,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","seconds");
     QUERY->add_arg(QUERY,"int","loop");
+    QUERY->add_mfun(QUERY,model3d_save_bvh,"int","saveBvh");
+    QUERY->add_arg(QUERY,"int","rootNode");
+    QUERY->add_arg(QUERY,"int","clip");
+    QUERY->add_arg(QUERY,"float","fps");
+    QUERY->add_arg(QUERY,"string","path");
     return QUERY->end_class(QUERY);
 }

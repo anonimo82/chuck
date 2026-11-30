@@ -1,4 +1,6 @@
 @import "ModelSceneBridge.ck";
+@import "ModelTransformConstraints.ck";
+@import "ModelSceneLibrary.ck";
 
 fun void check(int condition, string label) {
     if(!condition) {
@@ -193,3 +195,43 @@ check(remainingAnchor.posWorld().x==1.0 && remainingAnchor.posWorld().y==2.0,
       "surviving anchor retains its instance transform");
 bridge.clear();
 check(remainingAnchor.parent()==null, "clear detaches remaining vertex anchor");
+
+GGen constraintParent, driven, constraintTarget;
+constraintParent.pos(@(4.0,0.0,0.0)).sca(@(2.0,2.0,2.0));
+driven --> constraintParent;
+constraintTarget.pos(@(1.0,2.0,3.0));
+constraintTarget.rot(@(0.1,0.2,0.3));
+constraintTarget.sca(@(2.0,3.0,4.0));
+check(ModelTransformConstraints.copyLocal(driven,constraintTarget,6) &&
+      driven.pos().magnitude()==0.0 && driven.sca().y==3.0 &&
+      (driven.rot()-constraintTarget.rot()).magnitude()<0.00001,"local rotation and scale");
+check(ModelTransformConstraints.copyLocal(driven,constraintTarget,1) &&
+      (driven.pos()-constraintTarget.pos()).magnitude()<0.00001,"local position");
+check(ModelTransformConstraints.follow(driven,constraintTarget,@(0.0,0.0,4.0)) &&
+      (driven.posWorld()-@(1.0,2.0,7.0)).magnitude()<0.00001,"world follow");
+check(ModelTransformConstraints.limitDistance(driven,constraintTarget,1.0,2.0) &&
+      (driven.posWorld()-@(1.0,2.0,5.0)).magnitude()<0.00001 &&
+      !ModelTransformConstraints.limitDistance(driven,constraintTarget,2.0,1.0),"distance clamp");
+check(ModelTransformConstraints.orient(driven,constraintTarget,@(0.0,1.0,0.0)) &&
+      driven.forward().z< -0.99999 &&
+      !ModelTransformConstraints.orient(driven,constraintTarget,@(0.0,0.0,1.0)),"target orientation");
+ModelCurveDriver driver;
+KeyframeCurve curve;
+check(curve.add(0.0,2.0,"linear") && curve.add(1.0,6.0,"linear") &&
+      ModelTransformConstraints.curvePosition(driven,0,driver,curve,0.5,0) &&
+      Math.fabs(driven.pos().x-4.0)<0.00001,"curve-driven local position");
+
+ModelSceneLibrary library;
+library.create(model,0.5) @=> GScene libraryScene;
+check(libraryScene!=null && libraryScene.camera()!=null &&
+      Math.fabs(libraryScene.camera().clipNear()-0.05)<0.00001 &&
+      Math.fabs(libraryScene.camera().clipFar()-15.0)<0.00001 &&
+      library.create(model,0.0)==null,"create scaled scene");
+libraryScene.backgroundColor(@(0.2,0.3,0.4));
+libraryScene.ambient(@(0.1,0.1,0.1));
+library.duplicate(libraryScene) @=> GScene sceneCopy;
+check(sceneCopy!=null && sceneCopy!=libraryScene && sceneCopy.camera()!=libraryScene.camera() &&
+      (sceneCopy.backgroundColor()-libraryScene.backgroundColor()).magnitude()<0.00001 &&
+      (sceneCopy.ambient()-libraryScene.ambient()).magnitude()<0.00001,"duplicate scene and environment");
+check(library.remove(libraryScene) && !library.remove(libraryScene) &&
+      library.indexOf(sceneCopy)==0,"drop scene independently");

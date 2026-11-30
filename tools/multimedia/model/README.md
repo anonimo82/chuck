@@ -290,6 +290,11 @@ output unchanged on failure. To edit generated geometry in place, use
 
 addMesh(float[] xyz,int[] triangles) appends an indexed triangle mesh to a generated scene and returns its zero-based index or -1. Maximum 256 meshes, one million total vertices and one million total triangles. setVertex(mesh,index,x,y,z) edits a specific generated mesh; existing setVertex(index,x,y,z) still edits mesh zero. transformMesh(mesh,float[] matrix) applies a row-major 3x4 affine matrix to local vertex positions. Both invalidate normals and tangents. computeNormals(mesh) calculates area-weighted smooth unit vertex normals from triangle winding; fails without changing existing normals if any vertex has zero net normal. hasNormals(mesh) and exportNormals(mesh,float[] xyz) support imported and generated meshes. setUV(mesh,float[] uv) assigns channel-zero 2D coordinates (two values per vertex, no wrapping/clamping); exportUV(mesh,float[] uv) reads that channel in either scene type. UV changes invalidate tangents. Arrays must have exact lengths; all geometry edits apply to generated scenes only, preserving existing global model controls. No material editing, skeletal weighting or automatic UV unwrapping yet. No new dependencies. 43 new checks plus independent OBJ assertions await compilation and Windows testing.
 
+`removeMesh(mesh)` deletes a static mesh from a generated scene without
+clearing its nodes or materials. Remaining mesh indices and node
+attachments are compacted. An animated scene or a mesh with skinning
+or morph targets is rejected. Returns 1 on success and 0 otherwise.
+
 ## Materials, vertex colors and bind-pose skinning
 
 addMaterial(name,r,g,b,opacity) appends a diffuse material (RGBA in [0,1]) and returns its index or -1. materials() counts materials; materialAt(mesh) reads the material index; assignMaterial(mesh,material) assigns it to a generated mesh. setColors(mesh,float[] rgba) and exportColors(mesh,float[] rgba) exchange vertex-major normalized RGBA in channel zero. setSkin(mesh,boneCount,float[] weights) creates a flat skeleton of identity child nodes and identity inverse bind matrices. Input is vertex-major dense weights, 1–64 bones, at most four positive influences per vertex, every vertex and bone must have a positive influence, normalized per vertex. Maximum 16 million entries; one skin assignment per mesh. bones(mesh) and exportWeights(mesh,float[] weights) read mesh-local bone order and weights including imported meshes. All new mutations are generated-scene only. This is a minimal bind-pose representation, not articulated hierarchy editing, animation, automatic weighting or deformation. glTF is the intended interchange format; other exporters may discard attributes. 39 new checks plus independent glTF structure assertions await Windows compilation/testing. No new dependencies.
@@ -298,10 +303,40 @@ addMaterial(name,r,g,b,opacity) appends a diffuse material (RGBA in [0,1]) and r
 
 boneParent(mesh,bone) returns parent bone index, -1 for scene-root parent, -2 for invalid input. setBoneParent(mesh,bone,parent) reparents within the same generated skin (-1 means scene root), rejects cycles, preserves local rather than world transforms. setBonePose(mesh,bone,x,y,z,rotationX,rotationY,rotationZ) sets local translation and Euler rotation in degrees (T*Rz*Ry*Rx). resetPose(mesh) resets local matrices to identity but retains hierarchy. exportPosedVertices(mesh,float[] xyz) evaluates linear blend skinning in mesh-local space from original vertices, current bone hierarchy and inverse bind matrices; exact preallocated array length 3*vertex count. Original vertices and normals remain unchanged; global model controls are excluded. Generated identity bind poses only; use resetPose before exporting a rest-pose skeleton, or save current node transforms as a posed skeleton where supported. No animation tracks, custom bind matrices, posed normals, imported skeleton editing or real-time guarantee. 36 new checks and independent glTF hierarchy assertions await Windows compilation/testing. No new dependencies.
 
+`ModelPlanarIK.solve(model, mesh, tip, target, bend, rootLimit, jointLimit)`
+poses the two ancestors of a tip bone in a generated XY-plane chain.
+The target is in the first joint's parent space. Use bend 1 or -1 to
+choose the elbow direction and pass ordered local Z-angle limits in
+degrees. Unreachable or out-of-range goals leave the pose unchanged.
+
+`ModelTransformConstraints` applies constraints when called. Call it after
+updating the target for each frame. `copyLocal` copies local position,
+rotation, and scale with channel bits 1, 2, and 4. `follow` maintains a
+world-space offset and `limitDistance` keeps the distance within an
+inclusive range. `orient` aims the object's forward axis at the target
+using a world-space up vector. `curvePosition` evaluates a
+`ModelCurveDriver` on one local position axis.
+
+`Model3D.solveIK(mesh, rootBone, tipBone, target, iterations, tolerance)`
+solves a generated bone chain in 3D. The target is in model space.
+The solver changes joint rotations, retains local translations and
+publishes the pose only if the tip reaches the requested tolerance.
+Use `ModelPlanarIK` when independent local Z-angle limits are required.
+
 ## Skeletal animation clips
 
-The ChucK adapters `ModelCurveDriver.ck`, `ModelClipSchedule.ck`, and
-`ModelShapeKeys.ck` compose the existing animation and mesh APIs.
+Load BVH motion through `Model3D.load` and sample its node animation with
+`sampleAnimation`. `saveBvh(rootNode, clip, fps, path)` exports a
+joint subtree and resamples its clip to a regular 1–240 FPS grid.
+It writes local translation and Z/Y/X rotations for each joint,
+using zero static offsets and zero-length End Sites. The clip must
+have unit scale, and joint names must be distinct BVH tokens. The
+destination must be a new .bvh file. Store reusable clips in ChucK
+collections, and use `copyFrom` for independent playback instances.
+
+The ChucK adapters `ModelCurveDriver.ck`, `ModelClipSchedule.ck`,
+`ModelClipLibrary.ck`, and `ModelShapeKeys.ck` compose the existing
+animation and mesh APIs.
 
 - Use `KeyframeCurve` for insertion, deletion, duplication and Bezier
   handles. `ModelCurveDriver.sample` adds hold, linear extension, cycle
@@ -313,6 +348,10 @@ The ChucK adapters `ModelCurveDriver.ck`, `ModelClipSchedule.ck`, and
   entries at independent local times and blends them with the supplied
   weight. In an overlap, weight 0 selects the first entry and weight 1
   selects the next. Repeat, offset, and rate are set per entry.
+- `ModelClipLibrary.add(name, model, clip)` keeps an independent snapshot
+  of the source model, including its skeleton and animation channels.
+  `sample(result, name, time, loop)` writes a sampled copy to `result`
+  and `remove(name)` releases the stored snapshot.
 - `ModelShapeKeys.relative` sums weighted positional deltas from a
   static base mesh, including facial and corrective targets supplied
   by the caller. `absolute` interpolates two neighboring target
@@ -689,6 +728,22 @@ mesh's ancestor transforms and accepts IDs from 1 to 16777215, with
 zero reserved for background. Reuse an ID for parts of the same object.
 Attach the root to a separate scene for a color pass. On readback,
 `ModelObjectIdView.decode` expects linear RGB from an unmixed pixel.
+
+`ModelSceneLibrary.create(model, metersPerUnit)` makes a separate scene
+from a model snapshot, with independent geometry and materials. The
+scale applies to model placement and imported camera clipping distances.
+`duplicate(scene)` copies the stored model, background color and ambient
+light. `remove(scene)` detaches the model and drops the library entry.
+
+`ModelUVBake.view(mesh, mode, sourceTexture, tint)` builds a view for a
+ChuGL scene pass. Modes 0–2 rasterize a mesh with nonoverlapping UVs into
+an atlas. Mode 0 writes ambient and direct diffuse lighting, mode 1
+writes world-space normals mapped to RGB, and mode 2 samples the
+supplied source texture and multiplies it by the tint. Mode 3 renders
+the camera view using quantized diffuse illumination. A render target
+with WebGPU-aligned rows supports readback via `Texture.read()`.
+`chugl_model_uv_bake_test.ck` exercises all modes on the GPU with
+ChucK audio enabled.
 Use a black clear color and a linear output without post-processing.
 Mixed edge pixels require separate handling.
 
