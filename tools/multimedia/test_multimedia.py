@@ -18722,7 +18722,31 @@ check(subdivided.exportTriangles(0,subdivisionIndices) &&
       subdivided.exportUV(0,subdivisionUV) && subdivisionUV[12]==0.5 &&
       subdivisionUV[13]==0.5 && subdivided.computeNormals(0));
 check(!duplicated.subdivideMesh(0) && duplicated.meshVertices(0)==10);
-""", 77, path)
+Model3D quads, smoothQuads;
+check(quads.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) &&
+      quads.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]));
+check(quads.quadrangulateMesh(0) && quads.faces(0)==6 && quads.meshVertices(0)==11 &&
+      quads.faceSize(0,0)==4 && quads.faceSize(0,5)==4 &&
+      quads.faceIndex(0,0,3)==quads.faceIndex(0,3,1) &&
+      quads.vertexAt(0,0,0)==0.0 && quads.vertexAt(0,6,1)==1.0);
+int quadTriangles[36];
+float quadUV[22];
+check(quads.exportTriangulatedIndices(0,quadTriangles) && quads.exportUV(0,quadUV) &&
+      quadUV[12]==0.5 && quadUV[13]==0.5);
+check(!concave.quadrangulateMesh(0) && concave.faces(0)==1 &&
+      !duplicated.subdivideCatmullClark(0) && !imported.quadrangulateMesh(0));
+check(smoothQuads.createPolygonMesh(square,[4],[0,1,2,3]) && smoothQuads.computeNormals(0));
+check(smoothQuads.subdivideCatmullClark(0) && smoothQuads.faces(0)==4 &&
+      smoothQuads.meshVertices(0)==9 && smoothQuads.vertexAt(0,0,0)==0.25 &&
+      smoothQuads.vertexAt(0,0,1)==0.25 && smoothQuads.vertexAt(0,8,0)==1.0 &&
+      !smoothQuads.hasNormals(0));
+check(smoothQuads.subdivideCatmullClark(0) &&
+      smoothQuads.faces(0)==16 && smoothQuads.meshVertices(0)==25);
+Model3D nonmanifold;
+check(nonmanifold.createPolygonMesh(splitXYZ,[3,3,3],[0,1,2,1,0,3,0,1,4]) &&
+      !nonmanifold.subdivideCatmullClark(0) && !nonmanifold.quadrangulateMesh(0) &&
+      nonmanifold.faces(0)==3 && nonmanifold.meshVertices(0)==5);
+""", 85, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 

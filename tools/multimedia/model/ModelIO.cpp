@@ -1522,6 +1522,192 @@ CK_DLL_MFUN(model3d_subdivide_mesh) {
         RETURN->v_int=rewriteTriangles(modelState(SELF,API),GET_NEXT_INT(ARGS),true);
     } catch(...) {}
 }
+namespace {
+struct QuadSubdivisionEdge {
+    unsigned a,b,firstFace;
+    int otherFace=-1;
+};
+template<class T>
+std::unique_ptr<T[]> quadVertexData(const T *data,const aiMesh &mesh,
+                                    const std::vector<QuadSubdivisionEdge> &edges) {
+    if(!data) return {};
+    const auto vertices=mesh.mNumVertices;
+    auto next=std::make_unique<T[]>(vertices+edges.size()+mesh.mNumFaces);
+    std::copy_n(data,vertices,next.get());
+    for(size_t i=0;i<edges.size();++i)
+        next[vertices+i]=data[edges[i].a]*0.5f+data[edges[i].b]*0.5f;
+    for(unsigned i=0;i<mesh.mNumFaces;++i) {
+        const auto &face=mesh.mFaces[i];
+        const float weight=1.0f/face.mNumIndices;
+        // Some Assimp attribute types have different default values.
+        auto center=data[face.mIndices[0]]*weight;
+        for(unsigned j=1;j<face.mNumIndices;++j) center+=data[face.mIndices[j]]*weight;
+        next[vertices+edges.size()+i]=center;
+    }
+    return next;
+}
+bool rewriteQuads(ModelState *p,t_CKINT mesh,bool smooth) {
+    auto *m=editableMesh(p,mesh);
+    if(!m || !m->mNumFaces || m->mNumBones || m->mNumAnimMeshes) return false;
+    const auto vertices=m->mNumVertices;
+    size_t faceCount=0,otherFaces=0,otherVertices=0;
+    for(unsigned i=0;i<p->generated->mNumMeshes;++i) {
+        const auto *other=p->generated->mMeshes[i];
+        if(other==m) continue;
+        otherFaces+=other->mNumFaces;
+        otherVertices+=other->mNumVertices;
+    }
+    for(unsigned i=0;i<m->mNumFaces;++i) {
+        const auto count=m->mFaces[i].mNumIndices;
+        if(count<3 || count>4096) return false;
+        faceCount+=count;
+    }
+    if(faceCount>750000 || faceCount+otherFaces>1000000 ||
+       otherVertices+vertices+m->mNumFaces>1000000) return false;
+    std::vector<QuadSubdivisionEdge> edges;
+    std::unordered_map<uint64_t,unsigned> edgeIndices;
+    std::vector<unsigned> faceEdges;
+    faceEdges.reserve(faceCount);
+    size_t budget=20000000;
+    std::vector<unsigned> triangles;
+    for(unsigned i=0;i<m->mNumFaces;++i) {
+        const auto &face=m->mFaces[i];
+        for(unsigned j=0;j<face.mNumIndices;++j) {
+            const auto a=face.mIndices[j],b=face.mIndices[(j+1)%face.mNumIndices];
+            if(a>=vertices || b>=vertices || a==b) return false;
+            const auto key=(uint64_t(std::min(a,b))<<32)|std::max(a,b);
+            const auto result=edgeIndices.try_emplace(key,static_cast<unsigned>(edges.size()));
+            const auto index=result.first->second;
+            if(result.second) edges.push_back({a,b,i});
+            else {
+                auto &edge=edges[index];
+                if(edge.otherFace>=0 || edge.firstFace==i || edge.a==a) return false;
+                edge.otherFace=static_cast<int>(i);
+            }
+            faceEdges.push_back(index);
+        }
+        // A first Catmull–Clark pass supports nonplanar input quads too.
+        if(!smooth) {
+            triangles.clear();
+            if(!triangulatePolygon(*m,face,triangles,budget)) return false;
+        } else {
+            std::unordered_set<unsigned> distinct(face.mIndices,face.mIndices+face.mNumIndices);
+            if(distinct.size()!=face.mNumIndices) return false;
+        }
+    }
+    const auto centers=vertices+edges.size();
+    const auto outputVertices=centers+m->mNumFaces;
+    if(otherVertices+outputVertices>1000000) return false;
+    auto positions=quadVertexData(m->mVertices,*m,edges);
+    if(smooth) {
+        std::vector<aiVector3D> faceSum(vertices),midpointSum(vertices),boundarySum(vertices);
+        std::vector<unsigned> faceDegree(vertices),edgeDegree(vertices),boundaryDegree(vertices);
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            const auto &face=m->mFaces[i];
+            for(unsigned j=0;j<face.mNumIndices;++j) {
+                const auto v=face.mIndices[j];
+                faceSum[v]+=positions[centers+i];
+                ++faceDegree[v];
+            }
+        }
+        for(size_t i=0;i<edges.size();++i) {
+            const auto &edge=edges[i];
+            const auto midpoint=positions[vertices+i];
+            midpointSum[edge.a]+=midpoint;
+            midpointSum[edge.b]+=midpoint;
+            ++edgeDegree[edge.a];
+            ++edgeDegree[edge.b];
+            if(edge.otherFace>=0) {
+                positions[vertices+i]=midpoint*0.5f+
+                    (positions[centers+edge.firstFace]+positions[centers+edge.otherFace])*0.25f;
+            } else {
+                boundarySum[edge.a]+=m->mVertices[edge.b];
+                boundarySum[edge.b]+=m->mVertices[edge.a];
+                ++boundaryDegree[edge.a];
+                ++boundaryDegree[edge.b];
+            }
+        }
+        for(unsigned v=0;v<vertices;++v) {
+            if(!edgeDegree[v]) continue;
+            const auto degree=static_cast<float>(edgeDegree[v]);
+            if(boundaryDegree[v]) {
+                if(boundaryDegree[v]!=2 || edgeDegree[v]!=faceDegree[v]+1) return false;
+                positions[v]=m->mVertices[v]*0.75f+boundarySum[v]*0.125f;
+            } else {
+                if(edgeDegree[v]!=faceDegree[v] || edgeDegree[v]<3) return false;
+                positions[v]=(faceSum[v]+midpointSum[v]*2.0f)*(1.0f/(degree*degree))+
+                    m->mVertices[v]*((degree-3.0f)/degree);
+            }
+        }
+    }
+    auto faces=std::make_unique<aiFace[]>(faceCount);
+    aiMesh geometry;
+    geometry.mVertices=positions.release();
+    geometry.mNumVertices=static_cast<unsigned>(outputVertices);
+    size_t offset=0;
+    for(unsigned i=0;i<m->mNumFaces;++i) {
+        const auto &source=m->mFaces[i];
+        const auto count=source.mNumIndices;
+        using Point=aiVector3t<double>;
+        const auto point=[&geometry](unsigned v) {
+            const auto &p=geometry.mVertices[v];
+            return Point(p.x,p.y,p.z);
+        };
+        Point normal;
+        const auto center=point(static_cast<unsigned>(centers+i));
+        if(!smooth) {
+            for(unsigned j=0;j<count;++j)
+                normal+=(point(source.mIndices[j])-center)^
+                        (point(source.mIndices[(j+1)%count])-center);
+        }
+        for(unsigned j=0;j<count;++j) {
+            auto &face=faces[offset+j];
+            face.mIndices=new unsigned[4]{source.mIndices[j],
+                vertices+faceEdges[offset+j],static_cast<unsigned>(centers+i),
+                vertices+faceEdges[offset+(j+count-1)%count]};
+            face.mNumIndices=4;
+            if(!smooth) {
+                const auto a=point(source.mIndices[j])-center;
+                const auto b=point(source.mIndices[(j+1)%count])-center;
+                if((a^b)*normal<=0) return false;
+                triangles.clear();
+                if(!triangulatePolygon(geometry,face,triangles,budget)) return false;
+            }
+        }
+        offset+=count;
+    }
+    for(size_t i=0;i<outputVertices;++i) {
+        const auto &v=geometry.mVertices[i];
+        if(!coordinate(v.x) || !coordinate(v.y) || !coordinate(v.z)) return false;
+    }
+    std::array<std::unique_ptr<aiVector3D[]>,AI_MAX_NUMBER_OF_TEXTURECOORDS> uv;
+    std::array<std::unique_ptr<aiColor4D[]>,AI_MAX_NUMBER_OF_COLOR_SETS> colors;
+    for(size_t i=0;i<uv.size();++i) uv[i]=quadVertexData(m->mTextureCoords[i],*m,edges);
+    for(size_t i=0;i<colors.size();++i) colors[i]=quadVertexData(m->mColors[i],*m,edges);
+    std::swap(geometry.mVertices,m->mVertices);
+    m->mNumVertices=static_cast<unsigned>(outputVertices);
+    for(size_t i=0;i<uv.size();++i) replaceVertexData(m->mTextureCoords[i],std::move(uv[i]));
+    for(size_t i=0;i<colors.size();++i) replaceVertexData(m->mColors[i],std::move(colors[i]));
+    delete[] m->mFaces;
+    m->mFaces=faces.release();
+    m->mNumFaces=static_cast<unsigned>(faceCount);
+    m->mPrimitiveTypes=aiPrimitiveType_POLYGON;
+    invalidateNormals(m);
+    return true;
+}
+}
+CK_DLL_MFUN(model3d_subdivide_catmull_clark) {
+    RETURN->v_int=0;
+    try {
+        RETURN->v_int=rewriteQuads(modelState(SELF,API),GET_NEXT_INT(ARGS),true);
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_quadrangulate_mesh) {
+    RETURN->v_int=0;
+    try {
+        RETURN->v_int=rewriteQuads(modelState(SELF,API),GET_NEXT_INT(ARGS),false);
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3359,6 +3545,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_triangulate_mesh,"int","triangulateMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_subdivide_mesh,"int","subdivideMesh");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_subdivide_catmull_clark,"int","subdivideCatmullClark");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_quadrangulate_mesh,"int","quadrangulateMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
