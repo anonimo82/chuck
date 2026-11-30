@@ -18657,7 +18657,32 @@ check(split.meshVertices(0)==5 && split.hasNormals(0) && split.exportUV(0,splitU
 check(split.connectFaceVertices(0,1,0,3) && split.faces(0)==3 &&
       split.faceSize(0,1)==3 && split.faceSize(0,2)==3 &&
       split.exportTriangles(0,splitTriangles));
-""", 56, path)
+Model3D extruded, inset;
+[0.0,0.0,0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0,2.0,0.0] @=> float square[];
+check(extruded.createPolygonMesh(splitXYZ,[5],[0,1,2,3,4]) &&
+      extruded.computeNormals(0));
+check(!extruded.extrudeFace(0,0,@(1.0,0.0,0.0)) && extruded.faces(0)==1 &&
+      extruded.meshVertices(0)==5 && extruded.hasNormals(0));
+check(!extruded.insetFace(0,0,0.25) && extruded.faceSize(0,0)==5);
+check(extruded.extrudeFace(0,0,@(0.25,0.0,1.0)) && extruded.faces(0)==6 &&
+      extruded.meshVertices(0)==10 && extruded.vertexAt(0,5,0)==0.25 &&
+      extruded.vertexAt(0,5,2)==1.0 && !extruded.hasNormals(0));
+int extrudedIndices[39];
+check(extruded.faceSize(0,0)==5 && extruded.faceIndex(0,0,0)==5 &&
+      extruded.faceSize(0,1)==4 && extruded.faceIndex(0,1,0)==0 &&
+      extruded.faceIndex(0,1,2)==6 && extruded.exportTriangulatedIndices(0,extrudedIndices));
+check(inset.createPolygonMesh(square,[4],[0,1,2,3]) &&
+      inset.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]));
+check(!inset.insetFace(0,0,1.0) && !inset.insetFace(0,0,1.5) &&
+      inset.meshVertices(0)==4 && inset.faces(0)==1);
+check(inset.insetFace(0,0,0.25) && inset.faces(0)==5 && inset.meshVertices(0)==8 &&
+      inset.vertexAt(0,4,0)==0.25 && inset.vertexAt(0,4,1)==0.25 &&
+      inset.vertexAt(0,6,0)==1.75 && inset.vertexAt(0,6,1)==1.75);
+int insetIndices[30];
+float insetUV[16];
+check(inset.exportTriangulatedIndices(0,insetIndices) &&
+      inset.exportUV(0,insetUV) && insetUV[10]==1.0 && insetUV[11]==0.0);
+""", 65, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 

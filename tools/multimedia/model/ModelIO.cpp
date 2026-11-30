@@ -1223,6 +1223,135 @@ CK_DLL_MFUN(model3d_connect_face_vertices) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+namespace {
+bool extendFace(ModelState *p,t_CKINT mesh,t_CKINT index,
+                const aiVector3t<double> &offset,double inset) {
+    using Point=aiVector3t<double>;
+    auto *m=editableMesh(p,mesh);
+    if(!m || m->mNumBones || m->mNumAnimMeshes || index<0 ||
+       static_cast<uint64_t>(index)>=m->mNumFaces) return false;
+    const auto &source=m->mFaces[index];
+    const auto count=source.mNumIndices;
+    if(count<3 || count>4096) return false;
+    size_t sceneVertices=count,sceneFaces=count,corners=4*count;
+    for(unsigned i=0;i<p->generated->mNumMeshes;++i) {
+        sceneVertices+=p->generated->mMeshes[i]->mNumVertices;
+        sceneFaces+=p->generated->mMeshes[i]->mNumFaces;
+    }
+    for(unsigned i=0;i<m->mNumFaces;++i) corners+=m->mFaces[i].mNumIndices;
+    if(sceneVertices>1000000 || sceneFaces>1000000 || corners>3000000) return false;
+
+    size_t budget=20000000;
+    std::vector<unsigned> triangles;
+    if(!triangulatePolygon(*m,source,triangles,budget)) return false;
+    const auto vertex=[m](unsigned i) {
+        const auto &v=m->mVertices[i];
+        return Point(v.x,v.y,v.z);
+    };
+    const auto origin=vertex(triangles[0]);
+    auto normal=(vertex(triangles[1])-origin)^(vertex(triangles[2])-origin);
+    normal/=std::hypot(normal.x,normal.y,normal.z);
+    if(inset==0 && std::abs(normal*offset)<=polygonEpsilon*
+                    std::hypot(offset.x,offset.y,offset.z)) return false;
+    std::vector<unsigned> sources(source.mIndices,source.mIndices+count);
+    const auto vertices=m->mNumVertices;
+    std::vector<Point> inward;
+    if(inset>0) {
+        inward.reserve(count);
+        for(unsigned i=0;i<count;++i) {
+            auto edge=vertex(sources[(i+1)%count])-vertex(sources[i]);
+            edge/=std::hypot(edge.x,edge.y,edge.z);
+            inward.push_back(normal^edge);
+        }
+    }
+    auto positions=duplicateVertexData(m->mVertices,vertices,sources);
+    for(unsigned i=0;i<count;++i) {
+        auto next=vertex(sources[i])+offset;
+        if(inset>0) {
+            const auto &before=inward[(i+count-1)%count];
+            const auto &after=inward[i];
+            const double alignment=1+before*after;
+            if(alignment<=polygonEpsilon || (before^after)*normal<=polygonEpsilon) return false;
+            next+=(before+after)*(inset/alignment);
+        }
+        if(!coordinate(next.x) || !coordinate(next.y) || !coordinate(next.z)) return false;
+        positions[vertices+i]=aiVector3D(next.x,next.y,next.z);
+    }
+    if(inset>0) {
+        for(unsigned i=0;i<count;++i) {
+            const auto j=(i+1)%count;
+            const auto original=m->mVertices[sources[j]]-m->mVertices[sources[i]];
+            const auto inner=positions[vertices+j]-positions[vertices+i];
+            if(original*inner<=0) return false;
+        }
+    }
+    auto faces=std::make_unique<aiFace[]>(m->mNumFaces+count);
+    auto &cap=faces[index];
+    cap.mIndices=new unsigned[count];
+    cap.mNumIndices=count;
+    for(unsigned i=0;i<count;++i) {
+        const auto j=(i+1)%count;
+        cap.mIndices[i]=vertices+i;
+        auto &side=faces[m->mNumFaces+i];
+        side.mIndices=new unsigned[4]{sources[i],sources[j],vertices+j,vertices+i};
+        side.mNumIndices=4;
+    }
+    aiMesh geometry;
+    geometry.mVertices=positions.release();
+    geometry.mNumVertices=vertices+count;
+    triangles.clear();
+    if(!triangulatePolygon(geometry,cap,triangles,budget)) return false;
+    for(unsigned i=0;i<count;++i) {
+        triangles.clear();
+        if(!triangulatePolygon(geometry,faces[m->mNumFaces+i],triangles,budget)) return false;
+    }
+    std::array<std::unique_ptr<aiVector3D[]>,AI_MAX_NUMBER_OF_TEXTURECOORDS> uv;
+    std::array<std::unique_ptr<aiColor4D[]>,AI_MAX_NUMBER_OF_COLOR_SETS> colors;
+    for(size_t i=0;i<uv.size();++i)
+        uv[i]=duplicateVertexData(m->mTextureCoords[i],vertices,sources);
+    for(size_t i=0;i<colors.size();++i)
+        colors[i]=duplicateVertexData(m->mColors[i],vertices,sources);
+    for(unsigned i=0;i<m->mNumFaces;++i) {
+        if(i==index) continue;
+        std::swap(faces[i].mIndices,m->mFaces[i].mIndices);
+        faces[i].mNumIndices=m->mFaces[i].mNumIndices;
+    }
+    delete[] m->mFaces;
+    m->mFaces=faces.release();
+    m->mNumFaces+=count;
+    m->mPrimitiveTypes|=aiPrimitiveType_POLYGON;
+    std::swap(geometry.mVertices,m->mVertices);
+    m->mNumVertices=vertices+count;
+    for(size_t i=0;i<uv.size();++i)
+        replaceVertexData(m->mTextureCoords[i],std::move(uv[i]));
+    for(size_t i=0;i<colors.size();++i)
+        replaceVertexData(m->mColors[i],std::move(colors[i]));
+    invalidateNormals(m);
+    return true;
+}
+}
+CK_DLL_MFUN(model3d_extrude_face) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto face=GET_NEXT_INT(ARGS);
+        const auto offset=GET_NEXT_VEC3(ARGS);
+        if(!coordinate(offset.x) || !coordinate(offset.y) || !coordinate(offset.z)) return;
+        RETURN->v_int=extendFace(p,mesh,face,{offset.x,offset.y,offset.z},0);
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_inset_face) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto face=GET_NEXT_INT(ARGS);
+        const auto distance=GET_NEXT_FLOAT(ARGS);
+        if(!coordinate(distance) || distance<=0) return;
+        RETURN->v_int=extendFace(p,mesh,face,{},distance);
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3045,6 +3174,14 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","face");
     QUERY->add_arg(QUERY,"int","startVertex");
     QUERY->add_arg(QUERY,"int","endVertex");
+    QUERY->add_mfun(QUERY,model3d_extrude_face,"int","extrudeFace");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","face");
+    QUERY->add_arg(QUERY,"vec3","offset");
+    QUERY->add_mfun(QUERY,model3d_inset_face,"int","insetFace");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","face");
+    QUERY->add_arg(QUERY,"float","distance");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");

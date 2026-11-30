@@ -111,6 +111,15 @@ the original winding and reuse the existing vertices and their attributes.
 The method returns 1 on success and 0 on failure, leaving the mesh unchanged
 on failure.
 
+`extrudeFace(mesh, face, offset)` moves a copy of one simple planar face
+by a mesh-local `vec3` with a nonzero normal component. `insetFace(mesh,
+face, distance)` offsets the edges of one strictly convex planar face
+inward by a positive mesh-local distance. Both methods replace the
+original face with a cap, append side quads and copy UVs and vertex colors
+to the new vertices. They operate on generated, unskinned meshes and
+invalidate cached normals and tangent data on success. They return 1
+on success and leave the mesh intact when returning 0.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
