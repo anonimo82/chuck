@@ -2790,6 +2790,93 @@ CK_DLL_SFUN(model_sample_nurbs) {
         });
     } catch(...) {}
 }
+CK_DLL_SFUN(model_round_polyline) {
+    RETURN->v_int=0;
+    try {
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const auto setback=GET_NEXT_FLOAT(ARGS);
+        const auto segments=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        std::vector<ProjectionPoint> controls;
+        std::vector<t_CKVEC3> samples;
+        if(!coordinate(setback) || setback<=0 || segments<1 || segments>64 ||
+           !curveBuffers(input,output,API,controls,samples) || controls.size()<3 ||
+           samples.size()!=2+(controls.size()-2)*(segments+1)) return;
+        std::vector<ProjectionPoint> directions;
+        directions.reserve(controls.size()-1);
+        for(size_t i=1;i<controls.size();++i) {
+            const auto edge=controls[i]-controls[i-1];
+            const auto length=std::hypot(edge.x,edge.y,edge.z);
+            const auto used=(i==1 || i+1==controls.size()) ? setback : 2*setback;
+            if(length<=used) return;
+            directions.push_back(edge/length);
+        }
+        const auto store=[&samples](size_t index,const ProjectionPoint &point) {
+            samples[index]={point.x,point.y,point.z};
+        };
+        store(0,controls.front());
+        size_t index=1;
+        for(size_t i=1;i+1<controls.size();++i) {
+            const auto &corner=controls[i];
+            if(directions[i-1]*directions[i]<=-1+polygonEpsilon) return;
+            const auto start=corner-directions[i-1]*setback;
+            const auto end=corner+directions[i]*setback;
+            for(t_CKINT step=0;step<=segments;++step) {
+                const double t=double(step)/segments,s=1-t;
+                const auto point=start*(s*s)+corner*(2*s*t)+end*(t*t);
+                if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return;
+                store(index++,point);
+            }
+        }
+        store(index,controls.back());
+        for(size_t i=0;i<samples.size();++i) API->object->array_vec3_set_idx(output,i,samples[i]);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_extrude_profile) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const auto offset=GET_NEXT_VEC3(ARGS);
+        if(!destination || !input || !coordinate(offset.x) ||
+           !coordinate(offset.y) || !coordinate(offset.z)) return;
+        const auto count=API->object->array_vec3_size(input);
+        if(count<3 || count>4097) return;
+        std::vector<aiVector3D> vertices;
+        vertices.reserve(count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto point=API->object->array_vec3_get_idx(input,i);
+            if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return;
+            vertices.emplace_back(point.x,point.y,point.z);
+        }
+        if(vertices.front()==vertices.back()) vertices.pop_back();
+        if(vertices.size()<3 || vertices.size()>4096) return;
+        const auto size=static_cast<unsigned>(vertices.size());
+        std::vector<unsigned> indices;
+        indices.reserve(2*size);
+        for(unsigned i=0;i<size;++i) indices.push_back(i);
+        for(unsigned i=size;i>0;--i) indices.push_back(i-1);
+        const std::vector<unsigned> sizes{size,size};
+        ModelState candidate;
+        if(!makeMesh(&candidate,vertices,indices,&sizes)) return;
+        auto *mesh=candidate.generated->mMeshes[0];
+        size_t budget=20000000;
+        std::vector<unsigned> triangles;
+        if(!triangulatePolygon(*mesh,mesh->mFaces[0],triangles,budget)) return;
+        const auto origin=projectionPoint(vertices[triangles[0]]);
+        const auto normal=(projectionPoint(vertices[triangles[1]])-origin)^
+                          (projectionPoint(vertices[triangles[2]])-origin);
+        const ProjectionPoint direction(offset.x,offset.y,offset.z);
+        if(normal*direction<0) {
+            for(unsigned i=0;i<2;++i)
+                std::reverse(mesh->mFaces[i].mIndices,mesh->mFaces[i].mIndices+size);
+        }
+        if(!extendFace(&candidate,0,0,direction,0)) return;
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -4459,6 +4546,11 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float[]","knots");
     QUERY->add_arg(QUERY,"int","degree");
     QUERY->add_arg(QUERY,"vec3[]","samples");
+    QUERY->add_sfun(QUERY,model_round_polyline,"int","roundPolyline");
+    QUERY->add_arg(QUERY,"vec3[]","controls");
+    QUERY->add_arg(QUERY,"float","setback");
+    QUERY->add_arg(QUERY,"int","segments");
+    QUERY->add_arg(QUERY,"vec3[]","samples");
     QUERY->add_sfun(QUERY,model_compose_transform,"int","composeTransform");
     QUERY->add_arg(QUERY,"vec3","translation");
     QUERY->add_arg(QUERY,"vec4","rotation");
@@ -4641,6 +4733,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_extrude_face,"int","extrudeFace");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","face");
+    QUERY->add_arg(QUERY,"vec3","offset");
+    QUERY->add_mfun(QUERY,model3d_extrude_profile,"int","extrudeProfile");
+    QUERY->add_arg(QUERY,"vec3[]","profile");
     QUERY->add_arg(QUERY,"vec3","offset");
     QUERY->add_mfun(QUERY,model3d_inset_face,"int","insetFace");
     QUERY->add_arg(QUERY,"int","mesh");
