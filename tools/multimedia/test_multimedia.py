@@ -18603,7 +18603,18 @@ check(!concave.exportTriangulatedIndices(0,tessellation) && tessellation[0]==99)
 check(!concave.exportComputedNormals(0,normals) && normals[2]==-1.0);
 check(concave.createPolygonMesh(concaveXYZ,[5],[0,2,1,4,3]));
 check(!concave.exportTriangulatedIndices(0,tessellation) && tessellation[0]==99);
-""", 39, path)
+Model3D filled;
+check(filled.createPolygonMesh(concaveXYZ,[3,3],[0,1,3,3,2,4]) && filled.computeNormals(0));
+check(!filled.fillFace(0,[0,1,1]) && !filled.fillFace(0,[0,1,5]) &&
+      !filled.fillFace(0,[0,2,1,4,3]) && filled.faces(0)==2 && filled.hasNormals(0));
+check(filled.fillFace(0,[0,1,2,3,4]) && filled.faces(0)==3 &&
+      filled.faceSize(0,2)==5 && filled.faceIndex(0,0,2)==3 &&
+      filled.faceIndex(0,2,3)==3 && !filled.hasNormals(0));
+int filledTriangles[15];
+check(filled.meshVertices(0)==5 && filled.exportTriangulatedIndices(0,filledTriangles) &&
+      filled.triangulatedFaces(0)==5);
+check(filled.fillFace(0,[3,2,1]) && filled.faceSize(0,3)==3);
+""", 44, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 

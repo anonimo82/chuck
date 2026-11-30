@@ -90,6 +90,12 @@ generated topology are supported, with a limit of three million corners.
 An invalid output array preserves its contents. The existing
 `exportTriangles` requires triangular faces.
 
+`fillFace(mesh, indices)` appends one editable face to a generated mesh
+using existing vertex indices in boundary order. The last index connects
+back to the first. The contour must be simple and planar, and may be
+concave. The method returns 1 on success and invalidates cached normals.
+It returns 0 on failure and leaves the mesh unchanged.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
