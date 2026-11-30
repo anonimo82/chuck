@@ -894,6 +894,20 @@ void invalidateNormals(aiMesh *m) {
     delete[] m->mTangents; m->mTangents=nullptr;
     delete[] m->mBitangents; m->mBitangents=nullptr;
 }
+template<class T>
+std::unique_ptr<T[]> duplicateVertexData(const T *data,unsigned count,
+                                         const std::vector<unsigned> &sources) {
+    if(!data) return {};
+    auto next=std::make_unique<T[]>(count+sources.size());
+    std::copy_n(data,count,next.get());
+    for(size_t i=0;i<sources.size();++i) next[count+i]=data[sources[i]];
+    return next;
+}
+template<class T>
+void replaceVertexData(T *&data,std::unique_ptr<T[]> next) {
+    delete[] data;
+    data=next.release();
+}
 }
 CK_DLL_MFUN(model3d_add_mesh) {
     RETURN->v_int=-1;
@@ -1028,6 +1042,104 @@ CK_DLL_MFUN(model3d_fill_face) {
         ++m->mNumFaces;
         m->mPrimitiveTypes|=count==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
         invalidateNormals(m);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_duplicate_faces) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto *m=editableMesh(p,mesh);
+        if(!m || !input || m->mNumAnimMeshes) return;
+        const auto count=API->object->array_int_size(input);
+        if(count<1 || static_cast<uint64_t>(count)>m->mNumFaces ||
+           m->mNumFaces+static_cast<uint64_t>(count)>1000000) return;
+
+        size_t corners=0;
+        for(unsigned i=0;i<m->mNumFaces;++i) corners+=m->mFaces[i].mNumIndices;
+        std::vector<bool> selected(m->mNumFaces);
+        std::vector<int> remap(m->mNumVertices,-1);
+        std::vector<unsigned> sources;
+        auto faces=std::make_unique<aiFace[]>(m->mNumFaces+count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto index=API->object->array_int_get_idx(input,i);
+            if(index<0 || static_cast<uint64_t>(index)>=m->mNumFaces || selected[index]) return;
+            selected[index]=true;
+            const auto &source=m->mFaces[index];
+            corners+=source.mNumIndices;
+            if(corners>3000000) return;
+            auto &face=faces[m->mNumFaces+i];
+            face.mIndices=new unsigned[source.mNumIndices];
+            face.mNumIndices=source.mNumIndices;
+            for(unsigned j=0;j<source.mNumIndices;++j) {
+                const auto vertex=source.mIndices[j];
+                if(vertex>=m->mNumVertices) return;
+                if(remap[vertex]<0) {
+                    if(m->mNumVertices+sources.size()>=1000000) return;
+                    remap[vertex]=static_cast<int>(m->mNumVertices+sources.size());
+                    sources.push_back(vertex);
+                }
+                face.mIndices[j]=static_cast<unsigned>(remap[vertex]);
+            }
+        }
+        size_t sceneVertices=sources.size();
+        size_t sceneFaces=count;
+        for(unsigned i=0;i<p->generated->mNumMeshes;++i) {
+            sceneVertices+=p->generated->mMeshes[i]->mNumVertices;
+            sceneFaces+=p->generated->mMeshes[i]->mNumFaces;
+        }
+        if(sceneVertices>1000000 || sceneFaces>1000000) return;
+        const auto vertices=m->mNumVertices;
+        auto positions=duplicateVertexData(m->mVertices,vertices,sources);
+        auto normals=duplicateVertexData(m->mNormals,vertices,sources);
+        auto tangents=duplicateVertexData(m->mTangents,vertices,sources);
+        auto bitangents=duplicateVertexData(m->mBitangents,vertices,sources);
+        std::array<std::unique_ptr<aiVector3D[]>,AI_MAX_NUMBER_OF_TEXTURECOORDS> uv;
+        std::array<std::unique_ptr<aiColor4D[]>,AI_MAX_NUMBER_OF_COLOR_SETS> colors;
+        for(size_t i=0;i<uv.size();++i)
+            uv[i]=duplicateVertexData(m->mTextureCoords[i],vertices,sources);
+        for(size_t i=0;i<colors.size();++i)
+            colors[i]=duplicateVertexData(m->mColors[i],vertices,sources);
+        std::vector<std::vector<aiVertexWeight>> weights(m->mNumBones);
+        std::vector<std::unique_ptr<aiVertexWeight[]>> boneData(m->mNumBones);
+        for(unsigned i=0;i<m->mNumBones;++i) {
+            const auto *bone=m->mBones[i];
+            auto &extra=weights[i];
+            for(unsigned j=0;j<bone->mNumWeights;++j) {
+                const auto &weight=bone->mWeights[j];
+                if(weight.mVertexId>=vertices) return;
+                const auto copy=remap[weight.mVertexId];
+                if(copy>=0) extra.emplace_back(static_cast<unsigned>(copy),weight.mWeight);
+            }
+            if(extra.empty()) continue;
+            boneData[i]=std::make_unique<aiVertexWeight[]>(bone->mNumWeights+extra.size());
+            std::copy_n(bone->mWeights,bone->mNumWeights,boneData[i].get());
+            std::copy(extra.begin(),extra.end(),boneData[i].get()+bone->mNumWeights);
+        }
+
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            std::swap(faces[i].mIndices,m->mFaces[i].mIndices);
+            faces[i].mNumIndices=m->mFaces[i].mNumIndices;
+        }
+        delete[] m->mFaces;
+        m->mFaces=faces.release();
+        m->mNumFaces+=static_cast<unsigned>(count);
+        replaceVertexData(m->mVertices,std::move(positions));
+        replaceVertexData(m->mNormals,std::move(normals));
+        replaceVertexData(m->mTangents,std::move(tangents));
+        replaceVertexData(m->mBitangents,std::move(bitangents));
+        for(size_t i=0;i<uv.size();++i)
+            replaceVertexData(m->mTextureCoords[i],std::move(uv[i]));
+        for(size_t i=0;i<colors.size();++i)
+            replaceVertexData(m->mColors[i],std::move(colors[i]));
+        for(unsigned i=0;i<m->mNumBones;++i) {
+            if(!boneData[i]) continue;
+            replaceVertexData(m->mBones[i]->mWeights,std::move(boneData[i]));
+            m->mBones[i]->mNumWeights+=static_cast<unsigned>(weights[i].size());
+        }
+        m->mNumVertices+=static_cast<unsigned>(sources.size());
         RETURN->v_int=1;
     } catch(...) {}
 }
@@ -2845,6 +2957,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_fill_face,"int","fillFace");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_mfun(QUERY,model3d_duplicate_faces,"int","duplicateFaces");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int[]","faces");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
