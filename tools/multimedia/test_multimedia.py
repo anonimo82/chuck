@@ -18746,8 +18746,20 @@ Model3D nonmanifold;
 check(nonmanifold.createPolygonMesh(splitXYZ,[3,3,3],[0,1,2,1,0,3,0,1,4]) &&
       !nonmanifold.subdivideCatmullClark(0) && !nonmanifold.quadrangulateMesh(0) &&
       nonmanifold.faces(0)==3 && nonmanifold.meshVertices(0)==5);
-""", 85, path)
-        run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
+Model3D warped;
+check(warped.createPolygonMesh(square,[4],[0,1,2,3]) && warped.setVertex(0,2,2.0,2.0,0.5));
+int warpedIndices[6];
+float warpedNormals[12];
+check(!warped.exportTriangulatedIndices(0,warpedIndices) &&
+      !warped.exportComputedNormals(0,warpedNormals) &&
+      !warped.exportTriangulatedIndices(0,warpedIndices,0));
+check(warped.exportTriangulatedIndices(0,warpedIndices,1) &&
+      warped.exportComputedNormals(0,warpedNormals,1) &&
+      warpedNormals[2]>0.0 && warpedNormals[11]>0.0 &&
+      warped.faceSize(0,0)==4 && !warped.hasNormals(0));
+check(!concave.exportTriangulatedIndices(0,tessellation,1));
+""", 89, path)
+        run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
 if __name__ == "__main__":
