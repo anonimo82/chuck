@@ -2877,6 +2877,16 @@ CK_DLL_MFUN(model3d_extrude_profile) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+bool appendSurfaceTriangle(const std::vector<aiVector3D> &vertices,
+                           std::vector<unsigned> &indices,unsigned a,unsigned b,unsigned c) {
+    const auto origin=projectionPoint(vertices[a]);
+    const auto ab=projectionPoint(vertices[b])-origin;
+    const auto ac=projectionPoint(vertices[c])-origin;
+    if((ab^ac).SquareLength()==0) return false;
+    indices.insert(indices.end(),{a,b,c});
+    return true;
+}
+
 // Sections are consecutive rows of corresponding points. Closed rows wrap
 // from the last point to the first, without a repeated endpoint.
 CK_DLL_MFUN(model3d_loft_profiles) {
@@ -2910,12 +2920,93 @@ CK_DLL_MFUN(model3d_loft_profiles) {
                 const auto b=row*columns+(col+1)%columns;
                 const auto c=b+columns;
                 const auto d=a+columns;
-                const auto origin=projectionPoint(vertices[a]);
-                const auto ab=projectionPoint(vertices[b])-origin;
-                const auto ac=projectionPoint(vertices[c])-origin;
-                const auto ad=projectionPoint(vertices[d])-origin;
-                if((ab^ac).SquareLength()==0 || (ac^ad).SquareLength()==0) return;
-                indices.insert(indices.end(),{a,b,c,a,c,d});
+                if(!appendSurfaceTriangle(vertices,indices,a,b,c) ||
+                   !appendSurfaceTriangle(vertices,indices,a,c,d)) return;
+            }
+        }
+        RETURN->v_int=makeMesh(destination,vertices,indices);
+    } catch(...) {}
+}
+// Sweep an ordered profile around an axis. Full turns share the seam and
+// points on the axis use one vertex regardless of angular resolution.
+CK_DLL_MFUN(model3d_revolve_profile) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const auto axisOrigin=GET_NEXT_VEC3(ARGS);
+        const auto axisDirection=GET_NEXT_VEC3(ARGS);
+        const double angle=GET_NEXT_FLOAT(ARGS);
+        const auto segments=GET_NEXT_INT(ARGS);
+        const double fullTurn=2*std::acos(-1.0);
+        if(!destination || !input || !coordinate(axisOrigin.x) ||
+           !coordinate(axisOrigin.y) || !coordinate(axisOrigin.z) ||
+           !coordinate(axisDirection.x) || !coordinate(axisDirection.y) ||
+           !coordinate(axisDirection.z) || !std::isfinite(angle) ||
+           angle==0 || std::abs(angle)>fullTurn || segments<1 || segments>500000) return;
+        const auto count=API->object->array_vec3_size(input);
+        if(count<2 || count>500001 || (count-1)*static_cast<int64_t>(segments)>500000) return;
+        // Every sector must subtend less than half a turn.
+        if(std::abs(angle)/segments>=fullTurn/2) return;
+        const bool closed=std::abs(angle)==fullTurn;
+        const auto sectors=static_cast<unsigned>(segments);
+        const auto samples=sectors+!closed;
+        const ProjectionPoint origin(axisOrigin.x,axisOrigin.y,axisOrigin.z);
+        ProjectionPoint axis(axisDirection.x,axisDirection.y,axisDirection.z);
+        const auto length=axis.Length();
+        if(length==0) return;
+        axis/=length;
+
+        std::vector<double> cosines(samples),sines(samples);
+        for(unsigned j=0;j<samples;++j) {
+            const auto phase=angle*j/sectors;
+            cosines[j]=std::cos(phase);
+            sines[j]=std::sin(phase);
+        }
+        struct Ring { unsigned start; bool pole; };
+        std::vector<Ring> rings;
+        rings.reserve(count);
+        std::vector<aiVector3D> vertices;
+        for(t_CKINT i=0;i<count;++i) {
+            const auto point=API->object->array_vec3_get_idx(input,i);
+            if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return;
+            const ProjectionPoint position(point.x,point.y,point.z);
+            const auto offset=position-origin;
+            const auto tangent=axis^offset;
+            const bool pole=tangent.SquareLength()<=offset.SquareLength()*1e-24;
+            if(vertices.size()+(pole ? 1 : samples)>1000000) return;
+            rings.push_back({static_cast<unsigned>(vertices.size()),pole});
+            if(pole) {
+                vertices.emplace_back(point.x,point.y,point.z);
+                continue;
+            }
+            const auto center=origin+axis*(offset*axis);
+            const auto radial=tangent^axis;
+            vertices.emplace_back(point.x,point.y,point.z);
+            for(unsigned j=1;j<samples;++j) {
+                const auto rotated=center+radial*cosines[j]+tangent*sines[j];
+                if(!coordinate(rotated.x) || !coordinate(rotated.y) || !coordinate(rotated.z)) return;
+                vertices.emplace_back(rotated.x,rotated.y,rotated.z);
+            }
+        }
+
+        std::vector<unsigned> indices;
+        indices.reserve(6*sectors*(rings.size()-1));
+        const auto triangle=[&](unsigned a,unsigned b,unsigned c) {
+            if(angle<0) std::swap(b,c);
+            return appendSurfaceTriangle(vertices,indices,a,b,c);
+        };
+        for(size_t i=1;i<rings.size();++i) {
+            const auto lower=rings[i-1],upper=rings[i];
+            if(lower.pole && upper.pole) return;
+            for(unsigned j=0;j<sectors;++j) {
+                const auto next=(j+1)%samples;
+                const auto a=lower.start+(lower.pole ? 0 : j);
+                const auto b=lower.start+(lower.pole ? 0 : next);
+                const auto c=upper.start+(upper.pole ? 0 : next);
+                const auto d=upper.start+(upper.pole ? 0 : j);
+                if((!lower.pole && !triangle(a,b,c)) ||
+                   (!upper.pole && !triangle(a,c,d))) return;
             }
         }
         RETURN->v_int=makeMesh(destination,vertices,indices);
@@ -4865,6 +4956,12 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"vec3[]","sections");
     QUERY->add_arg(QUERY,"int","pointsPerSection");
     QUERY->add_arg(QUERY,"int","closed");
+    QUERY->add_mfun(QUERY,model3d_revolve_profile,"int","revolveProfile");
+    QUERY->add_arg(QUERY,"vec3[]","profile");
+    QUERY->add_arg(QUERY,"vec3","axisOrigin");
+    QUERY->add_arg(QUERY,"vec3","axisDirection");
+    QUERY->add_arg(QUERY,"float","angle");
+    QUERY->add_arg(QUERY,"int","segments");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
