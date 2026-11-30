@@ -171,6 +171,15 @@ one merge per pass. Vertices and their attributes are retained. The
 result is the number of faces removed, or -1 on failure without editing
 the mesh.
 
+`projectTopology(mesh, surface, surfaceMesh, maximumDistance)` projects
+each vertex of a generated unskinned guide mesh to the nearest point on
+a separate surface mesh. Both meshes use the same mesh-local coordinate
+frame. Guide connectivity, UVs and vertex colors are retained. Normals
+and tangents are invalidated on success. The method returns 0 without
+changing either mesh if a vertex exceeds the distance, a projected face
+degenerates, or the search exceeds eight million vertex–triangle pairs.
+It returns 1 on success.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles

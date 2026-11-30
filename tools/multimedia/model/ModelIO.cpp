@@ -1993,6 +1993,102 @@ CK_DLL_MFUN(model3d_simplify_planar) {
         RETURN->v_int=merged;
     } catch(...) {}
 }
+namespace {
+using ProjectionPoint=aiVector3t<double>;
+struct ProjectionTriangle {
+    ProjectionPoint a,b,c,normal;
+    double normalSquared;
+
+    ProjectionPoint closest(const ProjectionPoint &point) const {
+        const auto projected=point-normal*((point-a)*normal/normalSquared);
+        if(((b-a)^(projected-a))*normal>=0 &&
+           ((c-b)^(projected-b))*normal>=0 &&
+           ((a-c)^(projected-c))*normal>=0) return projected;
+        const ProjectionPoint corners[]{a,b,c};
+        auto nearest=a;
+        double best=(point-a).SquareLength();
+        for(unsigned i=0;i<3;++i) {
+            const auto &start=corners[i];
+            const auto direction=corners[(i+1)%3]-start;
+            const auto fraction=std::clamp((point-start)*direction/direction.SquareLength(),0.0,1.0);
+            const auto candidate=start+direction*fraction;
+            const auto distance=(point-candidate).SquareLength();
+            if(distance<best) {
+                nearest=candidate;
+                best=distance;
+            }
+        }
+        return nearest;
+    }
+};
+ProjectionPoint projectionPoint(const aiVector3D &v) {
+    return {v.x,v.y,v.z};
+}
+}
+CK_DLL_MFUN(model3d_project_topology) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        auto *surfaceObject=GET_NEXT_OBJECT(ARGS);
+        const auto surfaceIndex=GET_NEXT_INT(ARGS);
+        const auto maximumDistance=GET_NEXT_FLOAT(ARGS);
+        auto *guide=editableMesh(p,mesh);
+        if(!guide || guide->mNumBones || guide->mNumAnimMeshes || !surfaceObject ||
+           !coordinate(maximumDistance) || maximumDistance<0) return;
+        const auto *surface=meshAt(modelState(surfaceObject,API),surfaceIndex);
+        if(!surface || surface==guide) return;
+        const auto count=triangulatedFaceCount(surface);
+        const auto guideCount=triangulatedFaceCount(guide);
+        constexpr uint64_t maxPairChecks=8000000;
+        if(count<0 || guideCount<0 ||
+           uint64_t(count)*guide->mNumVertices>maxPairChecks) return;
+        std::vector<unsigned> triangles;
+        if(!triangleBuffers(*surface,count,triangles,true)) return;
+        std::vector<ProjectionTriangle> targets;
+        targets.reserve(count);
+        for(size_t i=0;i<triangles.size();i+=3) {
+            const auto a=projectionPoint(surface->mVertices[triangles[i]]);
+            const auto b=projectionPoint(surface->mVertices[triangles[i+1]]);
+            const auto c=projectionPoint(surface->mVertices[triangles[i+2]]);
+            const auto normal=(b-a)^(c-a);
+            const auto normalSquared=normal.SquareLength();
+            if(std::isfinite(normalSquared) && normalSquared>0)
+                targets.push_back({a,b,c,normal,normalSquared});
+        }
+        if(targets.empty()) return;
+        aiMesh candidate;
+        candidate.mVertices=new aiVector3D[guide->mNumVertices];
+        candidate.mNumVertices=guide->mNumVertices;
+        for(unsigned i=0;i<guide->mNumVertices;++i) {
+            const auto point=projectionPoint(guide->mVertices[i]);
+            double best=std::numeric_limits<double>::infinity();
+            ProjectionPoint nearest;
+            for(const auto &target:targets) {
+                const auto position=target.closest(point);
+                const auto distance=(position-point).SquareLength();
+                if(distance<best) {
+                    best=distance;
+                    nearest=position;
+                }
+            }
+            if(!std::isfinite(best) || best>maximumDistance*maximumDistance ||
+               !coordinate(nearest.x) || !coordinate(nearest.y) || !coordinate(nearest.z)) return;
+            candidate.mVertices[i]=aiVector3D(nearest.x,nearest.y,nearest.z);
+        }
+        size_t budget=20000000;
+        for(unsigned i=0;i<guide->mNumFaces;++i) {
+            const auto &face=guide->mFaces[i];
+            for(unsigned j=0;j<face.mNumIndices;++j)
+                if(face.mIndices[j]>=candidate.mNumVertices) return;
+            triangles.clear();
+            if(!triangulatePolygon(candidate,face,triangles,budget,true)) return;
+        }
+        std::swap(guide->mVertices,candidate.mVertices);
+        invalidateNormals(guide);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3859,6 +3955,11 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","lastVertex");
     QUERY->add_mfun(QUERY,model3d_simplify_planar,"int","simplifyPlanar");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_project_topology,"int","projectTopology");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"Model3D","surface");
+    QUERY->add_arg(QUERY,"int","surfaceMesh");
+    QUERY->add_arg(QUERY,"float","maximumDistance");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");

@@ -18804,7 +18804,22 @@ check(planar.exportTriangulatedIndices(0,planarTriangles) &&
       planar.simplifyPlanar(0)==0 && planar.faces(0)==2);
 check(folded.simplifyPlanar(0)==0 && folded.faces(0)==2 &&
       imported.simplifyPlanar(0)==-1);
-""", 107, path)
+Model3D guide, collapsedGuide;
+check(guide.createPolygonMesh([0.5,0.5,0.5,2.25,0.5,0.5,2.25,1.5,0.5,0.5,1.5,0.5],
+      [4],[0,1,2,3]) && guide.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]) &&
+      guide.computeNormals(0));
+check(!guide.projectTopology(0,dissolved,0,0.5) && !guide.projectTopology(0,guide,0,1.0) &&
+      guide.vertexAt(0,0,2)==0.5 && guide.hasNormals(0));
+check(guide.projectTopology(0,dissolved,0,0.6) && guide.vertexAt(0,0,0)==0.5 &&
+      guide.vertexAt(0,0,2)==0.0 && guide.vertexAt(0,1,0)==2.0 &&
+      guide.faceSize(0,0)==4 && guide.faceIndex(0,0,3)==3 && !guide.hasNormals(0));
+float projectedUV[8];
+check(guide.exportUV(0,projectedUV) && projectedUV[5]==1.0 &&
+      guide.exportTriangulatedIndices(0,dissolvedTriangles) && dissolved.hasNormals(0));
+check(collapsedGuide.createPolygonMesh([3.0,0.5,1.0,4.0,0.5,1.0,4.0,1.5,1.0,3.0,1.5,1.0],
+      [4],[0,1,2,3]) && !collapsedGuide.projectTopology(0,dissolved,0,3.0) &&
+      collapsedGuide.vertexAt(0,0,0)==3.0 && collapsedGuide.faceSize(0,0)==4);
+""", 112, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
