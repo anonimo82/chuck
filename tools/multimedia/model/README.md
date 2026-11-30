@@ -533,6 +533,40 @@ operation. The destination is published only after validation succeeds.
 A destination may also serve as the source for a snapshot operation.
 An invalid argument or exceeded budget preserves the destination.
 
+## Static mesh deformers
+
+Deformers take a source `Model3D` and a mesh index as their first
+arguments. They create a single editable snapshot in the destination
+and retain polygon topology, UVs, colors and material. Normals and
+tangents can be regenerated after deformation. Pass a snapshot to
+the next operation to compose deformations, or regenerate it from
+the original to animate parameters. Failed calls preserve the destination.
+
+- `deformAxialFrom(source, mesh, mode, axis, pivot, amount)` supports
+  Bend (mode 0, signed radians per unit toward the next cyclic axis),
+  Twist (mode 1, signed radians per unit), Taper (mode 2, scale
+  `1 + amount * axialDistance` across the axis) and Stretch
+  (mode 3, positive axial scale). Axis values 0–2 select X/Y/Z.
+  Bend rejects points beyond its center of curvature. Taper rejects
+  nonpositive cross-sectional scales.
+- `latticeFrom(source, mesh, width, height, depth, origin, spacing, offsets)`
+  interpolates a grid of `vec3` offsets trilinearly. X is the fastest
+  varying dimension. The box includes both ends and leaves exterior
+  vertices untouched. Each axis has 2–128 points, with at most one
+  million points total and positive spacing in all axes.
+- `displaceFrom(source, mesh, offsets, strength)` applies one `vec3`
+  offset per vertex, multiplied by signed strength. ChucK can fill the
+  array from procedural functions or sampled data such as a raster map.
+- `castFrom(source, mesh, shape, axis, center, radius, strength)` blends
+  toward a sphere (0), cylinder (1, preserving the axial coordinate),
+  or cube (2, radius is half the side length). Strength ranges from 0
+  to 1. Vertices at the projection center or cylinder axis stay in place.
+- `warpFrom(source, mesh, center, target, radius, strength)` adds the
+  center-to-target displacement with linear radial falloff.
+- `waveFrom(source, mesh, travelAxis, heightAxis, amplitude, wavelength, phase)`
+  adds a sine wave along the height axis. The travel and height axes
+  must differ. Wavelength is positive and phase is in radians.
+
 ## Text outlines and sampled extrusion
 
 Use VectorIO to shape text with the installed fonts. `textToPath(index)`
