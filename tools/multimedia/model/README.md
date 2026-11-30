@@ -191,6 +191,15 @@ UVs and colors. A successful split replaces polygon faces by tessellated
 pieces and invalidates normals and tangents. Both methods use a
 `1e-6` mesh-unit on-plane tolerance and return -1 on failure.
 
+`intersectCutter(mesh, cutter, cutterMesh, cutterFace, segments)`
+clips the section segments to a convex planar face of a separate cutter
+mesh in the same local coordinate frame. It uses the same count and
+array conventions as `sectionPlane`.
+`cutWithGeometry(mesh, cutter, cutterMesh, cutterFace)` bisects the
+target using that cutter face if the face covers all split segments.
+A partial cut returns -1 and leaves both meshes intact. Cutter faces
+can have up to 64 corners.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
