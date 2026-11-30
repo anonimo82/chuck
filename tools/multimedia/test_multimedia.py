@@ -19667,6 +19667,78 @@ check(!pbrModel.setPbrMaterial(0,@(1.0,1.0,1.0),1.25,0.0,@(0.0,0.0,0.0)) &&
       !pbrModel.setPbrMaterial(4,@(1.0,1.0,1.0),0.0,0.0,@(0.0,0.0,0.0)) &&
       pbrModel.exportMaterial(0,pbrProperties) && pbrProperties[4]==0.5);
 """, 4, path)
+        driver_source = HERE / "model" / "ModelCurveDriver.ck"
+        (path / driver_source.name).write_bytes(driver_source.read_bytes())
+        run("model", """
+@import "KeyframeIO";
+@import "./ModelCurveDriver.ck";
+class ScaledDriver extends ModelCurveDriver {
+    fun float modify(float value, float seconds) { return 2.0*value+seconds; }
+}
+KeyframeCurve track;
+ModelCurveDriver driver;
+ScaledDriver scaled;
+check(track.add(1.0,2.0,"linear") && track.add(3.0,6.0,"linear") &&
+      track.insert(2.0,4.0,"linear") && track.duplicateKey(1,4.0) &&
+      track.remove(3) && track.count()==3 && track.valueAt(1.5)==3.0);
+check(track.setHandle(0,1,1.0/3.0,0.0) &&
+      track.setHandle(1,0,2.0/3.0,0.0) && track.valueAt(1.5)<3.0 &&
+      track.clearHandle(0,1) && track.clearHandle(1,0));
+check(driver.sample(track,0.0,0)==2.0 && driver.sample(track,0.0,1)==0.0 &&
+      driver.sample(track,4.0,1)==8.0);
+check(driver.sample(track,3.5,2)==3.0 && driver.sample(track,3.5,3)==5.0 &&
+      driver.sample(track,0.5,2)==5.0);
+driver.noise(0.25,2.0,42) => float noiseValue;
+check(noiseValue>=(-1.0) && noiseValue<=1.0 &&
+      noiseValue==driver.noise(0.25,2.0,42) && noiseValue!=driver.noise(0.25,2.0,43));
+Model3D driven;
+check(driven.createBox(1.0,1.0,1.0) && scaled.translate(driven,0,track,1.5,0) &&
+      driven.x()==7.5 && !scaled.translate(driven,0,track,1.5,4) && driven.x()==7.5);
+""", 6, path)
+        schedule_source = HERE / "model" / "ModelClipSchedule.ck"
+        (path / schedule_source.name).write_bytes(schedule_source.read_bytes())
+        run("model", """
+@import "KeyframeIO";
+@import "./ModelClipSchedule.ck";
+Model3D rig;
+check(rig.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,1,2]) &&
+      rig.setSkin(0,2,[1.0,0.0,0.0,1.0,1.0,0.0]) &&
+      rig.setBoneParent(0,1,0) && rig.bones(0)==2 && rig.boneParent(0,1)==0);
+float rigPose[9];
+check(rig.setBonePose(0,0,1.0,0.0,0.0,0.0,0.0,0.0) &&
+      rig.exportPosedVertices(0,rigPose) && rigPose[0]==1.0 && rigPose[3]==2.0 &&
+      rig.vertexAt(0,0,0)==0.0 && rig.resetPose(0));
+check(rig.addAnimation(0,"travel",[0.0,1.0],
+      [0.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0,
+       2.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0])==0 &&
+      rig.addAnimation(0,"hold",[0.0,1.0],
+      [10.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0,
+       10.0,0.0,0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0,0.0,0.0])==1);
+ModelClipSchedule schedule;
+check(schedule.add(0,0.0,2.0,0.0,1.0,1)==0 && schedule.add(1,1.0,1.5,0.0,1.0,0)==1 &&
+      schedule.append(0,0.5,0.25,1.0,0)==2);
+check(schedule.apply(rig,0.25,0.5) && rig.exportPosedVertices(0,rigPose) && rigPose[0]==0.5);
+check(schedule.apply(rig,1.25,0.5) && rig.exportPosedVertices(0,rigPose) && rigPose[0]==5.25);
+check(schedule.apply(rig,2.5,0.5) && rig.exportPosedVertices(0,rigPose) && rigPose[0]==0.5 &&
+      !schedule.apply(rig,3.0,0.5) && rig.exportPosedVertices(0,rigPose) && rigPose[0]==0.5);
+""", 7, path)
+        shapes_source = HERE / "model" / "ModelShapeKeys.ck"
+        (path / shapes_source.name).write_bytes(shapes_source.read_bytes())
+        run("model", """
+@import "./ModelShapeKeys.ck";
+Model3D shapeBase, faceKey, correction, shapeResult, wrongOrder;
+check(shapeBase.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,1,2]) &&
+      faceKey.displaceFrom(shapeBase,0,[@(0.0,0.0,1.0),@(0.0,0.0,0.0),@(0.0,0.0,0.0)],1.0) &&
+      correction.displaceFrom(shapeBase,0,[@(0.0,1.0,0.0),@(0.0,0.0,0.0),@(0.0,0.0,0.0)],1.0));
+check(ModelShapeKeys.relative(shapeResult,shapeBase,0,[faceKey,correction],[0,0],[0.5,0.25]) &&
+      shapeResult.vertexAt(0,0,1)==0.25 && shapeResult.vertexAt(0,0,2)==0.5 &&
+      shapeBase.vertexAt(0,0,2)==0.0);
+check(ModelShapeKeys.absolute(shapeResult,shapeBase,0,[faceKey,correction],[0,0],[0.0,2.0],0.5) &&
+      shapeResult.vertexAt(0,0,1)==0.25 && shapeResult.vertexAt(0,0,2)==0.75);
+check(wrongOrder.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,2,1]) &&
+      !ModelShapeKeys.relative(shapeResult,shapeBase,0,[wrongOrder],[0],[1.0]) &&
+      shapeResult.vertexAt(0,0,2)==0.75);
+""", 4, path)
         run_chugl_probes(path, {
             "chugl_model_polygon_test.ck": 10,
             "chugl_model_texture_maps_test.ck": 4,
