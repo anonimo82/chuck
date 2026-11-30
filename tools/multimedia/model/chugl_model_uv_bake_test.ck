@@ -1,4 +1,5 @@
 @import "ModelUVBake.ck";
+@import "ModelLightPass.ck";
 
 GScene scene;
 scene.backgroundColor(@(0.0,0.0,0.0));
@@ -25,8 +26,14 @@ fun void readTexture() {
     1 => received;
 }
 
-for(0 => int mode; mode<4; mode++) {
-    ModelUVBake.view(mesh,mode,Texture.whitePixel(),@(0.25,0.5,0.75)) @=> GGen view;
+for(0 => int mode; mode<8; mode++) {
+    if(mode==4) {
+        scene.light().lookAt(@(0.0,0.0,-1.0));
+        scene.light().intensity(0.5);
+    }
+    GGen @ view;
+    if(mode<4) ModelUVBake.view(mesh,mode,Texture.whitePixel(),@(0.25,0.5,0.75)) @=> view;
+    else ModelLightPass.build(mesh,mode-4,Texture.whitePixel(),@(0.25,0.5,0.75)) @=> view;
     if(view==null) { <<< "FAIL build bake view", mode >>>; me.exit(); }
     view --> scene;
     repeat(3) GG.nextFrame() => now;
@@ -42,12 +49,14 @@ for(0 => int mode; mode<4; mode++) {
         me.exit();
     }
     4*((height/2)*width+width/2) => int pixel;
-    [@(0.5,0.5,0.5),@(0.5,0.5,1.0),@(0.25,0.5,0.75),@(0.125,0.25,0.375)] @=> vec3 expected[];
+    [@(0.5,0.5,0.5),@(0.5,0.5,1.0),@(0.25,0.5,0.75),@(0.125,0.25,0.375),
+     @(0.125,0.25,0.375),@(0.125,0.25,0.375),@(0.25,0.5,0.75),
+     @(0.125,0.25,0.375)] @=> vec3 expected[];
     @(rgba[pixel],rgba[pixel+1],rgba[pixel+2]) => vec3 actual;
     if((actual-expected[mode]).magnitude()>0.012 || rgba[pixel+3]<0.99) {
         <<< "FAIL bake output", mode, actual, rgba[pixel+3] >>>;
         me.exit();
     }
-    <<< "PASS bake mode", mode >>>;
+    <<< "PASS bake or light mode", mode >>>;
     view.detachParent();
 }

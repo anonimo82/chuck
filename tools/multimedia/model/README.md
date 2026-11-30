@@ -737,6 +737,14 @@ current-minus-previous UV displacement in RG. Both views use a
 nonblended RGBA32Float target. Motion follows rigid meshes and camera
 changes represented by the supplied matrix.
 
+`ModelAovPass.build(meshes, overrides)` applies one output material per
+mesh while preserving geometry and placement. `configure` connects the
+scene and its camera to a dedicated target with MSAA disabled.
+`ModelLightPass.build(mesh, component, source, tint)` offers independent
+ambient, direct diffuse, emissive and direct specular views in camera
+space. The diffuse and specular views use the scene lights. The
+emissive view uses the supplied texture and tint.
+
 `ModelTransmissionView.build(mesh, background, ior, transmission,
 thickness, tint)` renders a screen-space refractive slab using the
 linear color texture of an earlier opaque pass. It applies Snell
