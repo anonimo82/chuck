@@ -1352,6 +1352,87 @@ CK_DLL_MFUN(model3d_inset_face) {
         RETURN->v_int=extendFace(p,mesh,face,{},distance);
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_bridge_loops) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        auto first=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto last=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto *m=editableMesh(p,mesh);
+        if(!m || !first || !last) return;
+        const auto count=API->object->array_int_size(first);
+        if(count<3 || count>4096 || API->object->array_int_size(last)!=count) return;
+        size_t sceneFaces=count,corners=4*count;
+        for(unsigned i=0;i<p->generated->mNumMeshes;++i)
+            sceneFaces+=p->generated->mMeshes[i]->mNumFaces;
+        for(unsigned i=0;i<m->mNumFaces;++i) corners+=m->mFaces[i].mNumIndices;
+        if(sceneFaces>1000000 || corners>3000000) return;
+
+        std::vector<unsigned> loops[2];
+        std::unordered_set<unsigned> seen;
+        const Chuck_DL_Api::ArrayInt inputs[]{first,last};
+        for(unsigned ring=0;ring<2;++ring) {
+            for(t_CKINT i=0;i<count;++i) {
+                const auto index=API->object->array_int_get_idx(inputs[ring],i);
+                if(index<0 || static_cast<uint64_t>(index)>=m->mNumVertices ||
+                   !seen.emplace(static_cast<unsigned>(index)).second) return;
+                loops[ring].push_back(static_cast<unsigned>(index));
+            }
+        }
+        const auto &a=loops[0];
+        const auto &b=loops[1];
+        const auto key=[](unsigned from,unsigned to) {
+            return (uint64_t(std::min(from,to))<<32)|std::max(from,to);
+        };
+        struct EdgeUse { unsigned count=0; bool forward=false; };
+        std::unordered_map<uint64_t,EdgeUse> edges;
+        for(t_CKINT i=0;i<count;++i) {
+            const auto j=(i+1)%count;
+            edges.try_emplace(key(a[i],a[j]));
+            edges.try_emplace(key(b[i],b[j]));
+            edges.try_emplace(key(a[i],b[i]));
+        }
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            const auto &face=m->mFaces[i];
+            for(unsigned j=0;j<face.mNumIndices;++j) {
+                const auto from=face.mIndices[j],to=face.mIndices[(j+1)%face.mNumIndices];
+                auto use=edges.find(key(from,to));
+                if(use==edges.end()) continue;
+                ++use->second.count;
+                use->second.forward=from<to;
+            }
+        }
+        const bool reverse=edges.at(key(a[0],a[1])).forward==(a[0]<a[1]);
+        auto faces=std::make_unique<aiFace[]>(m->mNumFaces+count);
+        size_t budget=20000000;
+        std::vector<unsigned> triangles;
+        for(t_CKINT i=0;i<count;++i) {
+            const auto j=(i+1)%count;
+            const auto &edgeA=edges.at(key(a[i],a[j]));
+            const auto &edgeB=edges.at(key(b[i],b[j]));
+            if(edgeA.count!=1 || edgeB.count!=1 || edges.at(key(a[i],b[i])).count ||
+               (edgeA.forward==(a[i]<a[j]))!=reverse ||
+               (edgeB.forward==(b[i]<b[j]))==reverse) return;
+            auto &face=faces[m->mNumFaces+i];
+            face.mIndices=new unsigned[4]{a[i],a[j],b[j],b[i]};
+            face.mNumIndices=4;
+            if(reverse) std::reverse(face.mIndices,face.mIndices+4);
+            triangles.clear();
+            if(!triangulatePolygon(*m,face,triangles,budget)) return;
+        }
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            std::swap(faces[i].mIndices,m->mFaces[i].mIndices);
+            faces[i].mNumIndices=m->mFaces[i].mNumIndices;
+        }
+        delete[] m->mFaces;
+        m->mFaces=faces.release();
+        m->mNumFaces+=static_cast<unsigned>(count);
+        m->mPrimitiveTypes|=aiPrimitiveType_POLYGON;
+        invalidateNormals(m);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3182,6 +3263,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","face");
     QUERY->add_arg(QUERY,"float","distance");
+    QUERY->add_mfun(QUERY,model3d_bridge_loops,"int","bridgeLoops");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int[]","startLoop");
+    QUERY->add_arg(QUERY,"int[]","endLoop");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");

@@ -120,6 +120,15 @@ to the new vertices. They operate on generated, unskinned meshes and
 invalidate cached normals and tangent data on success. They return 1
 on success and leave the mesh intact when returning 0.
 
+`bridgeLoops(mesh, startLoop, endLoop)` joins two disjoint boundary loops
+in a generated mesh with one quad per pair of boundary edges. Pass
+equally sized arrays of existing vertex indices in matching order, with
+each loop implicitly closed. Each loop must follow edges incident to one
+face. The method orients the new faces against the existing boundaries
+and requires simple planar quads. It returns 1 on success and invalidates
+cached normals and tangents. It returns 0 on failure and leaves the mesh
+unchanged.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
