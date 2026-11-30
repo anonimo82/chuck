@@ -165,6 +165,12 @@ and the combined boundary must be a simple planar polygon. The result
 replaces the earlier face and retains vertex indices and attributes.
 The method returns 1 on success and 0 on failure without editing the mesh.
 
+`simplifyPlanar(mesh)` runs one deterministic pass of the same operation
+over eligible interior edges. Each original face participates in at most
+one merge per pass. Vertices and their attributes are retained. The
+result is the number of faces removed, or -1 on failure without editing
+the mesh.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles

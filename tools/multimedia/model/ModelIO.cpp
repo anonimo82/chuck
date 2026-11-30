@@ -1841,6 +1841,38 @@ CK_DLL_MFUN(model3d_weld_duplicate_vertices) {
         RETURN->v_int=compactMeshVertices(*m,representative,true);
     } catch(...) {}
 }
+namespace {
+bool mergedCoplanarFace(const aiMesh &mesh,const aiFace &left,unsigned leftOffset,
+                        const aiFace &right,unsigned rightOffset,aiFace &merged,
+                        size_t &budget) {
+    if(left.mNumIndices<3 || right.mNumIndices<3 ||
+       left.mNumIndices+right.mNumIndices>4098) return false;
+    const auto count=left.mNumIndices+right.mNumIndices-2;
+    auto corners=std::make_unique<unsigned[]>(count);
+    size_t cursor=0;
+    std::unordered_set<unsigned> seen;
+    const aiFace *faces[]{&left,&right};
+    const unsigned offsets[]{leftOffset,rightOffset};
+    for(unsigned side=0;side<2;++side) {
+        const auto &face=*faces[side];
+        for(unsigned j=1;j<face.mNumIndices;++j) {
+            const auto vertex=face.mIndices[(offsets[side]+j)%face.mNumIndices];
+            if(vertex>=mesh.mNumVertices || !seen.emplace(vertex).second) return false;
+            corners[cursor++]=vertex;
+        }
+    }
+    aiFace candidate;
+    candidate.mIndices=corners.release();
+    candidate.mNumIndices=count;
+    std::vector<unsigned> triangles;
+    if(!triangulatePolygon(mesh,left,triangles,budget) ||
+       !triangulatePolygon(mesh,right,triangles,budget) ||
+       !triangulatePolygon(mesh,candidate,triangles,budget)) return false;
+    std::swap(candidate.mIndices,merged.mIndices);
+    merged.mNumIndices=count;
+    return true;
+}
+}
 CK_DLL_MFUN(model3d_dissolve_edge) {
     RETURN->v_int=0;
     try {
@@ -1869,28 +1901,9 @@ CK_DLL_MFUN(model3d_dissolve_edge) {
         if(adjacent[0]==missing || adjacent[1]==missing || adjacent[0]==adjacent[1]) return;
         const auto &left=m->mFaces[adjacent[0]];
         const auto &right=m->mFaces[adjacent[1]];
-        if(left.mNumIndices<3 || right.mNumIndices<3 ||
-           left.mNumIndices+right.mNumIndices>4098) return;
-        const auto count=left.mNumIndices+right.mNumIndices-2;
         aiFace merged;
-        merged.mIndices=new unsigned[count];
-        merged.mNumIndices=count;
-        size_t cursor=0;
-        std::unordered_set<unsigned> seen;
-        for(unsigned side=0;side<2;++side) {
-            const auto &face=m->mFaces[adjacent[side]];
-            // Follow the existing winding, omitting the shared edge.
-            for(unsigned j=1;j<face.mNumIndices;++j) {
-                const auto vertex=face.mIndices[(offsets[side]+j)%face.mNumIndices];
-                if(vertex>=m->mNumVertices || !seen.emplace(vertex).second) return;
-                merged.mIndices[cursor++]=vertex;
-            }
-        }
         size_t budget=20000000;
-        std::vector<unsigned> triangles;
-        if(!triangulatePolygon(*m,left,triangles,budget) ||
-           !triangulatePolygon(*m,right,triangles,budget) ||
-           !triangulatePolygon(*m,merged,triangles,budget)) return;
+        if(!mergedCoplanarFace(*m,left,offsets[0],right,offsets[1],merged,budget)) return;
 
         const auto replace=std::min(adjacent[0],adjacent[1]);
         const auto remove=std::max(adjacent[0],adjacent[1]);
@@ -1909,6 +1922,75 @@ CK_DLL_MFUN(model3d_dissolve_edge) {
         --m->mNumFaces;
         m->mPrimitiveTypes=primitiveTypes;
         RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_simplify_planar) {
+    RETURN->v_int=-1;
+    try {
+        auto *m=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        if(!m) return;
+        struct Edge {
+            unsigned first,firstOffset,from;
+            unsigned last=0,lastOffset=0,incidence=1;
+            bool opposite=false;
+        };
+        std::vector<Edge> edges;
+        std::unordered_map<uint64_t,size_t> byIndex;
+        size_t corners=0;
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            const auto &face=m->mFaces[i];
+            corners+=face.mNumIndices;
+            if(corners>3000000) return;
+            for(unsigned j=0;j<face.mNumIndices;++j) {
+                const auto a=face.mIndices[j],b=face.mIndices[(j+1)%face.mNumIndices];
+                if(a>=m->mNumVertices || b>=m->mNumVertices) return;
+                if(a==b) continue;
+                const auto key=(uint64_t(std::min(a,b))<<32)|std::max(a,b);
+                const auto entry=byIndex.try_emplace(key,edges.size());
+                if(entry.second) {
+                    edges.push_back({i,j,a});
+                } else {
+                    auto &edge=edges[entry.first->second];
+                    ++edge.incidence;
+                    edge.last=i;
+                    edge.lastOffset=j;
+                    edge.opposite=edge.from==b && edge.first!=i;
+                }
+            }
+        }
+        std::vector<bool> removed(m->mNumFaces);
+        auto replacements=std::make_unique<aiFace[]>(m->mNumFaces);
+        unsigned merged=0;
+        size_t budget=20000000;
+        for(const auto &edge:edges) {
+            if(edge.incidence!=2 || !edge.opposite || removed[edge.first] || removed[edge.last] ||
+               replacements[edge.first].mIndices || replacements[edge.last].mIndices) continue;
+            if(!mergedCoplanarFace(*m,m->mFaces[edge.first],edge.firstOffset,
+                                   m->mFaces[edge.last],edge.lastOffset,
+                                   replacements[edge.first],budget)) {
+                if(!budget) return;
+                continue;
+            }
+            removed[edge.last]=true;
+            ++merged;
+        }
+        if(merged) {
+            auto faces=std::make_unique<aiFace[]>(m->mNumFaces-merged);
+            unsigned output=0,primitives=0;
+            for(unsigned i=0;i<m->mNumFaces;++i) {
+                if(removed[i]) continue;
+                auto &source=replacements[i].mIndices ? replacements[i] : m->mFaces[i];
+                auto &face=faces[output++];
+                std::swap(face.mIndices,source.mIndices);
+                face.mNumIndices=source.mNumIndices;
+                primitives|=face.mNumIndices==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+            }
+            delete[] m->mFaces;
+            m->mFaces=faces.release();
+            m->mNumFaces-=merged;
+            m->mPrimitiveTypes=primitives;
+        }
+        RETURN->v_int=merged;
     } catch(...) {}
 }
 CK_DLL_MFUN(model3d_transform_mesh) {
@@ -3775,6 +3857,8 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","firstVertex");
     QUERY->add_arg(QUERY,"int","lastVertex");
+    QUERY->add_mfun(QUERY,model3d_simplify_planar,"int","simplifyPlanar");
+    QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");

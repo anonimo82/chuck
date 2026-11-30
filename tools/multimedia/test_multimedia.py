@@ -18791,7 +18791,20 @@ check(dissolved.hasNormals(0) && dissolved.exportUV(0,dissolvedUV) &&
 check(folded.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) &&
       folded.setVertex(0,2,2.0,2.0,1.0) && !folded.dissolveEdge(0,0,2) &&
       folded.faces(0)==2 && folded.faceSize(0,0)==3);
-""", 103, path)
+Model3D planar;
+check(planar.createPolygonMesh(
+      [0.0,0.0,0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0,2.0,0.0,
+       3.0,0.0,0.0,5.0,0.0,0.0,5.0,2.0,0.0,3.0,2.0,0.0],
+      [3,3,3,3],[0,1,2,0,2,3,4,5,6,4,6,7]) && planar.computeNormals(0));
+check(planar.simplifyPlanar(0)==2 && planar.faces(0)==2 &&
+      planar.meshVertices(0)==8 && planar.edges(0)==8 &&
+      planar.faceSize(0,0)==4 && planar.faceSize(0,1)==4 && planar.hasNormals(0));
+int planarTriangles[12];
+check(planar.exportTriangulatedIndices(0,planarTriangles) &&
+      planar.simplifyPlanar(0)==0 && planar.faces(0)==2);
+check(folded.simplifyPlanar(0)==0 && folded.faces(0)==2 &&
+      imported.simplifyPlanar(0)==-1);
+""", 107, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
