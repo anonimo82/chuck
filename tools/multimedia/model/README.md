@@ -138,6 +138,17 @@ adjacent triangles. It interpolates UVs and colors at the midpoints and
 invalidates normals and tangents. Both methods return 1 on success and
 return 0 without changing the mesh on failure.
 
+`quadrangulateMesh(mesh)` subdivides each face into quads using edge
+midpoints and the face center. Input faces must be simple and planar,
+with the center strictly inside the inward half-plane of every edge.
+`subdivideCatmullClark(mesh)` uses the same quad connectivity and applies
+Catmull–Clark position weights, including the boundary rule.
+Both operate on generated unskinned meshes, retain shared indexed edges,
+linearly interpolate UVs and colors, and invalidate normals and tangents.
+Both return 1 on success and 0 on failure without modifying the mesh.
+Catmull–Clark can produce nonplanar quads, which the planar polygon
+triangulation used by the ChuGL bridge rejects.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
