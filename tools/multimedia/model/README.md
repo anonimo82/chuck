@@ -483,6 +483,25 @@ createSilhouette(width,height,int[] alpha,threshold,depth) replaces the model wi
 
 createHeightmap(width,height,float[] heights,spacing,heightScale) replaces the model with a shared-vertex triangular grid. Dimensions 2–512 per axis, exact array length width*height, finite heights in [0,1], spacing 0.0001–1000000, heightScale 0–1000000. XY coordinates are centered, top image row maps to positive Y, Z equals height*heightScale. Two triangles per grid cell with positive Z winding, area-weighted normalized vertex normals and UV channel zero (top row V=1). Invalid input preserves the previous model. This is an open surface, not a closed solid. No texture is embedded. Compatible with RasterImage.exportHeightmap; no new dependency. Native validation pending.
 
+## Array and mirror generators
+
+`destination.arrayMeshFrom(source, mesh, count, step)` creates a
+single editable mesh containing `count` copies. The first copy is
+at the source positions, and each subsequent copy adds another
+`vec3 step` in mesh-local coordinates.
+
+`destination.mirrorMeshFrom(source, mesh, axis, plane)` includes
+the original mesh and one copy reflected across the specified
+mesh-local plane. Use axis 0 for X, 1 for Y or 2 for Z. The reflected
+faces reverse winding, and their normals and tangents reflect with
+the geometry.
+
+Both generators support static triangles and polygons and carry UVs,
+colors and material into the resulting mesh. The copies have separate
+vertices, including any vertices on a mirror plane. Regenerate from
+the source to update the result, or pass a generated mesh to another
+operation. The destination is published only after validation succeeds.
+
 ## Text outlines and sampled extrusion
 
 Use VectorIO to shape text with the installed fonts. `textToPath(index)`
