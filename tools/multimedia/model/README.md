@@ -317,6 +317,12 @@ inclusive range. `orient` aims the object's forward axis at the target
 using a world-space up vector. `curvePosition` evaluates a
 `ModelCurveDriver` on one local position axis.
 
+`Model3D.solveIK(mesh, rootBone, tipBone, target, iterations, tolerance)`
+solves a generated bone chain in 3D. The target is in model space.
+The solver changes joint rotations, retains local translations and
+publishes the pose only if the tip reaches the requested tolerance.
+Use `ModelPlanarIK` when independent local Z-angle limits are required.
+
 ## Skeletal animation clips
 
 Load BVH motion through `Model3D.load` and sample its node animation with
@@ -722,6 +728,22 @@ mesh's ancestor transforms and accepts IDs from 1 to 16777215, with
 zero reserved for background. Reuse an ID for parts of the same object.
 Attach the root to a separate scene for a color pass. On readback,
 `ModelObjectIdView.decode` expects linear RGB from an unmixed pixel.
+
+`ModelSceneLibrary.create(model, metersPerUnit)` makes a separate scene
+from a model snapshot, with independent geometry and materials. The
+scale applies to model placement and imported camera clipping distances.
+`duplicate(scene)` copies the stored model, background color and ambient
+light. `remove(scene)` detaches the model and drops the library entry.
+
+`ModelUVBake.view(mesh, mode, sourceTexture, tint)` builds a view for a
+ChuGL scene pass. Modes 0–2 rasterize a mesh with nonoverlapping UVs into
+an atlas. Mode 0 writes ambient and direct diffuse lighting, mode 1
+writes world-space normals mapped to RGB, and mode 2 samples the
+supplied source texture and multiplies it by the tint. Mode 3 renders
+the camera view using quantized diffuse illumination. A render target
+with WebGPU-aligned rows supports readback via `Texture.read()`.
+`chugl_model_uv_bake_test.ck` exercises all modes on the GPU with
+ChucK audio enabled.
 Use a black clear color and a linear output without post-processing.
 Mixed edge pixels require separate handling.
 

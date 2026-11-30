@@ -5894,6 +5894,69 @@ CK_DLL_MFUN(model3d_reset_pose) {
     for(unsigned b=0;b<m->mNumBones;++b) skinNode(p,mesh,b)->mTransformation=aiMatrix4x4();
     RETURN->v_int=1;
 }
+CK_DLL_MFUN(model3d_solve_ik) {
+    RETURN->v_int=0;
+    try {
+        auto *state=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS), root=GET_NEXT_INT(ARGS), tip=GET_NEXT_INT(ARGS);
+        const auto goal=GET_NEXT_VEC3(ARGS);
+        const auto iterations=GET_NEXT_INT(ARGS);
+        const auto tolerance=GET_NEXT_FLOAT(ARGS);
+        if(!state || !state->generated || root==tip || iterations<1 || iterations>256 ||
+           !coordinate(goal.x) || !coordinate(goal.y) || !coordinate(goal.z) ||
+           !(tolerance>=1e-6 && tolerance<=1.0)) return;
+        auto *first=skinNode(state,mesh,root);
+        auto *last=skinNode(state,mesh,tip);
+        if(!first || !last) return;
+
+        struct Joint { aiNode *node; aiMatrix4x4 local, world; };
+        std::vector<Joint> chain;
+        for(auto *node=last;node && chain.size()<64;node=node->mParent) {
+            chain.push_back({node,node->mTransformation,{}});
+            if(node==first) break;
+        }
+        if(chain.back().node!=first) return;
+        std::reverse(chain.begin(),chain.end());
+        aiMatrix4x4 parent;
+        if(!skinWorld(state,first->mParent,parent)) return;
+        auto update=[&](size_t start) {
+            for(size_t i=start;i<chain.size();++i)
+                chain[i].world=(i ? chain[i-1].world : parent)*chain[i].local;
+        };
+        update(0);
+        const aiVector3D target(goal.x,goal.y,goal.z);
+        const auto position=[](const aiMatrix4x4 &m) { return aiVector3D(m.a4,m.b4,m.c4); };
+        const auto reached=[&] {
+            return (position(chain.back().world)-target).SquareLength()<=tolerance*tolerance;
+        };
+        for(t_CKINT pass=0;pass<iterations && !reached();++pass) {
+            for(size_t i=chain.size()-1;i-- > 0 && !reached();) {
+                auto inverse=chain[i].world;
+                if(std::abs(inverse.Determinant())<1e-8) return;
+                inverse.Inverse();
+                auto current=inverse*position(chain.back().world);
+                auto desired=inverse*target;
+                if(current.SquareLength()<1e-14 || desired.SquareLength()<1e-14) continue;
+                current.Normalize(); desired.Normalize();
+                const auto cosine=std::clamp(current*desired,ai_real(-1),ai_real(1));
+                auto axis=current^desired;
+                const auto sine=axis.Length();
+                if(sine<1e-8) {
+                    if(cosine>=0) continue;
+                    axis=current^(std::abs(current.x)<0.8 ? aiVector3D(1,0,0) : aiVector3D(0,1,0));
+                }
+                aiMatrix4x4 turn;
+                aiMatrix4x4::Rotation(std::atan2(sine,cosine),axis.Normalize(),turn);
+                chain[i].local=chain[i].local*turn;
+                if(!finiteMatrix(chain[i].local)) return;
+                update(i);
+            }
+        }
+        if(!reached()) return;
+        for(const auto &joint:chain) joint.node->mTransformation=joint.local;
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 namespace {
 // One traversal of the skin weights and joint transforms, for either or both
 // output streams. All validation precedes writes into ChucK arrays.
@@ -7415,6 +7478,13 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","rotationZ");
     QUERY->add_mfun(QUERY,model3d_reset_pose,"int","resetPose");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_solve_ik,"int","solveIK");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","rootBone");
+    QUERY->add_arg(QUERY,"int","tipBone");
+    QUERY->add_arg(QUERY,"vec3","target");
+    QUERY->add_arg(QUERY,"int","iterations");
+    QUERY->add_arg(QUERY,"float","tolerance");
     QUERY->add_mfun(QUERY,model3d_export_posed,"int","exportPosedVertices");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","xyz");

@@ -1,5 +1,6 @@
 @import "ModelSceneBridge.ck";
 @import "ModelTransformConstraints.ck";
+@import "ModelSceneLibrary.ck";
 
 fun void check(int condition, string label) {
     if(!condition) {
@@ -219,3 +220,18 @@ KeyframeCurve curve;
 check(curve.add(0.0,2.0,"linear") && curve.add(1.0,6.0,"linear") &&
       ModelTransformConstraints.curvePosition(driven,0,driver,curve,0.5,0) &&
       Math.fabs(driven.pos().x-4.0)<0.00001,"curve-driven local position");
+
+ModelSceneLibrary library;
+library.create(model,0.5) @=> GScene libraryScene;
+check(libraryScene!=null && libraryScene.camera()!=null &&
+      Math.fabs(libraryScene.camera().clipNear()-0.05)<0.00001 &&
+      Math.fabs(libraryScene.camera().clipFar()-15.0)<0.00001 &&
+      library.create(model,0.0)==null,"create scaled scene");
+libraryScene.backgroundColor(@(0.2,0.3,0.4));
+libraryScene.ambient(@(0.1,0.1,0.1));
+library.duplicate(libraryScene) @=> GScene sceneCopy;
+check(sceneCopy!=null && sceneCopy!=libraryScene && sceneCopy.camera()!=libraryScene.camera() &&
+      (sceneCopy.backgroundColor()-libraryScene.backgroundColor()).magnitude()<0.00001 &&
+      (sceneCopy.ambient()-libraryScene.ambient()).magnitude()<0.00001,"duplicate scene and environment");
+check(library.remove(libraryScene) && !library.remove(libraryScene) &&
+      library.indexOf(sceneCopy)==0,"drop scene independently");

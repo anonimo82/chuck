@@ -18465,7 +18465,7 @@ check(skinnedImport.boneNodeIndex(0,0)>0 && skinnedImport.boneNodeIndex(0,1)>0 &
 """, 87, path)
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         run_chugl_probes(path, {
-            "chugl_scene_components_test.ck": 69,
+            "chugl_scene_components_test.ck": 72,
             "chugl_scene_collection_test.ck": 45,
         })
 
@@ -19777,7 +19777,14 @@ check(!ModelPlanarIK.solve(rig,0,2,@(1.0,1.0),-1,@(-180.0,180.0),@(0.0,180.0)) &
 check(ModelPlanarIK.solve(rig,0,2,@(1.0,-1.0),-1,@(-180.0,180.0),@(-180.0,0.0)) &&
       rig.exportNodeWorldMatrix(tip,matrix) && Math.fabs(matrix[3]-1.0)<0.00001 &&
       Math.fabs(matrix[7]+1.0)<0.00001);
-""", 4, path)
+check(rig.solveIK(0,0,2,@(0.7,0.8,0.6),128,0.0001) &&
+      rig.exportNodeWorldMatrix(tip,matrix) &&
+      (@(matrix[3],matrix[7],matrix[11])-@(0.7,0.8,0.6)).magnitude()<0.00011);
+check(!rig.solveIK(0,0,2,@(4.0,0.0,0.0),16,0.0001) &&
+      !rig.solveIK(0,2,0,@(0.0,0.0,0.0),16,0.0001) &&
+      rig.exportNodeWorldMatrix(tip,matrix) &&
+      (@(matrix[3],matrix[7],matrix[11])-@(0.7,0.8,0.6)).magnitude()<0.00011);
+""", 6, path)
         shapes_source = HERE / "model" / "ModelShapeKeys.ck"
         (path / shapes_source.name).write_bytes(shapes_source.read_bytes())
         run("model", """
