@@ -19009,7 +19009,27 @@ check(!loft.loftProfiles(sections,4,0) && !loft.loftProfiles(sections,2,1) &&
 sections[0] => sections[1];
 check(!loft.loftProfiles(sections,3,1) && loft.faces(0)==6 &&
       loft.meshVertices(0)==6);
-""", 159, path)
+Model3D sweep;
+[@(3.0,1.0,0.0),@(3.0,1.0,2.0)] @=> vec3 sweepProfile[];
+@(2.0,1.0,0.0) => vec3 sweepOrigin;
+@(0.0,0.0,2.0) => vec3 sweepAxis;
+check(sweep.revolveProfile(sweepProfile,sweepOrigin,sweepAxis,2*pi,4) &&
+      sweep.meshVertices(0)==8 && sweep.faces(0)==8 && sweep.edges(0)==16);
+check(sweep.revolveProfile(sweepProfile,sweepOrigin,sweepAxis,-pi/2,4) &&
+      sweep.meshVertices(0)==10 && sweep.faces(0)==8);
+float sweepPositions[30];
+check(sweep.exportVertices(0,sweepPositions) &&
+      Math.fabs(sweepPositions[12]-2.0)<0.0001 &&
+      Math.fabs(sweepPositions[13])<0.0001);
+@(2.0,1.0,2.0) => sweepProfile[1];
+check(sweep.revolveProfile(sweepProfile,sweepOrigin,sweepAxis,2*pi,4) &&
+      sweep.meshVertices(0)==5 && sweep.faces(0)==4 && sweep.edges(0)==8);
+@(2.0,1.0,0.0) => sweepProfile[0];
+check(!sweep.revolveProfile(sweepProfile,sweepOrigin,sweepAxis,2*pi,4) &&
+      !sweep.revolveProfile(sweepProfile,sweepOrigin,@(0.0,0.0,0.0),pi/2,4) &&
+      !sweep.revolveProfile(sweepProfile,sweepOrigin,sweepAxis,2*pi,2) &&
+      sweep.meshVertices(0)==5 && sweep.faces(0)==4);
+""", 164, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
