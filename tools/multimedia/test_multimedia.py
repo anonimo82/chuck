@@ -18465,7 +18465,7 @@ check(skinnedImport.boneNodeIndex(0,0)>0 && skinnedImport.boneNodeIndex(0,1)>0 &
 """, 87, path)
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         run_chugl_probes(path, {
-            "chugl_scene_components_test.ck": 63,
+            "chugl_scene_components_test.ck": 69,
             "chugl_scene_collection_test.ck": 45,
         })
 
@@ -19754,6 +19754,30 @@ check(library.remove("walk") && !library.sample(reusableMotion,"walk",0.5,0) &&
       library.sample(reusableMotion,"hold",0.5,0) &&
       reusableMotion.exportPosedVertices(0,rigPose) && rigPose[0]==10.0);
 """, 14, path)
+        ik_source = HERE / "model" / "ModelPlanarIK.ck"
+        (path / ik_source.name).write_bytes(ik_source.read_bytes())
+        run("model", """
+@import "./ModelPlanarIK.ck";
+Model3D rig;
+check(rig.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,1,2]) &&
+      rig.setSkin(0,3,[1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0]) &&
+      rig.setBoneParent(0,2,1) && rig.setBoneParent(0,1,0) &&
+      rig.setBonePose(0,1,1.0,0.0,0.0,0.0,0.0,0.0) &&
+      rig.setBonePose(0,2,1.0,0.0,0.0,0.0,0.0,0.0));
+int tip;
+rig.boneNodeIndex(0,2) => tip;
+float matrix[16];
+check(ModelPlanarIK.solve(rig,0,2,@(1.0,1.0),1,@(-180.0,180.0),@(0.0,180.0)) &&
+      rig.exportNodeWorldMatrix(tip,matrix) && Math.fabs(matrix[3]-1.0)<0.00001 &&
+      Math.fabs(matrix[7]-1.0)<0.00001);
+check(!ModelPlanarIK.solve(rig,0,2,@(1.0,1.0),-1,@(-180.0,180.0),@(0.0,180.0)) &&
+      !ModelPlanarIK.solve(rig,0,2,@(3.0,0.0),1,@(-180.0,180.0),@(-180.0,180.0)) &&
+      rig.exportNodeWorldMatrix(tip,matrix) && Math.fabs(matrix[3]-1.0)<0.00001 &&
+      Math.fabs(matrix[7]-1.0)<0.00001);
+check(ModelPlanarIK.solve(rig,0,2,@(1.0,-1.0),-1,@(-180.0,180.0),@(-180.0,0.0)) &&
+      rig.exportNodeWorldMatrix(tip,matrix) && Math.fabs(matrix[3]-1.0)<0.00001 &&
+      Math.fabs(matrix[7]+1.0)<0.00001);
+""", 4, path)
         shapes_source = HERE / "model" / "ModelShapeKeys.ck"
         (path / shapes_source.name).write_bytes(shapes_source.read_bytes())
         run("model", """

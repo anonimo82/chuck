@@ -303,6 +303,20 @@ addMaterial(name,r,g,b,opacity) appends a diffuse material (RGBA in [0,1]) and r
 
 boneParent(mesh,bone) returns parent bone index, -1 for scene-root parent, -2 for invalid input. setBoneParent(mesh,bone,parent) reparents within the same generated skin (-1 means scene root), rejects cycles, preserves local rather than world transforms. setBonePose(mesh,bone,x,y,z,rotationX,rotationY,rotationZ) sets local translation and Euler rotation in degrees (T*Rz*Ry*Rx). resetPose(mesh) resets local matrices to identity but retains hierarchy. exportPosedVertices(mesh,float[] xyz) evaluates linear blend skinning in mesh-local space from original vertices, current bone hierarchy and inverse bind matrices; exact preallocated array length 3*vertex count. Original vertices and normals remain unchanged; global model controls are excluded. Generated identity bind poses only; use resetPose before exporting a rest-pose skeleton, or save current node transforms as a posed skeleton where supported. No animation tracks, custom bind matrices, posed normals, imported skeleton editing or real-time guarantee. 36 new checks and independent glTF hierarchy assertions await Windows compilation/testing. No new dependencies.
 
+`ModelPlanarIK.solve(model, mesh, tip, target, bend, rootLimit, jointLimit)`
+poses the two ancestors of a tip bone in a generated XY-plane chain.
+The target is in the first joint's parent space. Use bend 1 or -1 to
+choose the elbow direction and pass ordered local Z-angle limits in
+degrees. Unreachable or out-of-range goals leave the pose unchanged.
+
+`ModelTransformConstraints` applies constraints when called. Call it after
+updating the target for each frame. `copyLocal` copies local position,
+rotation, and scale with channel bits 1, 2, and 4. `follow` maintains a
+world-space offset and `limitDistance` keeps the distance within an
+inclusive range. `orient` aims the object's forward axis at the target
+using a world-space up vector. `curvePosition` evaluates a
+`ModelCurveDriver` on one local position axis.
+
 ## Skeletal animation clips
 
 Load BVH motion through `Model3D.load` and sample its node animation with
