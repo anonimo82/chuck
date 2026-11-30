@@ -18864,7 +18864,30 @@ check(geometryCut.cutWithGeometry(0,largeCutter,0,0)==2 &&
       geometryCut.meshVertices(0)==7 && geometryCut.faces(0)==4 &&
       geometryCut.intersectCutter(0,largeCutter,0,0,countOnly)==2 &&
       largeCutter.faces(0)==1 && largeCutter.meshVertices(0)==4);
-""", 124, path)
+Model3D beveled, softerBevel;
+[0.0,0.0,0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0,2.0,0.0,
+ 0.0,0.0,2.0,2.0,0.0,2.0,2.0,2.0,2.0,0.0,2.0,2.0] @=> float bevelXYZ[];
+[4,4,4,4,4,4] @=> int bevelSizes[];
+[3,2,1,0,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7] @=> int bevelCorners[];
+check(beveled.createPolygonMesh(bevelXYZ,bevelSizes,bevelCorners) && beveled.computeNormals(0) &&
+      beveled.setUV(0,[0.25,0.5,0.75,0.5,1.0,1.0,0.0,1.0,
+                        0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]));
+check(!beveled.bevelEdge(0,0,1,2.0,2,1.0) && !beveled.bevelEdge(0,0,2,0.5,2,1.0) &&
+      !beveled.bevelEdge(0,0,1,0.5,0,1.0) && !beveled.bevelEdge(0,0,1,0.5,2,0.0) &&
+      beveled.faces(0)==6 && beveled.meshVertices(0)==8 && beveled.hasNormals(0));
+check(beveled.bevelEdge(0,0,1,0.5,2,1.0) && beveled.faces(0)==8 &&
+      beveled.meshVertices(0)==12 && beveled.edges(0)==18 && !beveled.hasNormals(0));
+check(beveled.vertexAt(0,0,2)==0.5 && beveled.vertexAt(0,8,1)==0.125 &&
+      beveled.vertexAt(0,8,2)==0.125 && beveled.vertexAt(0,9,1)==0.5 &&
+      beveled.faceSize(0,3)==6 && beveled.faceSize(0,6)==4);
+float bevelUV[24];
+int bevelTriangles[60];
+check(beveled.exportUV(0,bevelUV) && bevelUV[16]==0.25 &&
+      bevelUV[17]==0.5 && beveled.exportTriangulatedIndices(0,bevelTriangles,1));
+check(softerBevel.createPolygonMesh(bevelXYZ,bevelSizes,bevelCorners) &&
+      softerBevel.bevelEdge(0,0,1,0.5,2,0.5) &&
+      softerBevel.vertexAt(0,8,1)==0.1875 && softerBevel.vertexAt(0,8,2)==0.1875);
+""", 130, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
