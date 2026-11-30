@@ -18682,7 +18682,25 @@ int insetIndices[30];
 float insetUV[16];
 check(inset.exportTriangulatedIndices(0,insetIndices) &&
       inset.exportUV(0,insetUV) && insetUV[10]==1.0 && insetUV[11]==0.0);
-""", 65, path)
+Model3D bridged;
+check(bridged.createPolygonMesh(
+      [0.0,0.0,0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0,2.0,0.0,
+       0.0,0.0,1.0,2.0,0.0,1.0,2.0,2.0,1.0,0.0,2.0,1.0],
+      [4,4],[3,2,1,0,4,5,6,7]) && bridged.computeNormals(0));
+check(!bridged.bridgeLoops(0,[0,1,2,3],[4,5,6]) &&
+      !bridged.bridgeLoops(0,[0,1,2,3],[4,5,6,3]) &&
+      !bridged.bridgeLoops(0,[0,1,2,3],[4,7,6,5]) &&
+      !bridged.bridgeLoops(0,[0,1,2,3],[5,6,7,4]) &&
+      bridged.faces(0)==2 && bridged.hasNormals(0));
+check(bridged.bridgeLoops(0,[0,1,2,3],[4,5,6,7]) &&
+      bridged.faces(0)==6 && bridged.meshVertices(0)==8 && bridged.edges(0)==12 &&
+      bridged.faceSize(0,2)==4 && bridged.faceIndex(0,2,0)==0 &&
+      bridged.faceIndex(0,2,1)==1 && bridged.faceIndex(0,2,2)==5 &&
+      bridged.faceIndex(0,2,3)==4 && !bridged.hasNormals(0));
+int bridgeIndices[36];
+check(!bridged.bridgeLoops(0,[0,1,2,3],[4,5,6,7]) &&
+      bridged.exportTriangulatedIndices(0,bridgeIndices) && bridged.computeNormals(0));
+""", 69, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 
