@@ -1143,6 +1143,86 @@ CK_DLL_MFUN(model3d_duplicate_faces) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_connect_face_vertices) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto startVertex=GET_NEXT_INT(ARGS);
+        const auto endVertex=GET_NEXT_INT(ARGS);
+        auto *m=editableMesh(p,mesh);
+        if(!m || index<0 || static_cast<uint64_t>(index)>=m->mNumFaces ||
+           startVertex<0 || endVertex<0 || startVertex==endVertex ||
+           static_cast<uint64_t>(startVertex)>=m->mNumVertices ||
+           static_cast<uint64_t>(endVertex)>=m->mNumVertices) return;
+        size_t sceneFaces=0;
+        for(unsigned i=0;i<p->generated->mNumMeshes;++i)
+            sceneFaces+=p->generated->mMeshes[i]->mNumFaces;
+        if(sceneFaces>=1000000) return;
+        const auto &source=m->mFaces[index];
+        const auto count=source.mNumIndices;
+        if(count<4 || count>4096) return;
+
+        size_t corners=2;
+        for(unsigned i=0;i<m->mNumFaces;++i) corners+=m->mFaces[i].mNumIndices;
+        if(corners>3000000) return;
+        unsigned start=count,end=count;
+        for(unsigned i=0;i<count;++i) {
+            const auto vertex=source.mIndices[i];
+            if(vertex>=m->mNumVertices) return;
+            if(vertex==startVertex) start=i;
+            if(vertex==endVertex) end=i;
+        }
+        if(start==count || end==count) return;
+        const auto distance=(end+count-start)%count;
+        if(distance<2 || distance>count-2) return;
+
+        aiFace split[2];
+        split[0].mNumIndices=distance+1;
+        split[1].mNumIndices=count-distance+1;
+        for(unsigned part=0;part<2;++part) {
+            auto &face=split[part];
+            face.mIndices=new unsigned[face.mNumIndices];
+            const auto offset=part==0 ? start : end;
+            for(unsigned i=0;i<face.mNumIndices;++i)
+                face.mIndices[i]=source.mIndices[(offset+i)%count];
+        }
+        size_t budget=20000000;
+        std::vector<unsigned> triangles;
+        const auto firstTriangleNormal=[m](const std::vector<unsigned> &indices) {
+            using Point=aiVector3t<double>;
+            const auto point=[m](unsigned i) {
+                const auto &v=m->mVertices[i];
+                return Point(v.x,v.y,v.z);
+            };
+            const auto base=point(indices[0]);
+            return (point(indices[1])-base)^(point(indices[2])-base);
+        };
+        if(!triangulatePolygon(*m,source,triangles,budget)) return;
+        const auto normal=firstTriangleNormal(triangles);
+        for(const auto &face:split) {
+            triangles.clear();
+            if(!triangulatePolygon(*m,face,triangles,budget) ||
+               firstTriangleNormal(triangles)*normal<=0) return;
+        }
+
+        auto faces=std::make_unique<aiFace[]>(m->mNumFaces+1);
+        unsigned primitiveTypes=0;
+        for(unsigned i=0;i<m->mNumFaces+1;++i) {
+            auto &face=i==index ? split[0] : (i==m->mNumFaces ? split[1] : m->mFaces[i]);
+            std::swap(faces[i].mIndices,face.mIndices);
+            faces[i].mNumIndices=face.mNumIndices;
+            primitiveTypes|=face.mNumIndices==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+        }
+        delete[] m->mFaces;
+        m->mFaces=faces.release();
+        ++m->mNumFaces;
+        m->mPrimitiveTypes=primitiveTypes;
+        // The new faces partition the same planar surface and use the same vertices.
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -2960,6 +3040,11 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_duplicate_faces,"int","duplicateFaces");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int[]","faces");
+    QUERY->add_mfun(QUERY,model3d_connect_face_vertices,"int","connectFaceVertices");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","face");
+    QUERY->add_arg(QUERY,"int","startVertex");
+    QUERY->add_arg(QUERY,"int","endVertex");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
