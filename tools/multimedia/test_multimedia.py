@@ -19268,7 +19268,49 @@ float stageUV[12];
 check(buildStage.exportUV(0,stageUV) && stageUV[8]==1.0 &&
       !buildStage.buildMeshFrom(repeated,0,4) && buildStage.faces(0)==2);
 check(buildStage.buildMeshFrom(buildStage,0,0) && !buildStage.loaded());
-""", 38, path)
+Model3D deformSource, deformation;
+check(deformSource.createMesh([0.0,0.0,0.0,1.0,0.0,0.5,0.0,1.0,1.0],[0,1,2]) &&
+      deformSource.setUV(0,[0.0,0.0,1.0,0.0,0.0,1.0]) && deformSource.computeNormals(0));
+@(0.0,0.0,0.0) => vec3 deformPivot;
+check(deformation.deformAxialFrom(deformSource,0,0,2,deformPivot,0.5) &&
+      Math.fabs(deformation.vertexAt(0,2,0)-2.0*(1.0-Math.cos(0.5)))<0.0001 &&
+      Math.fabs(deformation.vertexAt(0,2,2)-2.0*Math.sin(0.5))<0.0001);
+check(deformation.deformAxialFrom(deformSource,0,1,2,deformPivot,pi) &&
+      Math.fabs(deformation.vertexAt(0,1,0))<0.0001 && deformation.vertexAt(0,1,1)==1.0);
+check(deformation.deformAxialFrom(deformSource,0,2,2,deformPivot,1.0) &&
+      deformation.vertexAt(0,1,0)==1.5 && deformation.vertexAt(0,2,1)==2.0);
+check(deformation.deformAxialFrom(deformation,0,3,2,deformPivot,2.0) &&
+      deformation.vertexAt(0,2,2)==2.0 && deformation.vertexAt(0,1,0)==1.5 &&
+      deformSource.vertexAt(0,2,2)==1.0);
+
+[@(0.0,0.0,0.0),@(0.0,0.0,0.0),@(0.0,0.0,0.0),@(0.0,0.0,0.0),
+ @(0.0,0.0,2.0),@(0.0,0.0,2.0),@(0.0,0.0,2.0),@(0.0,0.0,2.0)] @=> vec3 latticeOffsets[];
+check(deformation.latticeFrom(deformSource,0,2,2,2,deformPivot,@(1.0,1.0,1.0),latticeOffsets) &&
+      deformation.vertexAt(0,0,2)==0.0 && deformation.vertexAt(0,1,2)==1.5 &&
+      deformation.vertexAt(0,2,2)==3.0);
+check(deformation.latticeFrom(deformSource,0,2,2,2,@(0.25,0.25,0.25),@(1.0,1.0,1.0),latticeOffsets) &&
+      deformation.vertexAt(0,1,2)==0.5 && deformation.vertexAt(0,2,2)==1.0);
+float deformUV[6];
+check(deformation.displaceFrom(deformSource,0,
+      [@(0.0,0.0,1.0),@(0.0,1.0,0.0),@(1.0,0.0,0.0)],0.5) &&
+      deformation.vertexAt(0,0,2)==0.5 && deformation.vertexAt(0,1,1)==0.5 &&
+      deformation.vertexAt(0,2,0)==0.5 && deformation.exportUV(0,deformUV) &&
+      deformUV[2]==1.0 && !deformation.hasNormals(0) && deformSource.hasNormals(0));
+check(deformation.castFrom(deformSource,0,0,2,deformPivot,2.0,1.0) &&
+      Math.fabs(deformation.vertexAt(0,2,1)-Math.sqrt(2.0))<0.0001 &&
+      deformation.castFrom(deformSource,0,1,2,deformPivot,2.0,1.0) &&
+      deformation.vertexAt(0,1,0)==2.0 && deformation.vertexAt(0,1,2)==0.5 &&
+      deformation.castFrom(deformSource,0,2,2,deformPivot,2.0,1.0) &&
+      deformation.vertexAt(0,1,0)==2.0 && deformation.vertexAt(0,1,2)==1.0);
+check(deformation.warpFrom(deformSource,0,deformPivot,@(0.0,0.0,2.0),1.0,0.5) &&
+      deformation.vertexAt(0,0,2)==1.0 && deformation.vertexAt(0,1,2)==0.5);
+check(deformation.waveFrom(deformSource,0,0,2,2.0,4.0,0.0) &&
+      deformation.vertexAt(0,1,2)==2.5 && deformation.vertexAt(0,2,2)==1.0);
+check(!deformation.deformAxialFrom(deformSource,0,2,2,deformPivot,-2.0) &&
+      !deformation.waveFrom(deformSource,0,0,0,2.0,4.0,0.0) &&
+      !deformation.displaceFrom(deformSource,0,[@(0.0,0.0,1.0)],1.0) &&
+      deformation.vertexAt(0,1,2)==2.5);
+""", 50, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

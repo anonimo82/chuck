@@ -3906,6 +3906,196 @@ CK_DLL_MFUN(model3d_build_mesh_from) {
     } catch(...) {}
 }
 
+bool validDeformPoint(const ProjectionPoint &p) {
+    return coordinate(p.x) && coordinate(p.y) && coordinate(p.z);
+}
+
+template<class Deform>
+bool deformStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index,
+                      Deform deform) {
+    ModelState candidate;
+    if(!copyStaticMesh(candidate,source,index,true)) return false;
+    auto *mesh=candidate.generated->mMeshes[0];
+    for(unsigned i=0;i<mesh->mNumVertices;++i) {
+        auto point=projectionPoint(mesh->mVertices[i]);
+        if(!validDeformPoint(point) || !deform(i,point) || !validDeformPoint(point)) return false;
+        mesh->mVertices[i]=aiVector3D(point.x,point.y,point.z);
+    }
+    invalidateNormals(mesh);
+    destination=std::move(candidate);
+    return true;
+}
+
+CK_DLL_MFUN(model3d_deform_axial_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS),axis=GET_NEXT_INT(ARGS);
+        const auto c=GET_NEXT_VEC3(ARGS);
+        const auto amount=GET_NEXT_FLOAT(ARGS);
+        const ProjectionPoint pivot(c.x,c.y,c.z);
+        if(!destination || !source || mode<0 || mode>3 || axis<0 || axis>2 ||
+           !validDeformPoint(pivot) || !coordinate(amount) || (mode==3 && amount<=0)) return;
+        const auto tangent=(axis+1)%3,other=(axis+2)%3;
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned,ProjectionPoint &p) {
+            p-=pivot;
+            const auto height=p[axis],x=p[tangent],y=p[other];
+            if(mode==0 && amount!=0) {
+                const auto angle=amount*height;
+                if(1-amount*x<=0 || !coordinate(angle)) return false;
+                const auto half=std::sin(angle*0.5);
+                p[tangent]=x*std::cos(angle)+2*half*half/amount;
+                p[axis]=(1-amount*x)*(std::sin(angle)/amount);
+            } else if(mode==1) {
+                const auto angle=amount*height;
+                if(!coordinate(angle)) return false;
+                const auto sine=std::sin(angle),cosine=std::cos(angle);
+                p[tangent]=x*cosine-y*sine;
+                p[other]=x*sine+y*cosine;
+            } else if(mode==2) {
+                const auto scale=1+amount*height;
+                if(scale<=0) return false;
+                p[tangent]*=scale;
+                p[other]*=scale;
+            } else if(mode==3) {
+                p[axis]*=amount;
+            }
+            p+=pivot;
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_lattice_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto nx=GET_NEXT_INT(ARGS),ny=GET_NEXT_INT(ARGS),nz=GET_NEXT_INT(ARGS);
+        const auto base=GET_NEXT_VEC3(ARGS),spacing=GET_NEXT_VEC3(ARGS);
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const ProjectionPoint origin(base.x,base.y,base.z),step(spacing.x,spacing.y,spacing.z);
+        if(!destination || !source || !input || nx<2 || ny<2 || nz<2 ||
+           nx>128 || ny>128 || nz>128 || nx*ny*nz>1000000 ||
+           !validDeformPoint(origin) || !validDeformPoint(step) ||
+           step.x<=0 || step.y<=0 || step.z<=0) return;
+        const ProjectionPoint span(step.x*(nx-1),step.y*(ny-1),step.z*(nz-1));
+        if(!validDeformPoint(origin+span)) return;
+        const auto count=nx*ny*nz;
+        if(API->object->array_vec3_size(input)!=count) return;
+        std::vector<ProjectionPoint> offsets;
+        offsets.reserve(count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto value=API->object->array_vec3_get_idx(input,i);
+            const ProjectionPoint offset(value.x,value.y,value.z);
+            if(!validDeformPoint(offset)) return;
+            offsets.push_back(offset);
+        }
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned,ProjectionPoint &p) {
+            const auto relative=p-origin;
+            const double uvw[]{relative.x/step.x,relative.y/step.y,relative.z/step.z};
+            const t_CKINT sizes[]{nx,ny,nz};
+            t_CKINT cell[3];
+            double fraction[3];
+            for(unsigned axis=0;axis<3;++axis) {
+                if(uvw[axis]<0 || uvw[axis]>sizes[axis]-1) return true;
+                cell[axis]=std::min(static_cast<t_CKINT>(uvw[axis]),sizes[axis]-2);
+                fraction[axis]=uvw[axis]-cell[axis];
+            }
+            for(int z=0;z<2;++z) for(int y=0;y<2;++y) for(int x=0;x<2;++x) {
+                const auto weight=(x ? fraction[0] : 1-fraction[0])*
+                                  (y ? fraction[1] : 1-fraction[1])*
+                                  (z ? fraction[2] : 1-fraction[2]);
+                p+=offsets[((cell[2]+z)*ny+cell[1]+y)*nx+cell[0]+x]*weight;
+            }
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_displace_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        auto offsets=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const auto strength=GET_NEXT_FLOAT(ARGS);
+        const auto *mesh=meshAt(source,index);
+        if(!destination || !mesh || !offsets || !coordinate(strength) ||
+           API->object->array_vec3_size(offsets)!=mesh->mNumVertices) return;
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
+            const auto value=API->object->array_vec3_get_idx(offsets,i);
+            const ProjectionPoint offset(value.x,value.y,value.z);
+            if(!validDeformPoint(offset)) return false;
+            p+=offset*strength;
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_cast_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS),shape=GET_NEXT_INT(ARGS),axis=GET_NEXT_INT(ARGS);
+        const auto c=GET_NEXT_VEC3(ARGS);
+        const auto radius=GET_NEXT_FLOAT(ARGS),strength=GET_NEXT_FLOAT(ARGS);
+        const ProjectionPoint center(c.x,c.y,c.z);
+        if(!destination || !source || shape<0 || shape>2 || axis<0 || axis>2 ||
+           !validDeformPoint(center) || !coordinate(radius) || radius<=0 ||
+           !std::isfinite(strength) || strength<0 || strength>1) return;
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned,ProjectionPoint &p) {
+            auto delta=p-center;
+            if(shape==1) delta[axis]=0;
+            const auto distance=shape==2 ? std::max({std::abs(delta.x),std::abs(delta.y),std::abs(delta.z)})
+                                         : delta.Length();
+            if(distance>0) p+=(delta/distance*radius-delta)*strength;
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_warp_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto a=GET_NEXT_VEC3(ARGS),b=GET_NEXT_VEC3(ARGS);
+        const auto radius=GET_NEXT_FLOAT(ARGS),strength=GET_NEXT_FLOAT(ARGS);
+        const ProjectionPoint center(a.x,a.y,a.z),target(b.x,b.y,b.z);
+        if(!destination || !source || !validDeformPoint(center) || !validDeformPoint(target) ||
+           !coordinate(radius) || radius<=0 || !coordinate(strength)) return;
+        const auto movement=(target-center)*strength;
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned,ProjectionPoint &p) {
+            const auto distance=(p-center).Length();
+            if(distance<radius) p+=movement*(1-distance/radius);
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_wave_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS),travel=GET_NEXT_INT(ARGS),height=GET_NEXT_INT(ARGS);
+        const auto amplitude=GET_NEXT_FLOAT(ARGS),wavelength=GET_NEXT_FLOAT(ARGS),phase=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !source || travel<0 || travel>2 || height<0 || height>2 || travel==height ||
+           !coordinate(amplitude) || !coordinate(wavelength) || wavelength<=0 || !coordinate(phase)) return;
+        const auto fullTurn=2*std::acos(-1.0);
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned,ProjectionPoint &p) {
+            p[height]+=amplitude*std::sin(fullTurn*(std::remainder(p[travel],wavelength)/wavelength)+phase);
+            return true;
+        });
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -5923,6 +6113,50 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","radius");
     QUERY->add_arg(QUERY,"int","segments");
     QUERY->add_arg(QUERY,"float","profile");
+    QUERY->add_mfun(QUERY,model3d_deform_axial_from,"int","deformAxialFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"int","axis");
+    QUERY->add_arg(QUERY,"vec3","pivot");
+    QUERY->add_arg(QUERY,"float","amount");
+    QUERY->add_mfun(QUERY,model3d_lattice_from,"int","latticeFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","depth");
+    QUERY->add_arg(QUERY,"vec3","origin");
+    QUERY->add_arg(QUERY,"vec3","spacing");
+    QUERY->add_arg(QUERY,"vec3[]","offsets");
+    QUERY->add_mfun(QUERY,model3d_displace_from,"int","displaceFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"vec3[]","offsets");
+    QUERY->add_arg(QUERY,"float","strength");
+    QUERY->add_mfun(QUERY,model3d_cast_from,"int","castFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","shape");
+    QUERY->add_arg(QUERY,"int","axis");
+    QUERY->add_arg(QUERY,"vec3","center");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"float","strength");
+    QUERY->add_mfun(QUERY,model3d_warp_from,"int","warpFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"vec3","center");
+    QUERY->add_arg(QUERY,"vec3","target");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"float","strength");
+    QUERY->add_mfun(QUERY,model3d_wave_from,"int","waveFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","travelAxis");
+    QUERY->add_arg(QUERY,"int","heightAxis");
+    QUERY->add_arg(QUERY,"float","amplitude");
+    QUERY->add_arg(QUERY,"float","wavelength");
+    QUERY->add_arg(QUERY,"float","phase");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
