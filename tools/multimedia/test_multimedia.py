@@ -19029,7 +19029,36 @@ check(!sweep.revolveProfile(sweepProfile,sweepOrigin,sweepAxis,2*pi,4) &&
       !sweep.revolveProfile(sweepProfile,sweepOrigin,@(0.0,0.0,0.0),pi/2,4) &&
       !sweep.revolveProfile(sweepProfile,sweepOrigin,sweepAxis,2*pi,2) &&
       sweep.meshVertices(0)==5 && sweep.faces(0)==4);
-""", 164, path)
+Model3D nurbsSurface;
+[@(0.0,0.0,0.0),@(1.0,0.0,0.0),@(0.0,1.0,0.0),@(1.0,1.0,1.0)] @=> vec3 net[];
+[1.0,1.0,1.0,3.0] @=> float netWeights[];
+[2.0,2.0,4.0,4.0] @=> float uKnots[];
+[-1.0,-1.0,1.0,1.0] @=> float vKnots[];
+check(nurbsSurface.createNurbsSurface(net,netWeights,uKnots,vKnots,2,1,1,3,3) &&
+      nurbsSurface.meshVertices(0)==9 && nurbsSurface.faces(0)==8);
+float surfacePositions[27];
+check(nurbsSurface.exportVertices(0,surfacePositions) &&
+      Math.fabs(surfacePositions[12]-2.0/3.0)<0.0001 &&
+      Math.fabs(surfacePositions[13]-2.0/3.0)<0.0001 &&
+      Math.fabs(surfacePositions[14]-0.5)<0.0001);
+check(surfacePositions[0]==0.0 && surfacePositions[1]==0.0 && surfacePositions[2]==0.0 &&
+      surfacePositions[24]==1.0 && surfacePositions[25]==1.0 && surfacePositions[26]==1.0);
+check(!nurbsSurface.createNurbsSurface(net,netWeights,uKnots,vKnots,2,2,1,3,3) &&
+      !nurbsSurface.createNurbsSurface(net,netWeights,uKnots,vKnots,2,1,1,1000,1000) &&
+      !nurbsSurface.createNurbsSurface(net,netWeights,[2.0,3.0,2.0,4.0],vKnots,2,1,1,3,3));
+0.0 => netWeights[3];
+check(!nurbsSurface.createNurbsSurface(net,netWeights,uKnots,vKnots,2,1,1,3,3) &&
+      nurbsSurface.meshVertices(0)==9 && nurbsSurface.faces(0)==8);
+vec3 sampledSurface[0];
+for(0 => int row; row<4; row++) {
+    row / 3.0 => float v;
+    for(0 => int col; col<5; col++) {
+        col / 4.0 => float u;
+        sampledSurface << @(u,v,u*v);
+    }
+}
+check(loft.loftProfiles(sampledSurface,5,0) && loft.meshVertices(0)==20 && loft.faces(0)==24);
+""", 170, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
