@@ -19395,6 +19395,43 @@ check(!attributeSource.setSkinWeights(0,[0.0,0.0,0.0,1.0,0.5,0.5]) &&
       attributeSource.bones(0)==2 && attributeSource.exportPosedVertices(0,editedPose) &&
       editedPose[1]==0.0);
 """, 73, path)
+        field_source = HERE / "model" / "ModelProceduralField.ck"
+        (path / field_source.name).write_bytes(field_source.read_bytes())
+        run("model", """
+@import "./ModelProceduralField.ck";
+class BoundedSlope extends ModelProceduralField {
+    fun float value(vec3 position) { return position.x * 0.5; }
+    fun int includes(vec3 position) { return position.y < 1.0; }
+}
+class InvalidSlope extends ModelProceduralField {
+    fun float value(vec3 position) { return 2e9; }
+}
+Model3D fieldMesh, fieldResult;
+BoundedSlope slope;
+InvalidSlope invalid;
+check(fieldMesh.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,2.0,1.0,0.0],[0,1,2]) &&
+      fieldMesh.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0]));
+float fieldValues[3];
+check(slope.sample(fieldMesh,0,fieldValues) &&
+      fieldValues[0]==0.0 && fieldValues[1]==0.5 && fieldValues[2]==0.0);
+check(!invalid.sample(fieldMesh,0,fieldValues) &&
+      !slope.sample(fieldMesh,1,fieldValues) && fieldValues[1]==0.5);
+@(0.0,0.0,2.0) => vec3 fieldDirection;
+@(0.0,0.0,0.0,1.0) => vec4 fieldLow;
+@(1.0,0.0,0.0,1.0) => vec4 fieldHigh;
+check(slope.apply(fieldMesh,0,fieldResult,fieldDirection,fieldLow,fieldHigh) &&
+      fieldResult.vertexAt(0,1,2)==1.0 && fieldResult.vertexAt(0,2,2)==0.0 &&
+      fieldMesh.vertexAt(0,1,2)==0.0 && fieldResult.faces(0)==1);
+float fieldColors[12], fieldUV[6];
+check(fieldResult.exportColors(0,fieldColors) && fieldColors[4]==0.5 &&
+      fieldColors[8]==0.0 && fieldColors[11]==1.0 &&
+      fieldResult.exportUV(0,fieldUV) && fieldUV[2]==1.0);
+check(!invalid.apply(fieldMesh,0,fieldResult,fieldDirection,fieldLow,fieldHigh) &&
+      !slope.apply(fieldMesh,0,fieldResult,fieldDirection,fieldLow,@(4.0,0.0,0.0,1.0)) &&
+      fieldResult.vertexAt(0,1,2)==1.0);
+check(slope.apply(fieldResult,0,fieldResult,fieldDirection,fieldLow,fieldHigh) &&
+      fieldResult.vertexAt(0,1,2)==2.0 && fieldMesh.vertexAt(0,1,2)==0.0);
+""", 7, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

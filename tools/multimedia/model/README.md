@@ -533,6 +533,40 @@ operation. The destination is published only after validation succeeds.
 A destination may also serve as the source for a snapshot operation.
 An invalid argument or exceeded budget preserves the destination.
 
+## Procedural mesh fields
+
+Import `ModelProceduralField.ck` and subclass `ModelProceduralField`.
+Override `value(vec3 position)` with a scalar ChucK function and, if
+needed, `includes(vec3 position)` with a predicate. Both receive
+mesh-local vertex coordinates. `sample(source, mesh, output)` writes
+one scalar per vertex into an exactly sized float array. Inactive
+vertices sample to zero.
+
+```chuck
+@import "ModelIO";
+@import "./ModelProceduralField.ck";
+
+class Ripple extends ModelProceduralField {
+    fun float value(vec3 point) { return 0.5 + 0.5 * Math.sin(point.x); }
+    fun int includes(vec3 point) { return point.y >= 0.0; }
+}
+
+Model3D source, result;
+Ripple ripple;
+if(source.createBox(2.0,2.0,2.0)) {
+    ripple.apply(source,0,result,@(0.0,0.0,0.25),
+                 @(0.0,0.0,0.0,1.0),@(0.1,0.5,1.0,1.0));
+}
+```
+
+`apply` groups two operations on a static mesh snapshot. It multiplies
+the field by the direction for displacement and clamps the field to
+[0,1] for interpolation between the two RGBA colors. Inactive vertices
+retain their positions and receive the low color. The destination
+changes only after both operations succeed. Use the sampled array
+directly to compose a different procedure or drive attributes with
+other ChucK functions.
+
 ## Mesh attribute editing
 
 - `computeWeightedNormals(mesh, weighting)` weights the triangle
