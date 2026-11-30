@@ -152,7 +152,12 @@ public class ModelSceneCollection {
     }
 
     fun static GGen instantiateSelection(GGen selected[]) {
+        return instantiateSelection(selected,null);
+    }
+
+    fun static GGen instantiateSelection(GGen selected[], Material overrides[]) {
         if(selected==null || selected.size()>4096) return null;
+        if(overrides!=null && overrides.size()!=selected.size()) return null;
         GGen @ originals[0];
         int parents[0];
         for(auto member : selected) {
@@ -182,9 +187,13 @@ public class ModelSceneCollection {
         for(0 => int i; i<originals.size(); i++) {
             originals[i] @=> GGen original;
             GGen @ copyNode;
-            if(objectIndex(selected,original)>=0) {
+            objectIndex(selected,original) => int selectionIndex;
+            if(selectionIndex>=0) {
                 original $ GMesh @=> GMesh sourceMesh;
-                GMesh copyMesh(sourceMesh.geometry(),sourceMesh.material());
+                sourceMesh.material() @=> Material appearance;
+                if(overrides!=null && overrides[selectionIndex]!=null)
+                    overrides[selectionIndex] @=> appearance;
+                GMesh copyMesh(sourceMesh.geometry(),appearance);
                 copyMesh.shadowed(sourceMesh.shadowed());
                 copyMesh @=> copyNode;
             } else new GGen @=> copyNode;
