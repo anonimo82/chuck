@@ -19121,7 +19121,48 @@ check(glyphMesh.createSilhouette(64,64,mask,128,6.0) &&
 glyphMesh.faces(0) => int originalFaces;
 check(!glyphMesh.createSilhouette(64,64,mask,128,0.0) &&
       glyphMesh.faces(0)==originalFaces);
-""", 6, path)
+float contourXY[0];
+int contourSizes[0];
+for(0 => int sub; sub<glyph.pathSubpaths(0); sub++) {
+    if(glyph.pathSegments(0,sub)==0) continue;
+    float sampled[0];
+    glyph.sampleClosedSubpath(0,sub,8,sampled) => int pointCount;
+    if(pointCount==0) break;
+    sampled.size(2*pointCount);
+    if(glyph.sampleClosedSubpath(0,sub,8,sampled)!=pointCount) break;
+    contourSizes << pointCount;
+    for(0 => int sampleIndex; sampleIndex<sampled.size(); sampleIndex++)
+        contourXY << sampled[sampleIndex];
+}
+check(contourSizes.size()==2 && glyphMesh.createContourMesh(contourXY,contourSizes) &&
+      glyphMesh.faces(0)>0 && glyphMesh.vertexAt(0,0,2)==0.0);
+float tooSmall[1];
+9.0 => tooSmall[0];
+check(!glyph.sampleClosedSubpath(0,0,8,tooSmall) && tooSmall[0]==9.0);
+
+Model3D contourMesh;
+check(contourMesh.createContourMesh(
+    [0.0,0.0,4.0,0.0,4.0,4.0,0.0,4.0,
+     1.0,1.0,3.0,1.0,3.0,3.0,1.0,3.0,
+     5.0,0.0,6.0,0.0,6.0,1.0,5.0,1.0],[4,4,4]));
+int contourTriangles[3*contourMesh.faces(0)];
+contourMesh.exportTriangulatedIndices(0,contourTriangles) => int contourExported;
+0.0 => float signedArea;
+for(0 => int i; i<contourTriangles.size(); 3 +=> i) {
+    contourTriangles[i] => int a;
+    contourTriangles[i+1] => int b;
+    contourTriangles[i+2] => int c;
+    contourMesh.vertexAt(0,a,0) => float ax;
+    contourMesh.vertexAt(0,a,1) => float ay;
+    (contourMesh.vertexAt(0,b,0)-ax)*(contourMesh.vertexAt(0,c,1)-ay) -
+    (contourMesh.vertexAt(0,b,1)-ay)*(contourMesh.vertexAt(0,c,0)-ax) +=> signedArea;
+}
+check(contourExported && Math.fabs(signedArea-26.0)<0.0001);
+contourMesh.faces(0) => int savedFaces;
+check(!contourMesh.createContourMesh([0.0,0.0,4.0,4.0,0.0,4.0,4.0,0.0],[4]) &&
+      !contourMesh.createContourMesh([0.0,0.0,4.0,0.0,4.0,4.0],[4]) &&
+      contourMesh.faces(0)==savedFaces);
+""", 11, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

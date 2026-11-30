@@ -13,6 +13,7 @@
 #include <assimp/cexport.h>
 #include <array>
 #include <memory>
+#include <map>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -3203,6 +3204,126 @@ CK_DLL_MFUN(model3d_create_implicit_surface) {
         RETURN->v_int=makeMesh(destination,vertices,indices);
     } catch(...) {}
 }
+struct ContourEdge {
+    PolygonPoint a,b;
+    size_t first,last;
+    double xAt(double y) const {
+        if(y==a.y) return a.x;
+        if(y==b.y) return b.x;
+        return a.x+(b.x-a.x)*((y-a.y)/(b.y-a.y));
+    }
+};
+
+bool tessellateContours(const std::vector<ContourEdge> &edges,std::vector<double> levels,
+                        std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices) {
+    for(size_t i=0;i<edges.size();++i) {
+        const auto &a=edges[i];
+        for(size_t j=i+1;j<edges.size();++j) {
+            const auto &b=edges[j];
+            if(a.first==b.last || a.last==b.first) continue;
+            if(polygonSegmentsCross(a.a,a.b,b.a,b.b)) return false;
+        }
+    }
+    std::sort(levels.begin(),levels.end());
+    levels.erase(std::unique(levels.begin(),levels.end()),levels.end());
+    std::map<std::pair<double,double>,unsigned> points;
+    const auto vertex=[&](double x,double y) {
+        const auto id=static_cast<unsigned>(vertices.size());
+        const auto entry=points.emplace(std::make_pair(x,y),id);
+        if(entry.second) vertices.emplace_back(x,y,0);
+        return entry.first->second;
+    };
+    const auto rowAt=[&](double y) {
+        std::vector<double> row;
+        for(const auto &edge:edges) {
+            if(edge.a.y==y && edge.b.y==y) {
+                row.push_back(edge.a.x);
+                row.push_back(edge.b.x);
+            } else if(y>=std::min(edge.a.y,edge.b.y) && y<=std::max(edge.a.y,edge.b.y)) {
+                row.push_back(edge.xAt(y));
+            }
+        }
+        std::sort(row.begin(),row.end());
+        row.erase(std::unique(row.begin(),row.end()),row.end());
+        return row;
+    };
+    auto bottom=rowAt(levels.front());
+    for(size_t level=1;level<levels.size();++level) {
+        const auto y0=levels[level-1],y1=levels[level],mid=(y0+y1)*0.5;
+        auto top=rowAt(y1);
+        std::vector<const ContourEdge*> active;
+        for(const auto &edge:edges)
+            if(mid>std::min(edge.a.y,edge.b.y) && mid<std::max(edge.a.y,edge.b.y))
+                active.push_back(&edge);
+        std::sort(active.begin(),active.end(),[&](const auto *a,const auto *b) {
+            return a->xAt(mid)<b->xAt(mid);
+        });
+        if(active.size()%2) return false;
+        for(size_t i=0;i<active.size();i+=2) {
+            const auto &left=*active[i],&right=*active[i+1];
+            const auto center=vertex((left.xAt(mid)+right.xAt(mid))*0.5,mid);
+            std::vector<unsigned> boundary;
+            const auto appendRow=[&](const auto &row,double y,bool reverse) {
+                const auto first=std::lower_bound(row.begin(),row.end(),left.xAt(y));
+                const auto last=std::upper_bound(first,row.end(),right.xAt(y));
+                if(reverse) {
+                    for(auto it=last;it!=first;) boundary.push_back(vertex(*--it,y));
+                } else {
+                    for(auto it=first;it!=last;++it) boundary.push_back(vertex(*it,y));
+                }
+            };
+            appendRow(bottom,y0,false);
+            appendRow(top,y1,true);
+            if(boundary.size()<3 || vertices.size()>1000000 ||
+               indices.size()+3*boundary.size()>3000000) return false;
+            for(size_t j=0;j<boundary.size();++j)
+                if(!appendSurfaceTriangle(vertices,indices,center,boundary[j],
+                                          boundary[(j+1)%boundary.size()])) return false;
+        }
+        bottom=std::move(top);
+    }
+    return !indices.empty();
+}
+
+CK_DLL_MFUN(model3d_create_contour_mesh) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        auto xy=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto sizes=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!destination || !xy || !sizes) return;
+        const auto length=API->object->array_float_size(xy);
+        const auto loops=API->object->array_int_size(sizes);
+        if(length<6 || length>8192 || length%2 || loops<1 || loops>length/6) return;
+        std::vector<PolygonPoint> points;
+        std::vector<double> levels;
+        for(t_CKINT i=0;i<length;i+=2) {
+            const auto x=API->object->array_float_get_idx(xy,i);
+            const auto y=API->object->array_float_get_idx(xy,i+1);
+            if(!coordinate(x) || !coordinate(y)) return;
+            points.push_back({x,y});
+            levels.push_back(y);
+        }
+        std::vector<ContourEdge> edges;
+        size_t offset=0;
+        for(t_CKINT i=0;i<loops;++i) {
+            const auto size=API->object->array_int_get_idx(sizes,i);
+            if(size<3 || static_cast<size_t>(size)>points.size()-offset) return;
+            for(t_CKINT j=0;j<size;++j) {
+                const auto a=offset+j,b=offset+(j+1)%size;
+                if(points[a].x==points[b].x && points[a].y==points[b].y) return;
+                edges.push_back({points[a],points[b],a,b});
+            }
+            offset+=size;
+        }
+        if(offset!=points.size()) return;
+        std::vector<aiVector3D> vertices;
+        std::vector<unsigned> indices;
+        if(!tessellateContours(edges,std::move(levels),vertices,indices)) return;
+        RETURN->v_int=makeMesh(destination,vertices,indices);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -5171,6 +5292,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"vec3","origin");
     QUERY->add_arg(QUERY,"vec3","spacing");
     QUERY->add_arg(QUERY,"float","threshold");
+    QUERY->add_mfun(QUERY,model3d_create_contour_mesh,"int","createContourMesh");
+    QUERY->add_arg(QUERY,"float[]","xy");
+    QUERY->add_arg(QUERY,"int[]","contourSizes");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");

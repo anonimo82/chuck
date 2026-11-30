@@ -1302,6 +1302,33 @@ bool sampledPath(const PathSub &sub,int samples,std::vector<PathPoint> &points,s
     if(sub.closed) append({{sub.x,sub.y}});
     return points.size()>1&&points.size()<=4095;
 }
+CK_DLL_MFUN(vector_image_sample_closed_subpath) {
+    RETURN->v_int=0;
+    try {
+        auto *state=vectorState(SELF,API);
+        const auto shape=GET_NEXT_INT(ARGS),subpath=GET_NEXT_INT(ARGS);
+        const auto samples=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<PathSub> subs;
+        if(!output || samples<2 || samples>128 || !pathSubs(state,shape,subs) ||
+           !subIndex(subs,subpath)) return;
+        const auto &sub=subs[subpath];
+        std::vector<PathPoint> points;
+        std::vector<double> lengths;
+        // Some glyph contours return to their start without an explicit Z.
+        if(!sampledPath(sub,samples,points,lengths) || points.size()<4 ||
+           points.front()!=points.back()) return;
+        points.pop_back();
+        const auto size=API->object->array_float_size(output);
+        if(size && size!=static_cast<t_CKINT>(2*points.size())) return;
+        for(size_t i=0;size && i<points.size();++i) {
+            API->object->array_float_set_idx(output,2*i,points[i][0]);
+            API->object->array_float_set_idx(output,2*i+1,-points[i][1]);
+        }
+        RETURN->v_int=points.size();
+    } catch(...) {}
+}
+
 PathPoint pointAt(const std::vector<PathPoint> &p,const std::vector<double> &l,double distance) {
     if(distance<=0) return p.front();
     if(distance>=l.back()) return p.back();
@@ -6366,6 +6393,11 @@ CK_DLL_QUERY(VectorIO) {
     QUERY->add_arg(QUERY,"string","commands");
     QUERY->add_arg(QUERY,"int","rgb");
     QUERY->add_arg(QUERY,"float","alpha");
+    QUERY->add_mfun(QUERY,vector_image_sample_closed_subpath,"int","sampleClosedSubpath");
+    QUERY->add_arg(QUERY,"int","shape");
+    QUERY->add_arg(QUERY,"int","subpath");
+    QUERY->add_arg(QUERY,"int","samplesPerCurve");
+    QUERY->add_arg(QUERY,"float[]","xy");
     QUERY->add_mfun(QUERY,vector_image_get_path,"string","getPath");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_mfun(QUERY,vector_image_set_path,"int","setPath");

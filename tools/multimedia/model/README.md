@@ -510,6 +510,22 @@ inside letters. The extrusion is six units deep in this example and uses
 one model unit per pixel. Its front, back and exposed walls follow the
 sampled mask. Use the vector path when you need the original curves.
 
+For a planar mesh directly from paths, use
+`VectorImage.sampleClosedSubpath(shape, subpath, samplesPerCurve, xy)`.
+An empty output array returns the required point count. Pass a float
+array of twice that size to receive XY pairs. Y is flipped into model
+coordinates and the closing point is implicit. Skip empty subpaths
+when iterating with `pathSubpaths` and `pathSegments`.
+
+Concatenate the sampled XY pairs and pass them to
+`Model3D.createContourMesh(xy, contourSizes)`, with one point count per
+contour. It creates a triangle mesh at Z=0 with +Z winding, using
+even-odd filling for nested holes and separate islands. Contours must
+be simple, non-touching, and contain at least three points, with at most
+4096 points total. Intersecting contours and invalid buffers leave the
+previous model intact. Curves are sampled directly at 2–128 intervals
+per segment, independent of pixel resolution.
+
 ## Offline orthographic raster rendering
 
 renderOrthographic(mesh,width,height,verticalSpan,rgb,int[] pixels) renders a selected triangle mesh in rest mesh-local coordinates, with the Model3D global translation/rotation/scale controls applied. The camera looks from positive Z toward the origin, positive Y is up, verticalSpan sets the visible height in model units and aspect ratio determines the horizontal span. Larger Z wins the depth test; ties keep the first triangle. Flat face shading uses a +Z directional light with 25% ambient intensity, caller-supplied RGB, no culling, and transparent background. Outputs straight RGBA8, exact preallocated width*height*4, dimensions 1–2048, verticalSpan 0.0001–1e9. Limits: 1 million vertices/faces, 100 million bounding-box pixel visits. Invalid input or exceeded limits leave output unchanged. Degenerate projected triangles are skipped. No scene hierarchy, posed vertices, materials, texture sampling, perspective, antialiasing or GPU dependency. Compatible with RasterImage.importPixels. Native validation pending.
