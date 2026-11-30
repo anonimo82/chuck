@@ -1719,6 +1719,128 @@ CK_DLL_MFUN(model3d_quadrangulate_mesh) {
         RETURN->v_int=rewriteQuads(modelState(SELF,API),GET_NEXT_INT(ARGS),false);
     } catch(...) {}
 }
+namespace {
+template<class T>
+std::unique_ptr<T[]> compactVertexData(const T *data,const std::vector<unsigned> &keep) {
+    if(!data) return {};
+    auto result=std::make_unique<T[]>(keep.size());
+    for(size_t i=0;i<keep.size();++i) result[i]=data[keep[i]];
+    return result;
+}
+t_CKINT compactMeshVertices(aiMesh &m,const std::vector<unsigned> &representative,
+                            bool preserveNormals) {
+    std::vector<unsigned> keep;
+    std::vector<unsigned> indices(m.mNumVertices);
+    for(unsigned i=0;i<m.mNumVertices;++i) {
+        if(representative[i]!=i) continue;
+        indices[i]=static_cast<unsigned>(keep.size());
+        keep.push_back(i);
+    }
+    if(keep.size()==m.mNumVertices) return 0;
+    auto faces=std::make_unique<aiFace[]>(m.mNumFaces);
+    unsigned faceCount=0,primitiveTypes=0;
+    std::vector<unsigned> corners;
+    std::unordered_set<unsigned> seen;
+    for(unsigned i=0;i<m.mNumFaces;++i) {
+        const auto &source=m.mFaces[i];
+        corners.clear();
+        for(unsigned j=0;j<source.mNumIndices;++j) {
+            const auto index=source.mIndices[j];
+            if(index>=m.mNumVertices) return -1;
+            const auto mapped=indices[representative[index]];
+            if(corners.empty() || corners.back()!=mapped) corners.push_back(mapped);
+        }
+        if(corners.size()>1 && corners.front()==corners.back()) corners.pop_back();
+        seen.clear();
+        seen.insert(corners.begin(),corners.end());
+        if(seen.size()<3) continue;
+        if(seen.size()!=corners.size()) return -1;
+        auto &face=faces[faceCount++];
+        face.mIndices=new unsigned[corners.size()];
+        face.mNumIndices=static_cast<unsigned>(corners.size());
+        std::copy(corners.begin(),corners.end(),face.mIndices);
+        primitiveTypes|=face.mNumIndices==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+    }
+    if(!faceCount) return -1;
+    auto positions=compactVertexData(m.mVertices,keep);
+    auto normals=compactVertexData(preserveNormals ? m.mNormals : nullptr,keep);
+    auto tangents=compactVertexData(preserveNormals ? m.mTangents : nullptr,keep);
+    auto bitangents=compactVertexData(preserveNormals ? m.mBitangents : nullptr,keep);
+    std::array<std::unique_ptr<aiVector3D[]>,AI_MAX_NUMBER_OF_TEXTURECOORDS> uv;
+    std::array<std::unique_ptr<aiColor4D[]>,AI_MAX_NUMBER_OF_COLOR_SETS> colors;
+    for(size_t i=0;i<uv.size();++i) uv[i]=compactVertexData(m.mTextureCoords[i],keep);
+    for(size_t i=0;i<colors.size();++i) colors[i]=compactVertexData(m.mColors[i],keep);
+    replaceVertexData(m.mVertices,std::move(positions));
+    replaceVertexData(m.mNormals,std::move(normals));
+    replaceVertexData(m.mTangents,std::move(tangents));
+    replaceVertexData(m.mBitangents,std::move(bitangents));
+    for(size_t i=0;i<uv.size();++i) replaceVertexData(m.mTextureCoords[i],std::move(uv[i]));
+    for(size_t i=0;i<colors.size();++i) replaceVertexData(m.mColors[i],std::move(colors[i]));
+    delete[] m.mFaces;
+    m.mFaces=faces.release();
+    m.mNumFaces=faceCount;
+    m.mPrimitiveTypes=primitiveTypes;
+    const auto removed=m.mNumVertices-keep.size();
+    m.mNumVertices=static_cast<unsigned>(keep.size());
+    return static_cast<t_CKINT>(removed);
+}
+struct VertexKeyHash {
+    size_t operator()(const std::vector<ai_real> &key) const {
+        size_t hash=0;
+        for(const auto value:key)
+            hash^=std::hash<ai_real>{}(value)+0x9e3779b9+(hash<<6)+(hash>>2);
+        return hash;
+    }
+};
+}
+CK_DLL_MFUN(model3d_merge_vertices) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto target=GET_NEXT_INT(ARGS);
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto *m=editableMesh(p,mesh);
+        if(!m || m->mNumBones || m->mNumAnimMeshes || !input ||
+           target<0 || static_cast<uint64_t>(target)>=m->mNumVertices) return;
+        const auto count=API->object->array_int_size(input);
+        if(count<1 || static_cast<uint64_t>(count)>=m->mNumVertices) return;
+        std::vector<unsigned> representative(m->mNumVertices);
+        for(unsigned i=0;i<m->mNumVertices;++i) representative[i]=i;
+        for(t_CKINT i=0;i<count;++i) {
+            const auto source=API->object->array_int_get_idx(input,i);
+            if(source<0 || static_cast<uint64_t>(source)>=m->mNumVertices ||
+               source==target || representative[source]!=source) return;
+            representative[source]=static_cast<unsigned>(target);
+        }
+        RETURN->v_int=compactMeshVertices(*m,representative,false);
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_weld_duplicate_vertices) {
+    RETURN->v_int=-1;
+    try {
+        auto *m=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        if(!m || m->mNumBones || m->mNumAnimMeshes) return;
+        std::unordered_map<std::vector<ai_real>,unsigned,VertexKeyHash> unique;
+        std::vector<unsigned> representative(m->mNumVertices);
+        std::vector<ai_real> key;
+        for(unsigned i=0;i<m->mNumVertices;++i) {
+            key.clear();
+            const auto append=[&key,i](const aiVector3D *data) {
+                if(data) key.insert(key.end(),{data[i].x,data[i].y,data[i].z});
+            };
+            append(m->mVertices);
+            append(m->mNormals);
+            append(m->mTangents);
+            append(m->mBitangents);
+            for(const auto *uv:m->mTextureCoords) append(uv);
+            for(const auto *color:m->mColors)
+                if(color) key.insert(key.end(),{color[i].r,color[i].g,color[i].b,color[i].a});
+            representative[i]=unique.try_emplace(key,i).first->second;
+        }
+        RETURN->v_int=compactMeshVertices(*m,representative,true);
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3572,6 +3694,12 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_subdivide_catmull_clark,"int","subdivideCatmullClark");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_quadrangulate_mesh,"int","quadrangulateMesh");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_merge_vertices,"int","mergeVertices");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"int[]","sources");
+    QUERY->add_mfun(QUERY,model3d_weld_duplicate_vertices,"int","weldDuplicateVertices");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");

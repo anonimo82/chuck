@@ -18758,7 +18758,25 @@ check(warped.exportTriangulatedIndices(0,warpedIndices,1) &&
       warpedNormals[2]>0.0 && warpedNormals[11]>0.0 &&
       warped.faceSize(0,0)==4 && !warped.hasNormals(0));
 check(!concave.exportTriangulatedIndices(0,tessellation,1));
-""", 89, path)
+Model3D welded, merged, seam;
+[0.0,0.0,0.0,2.0,0.0,0.0,2.0,2.0,0.0,
+ 0.0,0.0,0.0,2.0,2.0,0.0,0.0,2.0,0.0] @=> float looseSquare[];
+check(welded.createPolygonMesh(looseSquare,[3,3],[0,1,2,3,4,5]) && welded.computeNormals(0));
+check(welded.weldDuplicateVertices(0)==2 && welded.meshVertices(0)==4 &&
+      welded.faces(0)==2 && welded.edges(0)==5 && welded.hasNormals(0) &&
+      welded.faceIndex(0,1,0)==0 && welded.faceIndex(0,1,1)==2);
+check(welded.weldDuplicateVertices(0)==0 && welded.faces(0)==2);
+check(seam.createPolygonMesh(looseSquare,[3,3],[0,1,2,3,4,5]) &&
+      seam.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.5,0.0,1.0,1.0,0.0,1.0]));
+check(seam.weldDuplicateVertices(0)==1 && seam.meshVertices(0)==5 &&
+      seam.faceIndex(0,1,0)==3 && seam.faceIndex(0,1,1)==2);
+check(merged.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) && merged.computeNormals(0));
+check(merged.mergeVertices(0,0,[1,1])==-1 && merged.faces(0)==2 && merged.hasNormals(0));
+check(merged.mergeVertices(0,0,[1])==1 && merged.meshVertices(0)==3 &&
+      merged.faces(0)==1 && merged.faceIndex(0,0,2)==2 && !merged.hasNormals(0));
+check(merged.mergeVertices(0,0,[1])==-1 && merged.meshVertices(0)==3 &&
+      merged.faces(0)==1 && imported.weldDuplicateVertices(0)==-1);
+""", 98, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

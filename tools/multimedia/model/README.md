@@ -149,6 +149,16 @@ Both return 1 on success and 0 on failure without modifying the mesh.
 Catmull–Clark can produce nonplanar quads. For display, the ChuGL bridge
 projects those quads and uploads triangles while keeping the source faces.
 
+`mergeVertices(mesh, target, sources)` merges selected vertices into the
+target position and attributes, compacts vertex indices, and invalidates
+normals and tangents. `weldDuplicateVertices(mesh)` merges vertices that
+have identical positions and stored attributes, keeping the first vertex
+of each set and preserving UV seams and stored normals.
+Both operate on generated unskinned meshes and return the number of
+vertices removed, or -1 on failure. Collapsed faces are removed, and a
+merge that would remove every face or leave a repeated corner in a
+surviving face fails without modifying the mesh.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
