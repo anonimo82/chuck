@@ -18776,7 +18776,22 @@ check(merged.mergeVertices(0,0,[1])==1 && merged.meshVertices(0)==3 &&
       merged.faces(0)==1 && merged.faceIndex(0,0,2)==2 && !merged.hasNormals(0));
 check(merged.mergeVertices(0,0,[1])==-1 && merged.meshVertices(0)==3 &&
       merged.faces(0)==1 && imported.weldDuplicateVertices(0)==-1);
-""", 98, path)
+Model3D dissolved, folded;
+check(dissolved.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) &&
+      dissolved.computeNormals(0) && dissolved.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]));
+check(!dissolved.dissolveEdge(0,0,1) && !dissolved.dissolveEdge(0,1,3) &&
+      !nonmanifold.dissolveEdge(0,0,1) && dissolved.faces(0)==2 && dissolved.edges(0)==5);
+check(dissolved.dissolveEdge(0,0,2) && dissolved.faces(0)==1 &&
+      dissolved.meshVertices(0)==4 && dissolved.edges(0)==4 && dissolved.faceSize(0,0)==4 &&
+      dissolved.faceIndex(0,0,0)==2 && dissolved.faceIndex(0,0,3)==1);
+int dissolvedTriangles[6];
+float dissolvedUV[8];
+check(dissolved.hasNormals(0) && dissolved.exportUV(0,dissolvedUV) &&
+      dissolvedUV[4]==1.0 && dissolved.exportTriangulatedIndices(0,dissolvedTriangles));
+check(folded.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) &&
+      folded.setVertex(0,2,2.0,2.0,1.0) && !folded.dissolveEdge(0,0,2) &&
+      folded.faces(0)==2 && folded.faceSize(0,0)==3);
+""", 103, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
