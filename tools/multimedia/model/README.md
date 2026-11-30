@@ -225,6 +225,16 @@ zero UVs and white colors for operands that lack them. The method returns
 1 for a populated result, 2 for a valid empty result that clears the
 destination, and 0 on failure without modifying it.
 
+`ModelIO.sampleBezier(controls, samples)` samples a cubic 3D Bézier
+defined by four `vec3` control points. `ModelIO.samplePolyline(controls,
+samples)` samples by distance along a 3D polyline, skipping zero-length
+segments. `ModelIO.sampleNurbs(controls, weights, knots, degree, samples)`
+samples a clamped rational B-spline of degree 1–8 at equal parameter
+intervals. Provide one weight in `[1e-9, 1e9]` per point and
+`controls.size() + degree + 1` nondecreasing knots.
+All three methods include both endpoints. Size the output `vec3[]` to
+2–65,536 samples. A failed call returns 0 and preserves the output.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles

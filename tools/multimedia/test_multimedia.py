@@ -18950,7 +18950,29 @@ check(solidC.createPolygonMesh(boxC,bevelSizes,bevelCorners) &&
       solidResult.solidBooleanFrom(disjointPair,[0,0],1)==2*hasBooleans &&
       (hasBooleans ? !solidResult.loaded() : solidResult.faceSize(0,0)==4));
 check(solidA.faces(0)==6 && solidB.faces(0)==6 && solidC.faces(0)==6);
-""", 142, path)
+[@(0.0,0.0,0.0),@(0.0,2.0,0.0),@(2.0,2.0,2.0),@(2.0,0.0,2.0)] @=> vec3 curve[];
+vec3 curveSamples[3];
+check(ModelIO.sampleBezier(curve,curveSamples) && curveSamples[0].x==0.0 &&
+      curveSamples[1].x==1.0 && curveSamples[1].y==1.5 && curveSamples[1].z==1.0 &&
+      curveSamples[2].x==2.0 && curveSamples[2].z==2.0);
+[@(0.0,0.0,0.0),@(0.0,0.0,0.0),@(0.0,0.0,1.0),@(3.0,0.0,1.0)] @=> vec3 pathPoints[];
+check(ModelIO.samplePolyline(pathPoints,curveSamples) &&
+      curveSamples[1].x==1.0 && curveSamples[1].z==1.0 && curveSamples[2].x==3.0);
+check(ModelIO.samplePolyline(pathPoints,pathPoints) &&
+      Math.fabs(pathPoints[1].x-1.0/3.0)<0.000001 && pathPoints[3].x==3.0);
+[@(1.0,0.0,0.0),@(1.0,1.0,0.0),@(0.0,1.0,0.0)] @=> vec3 arc[];
+check(ModelIO.sampleNurbs(arc,[1.0,Math.sqrt(0.5),1.0],[0.0,0.0,0.0,1.0,1.0,1.0],2,curveSamples) &&
+      curveSamples[0].x==1.0 && curveSamples[2].y==1.0 &&
+      Math.fabs(curveSamples[1].x-Math.sqrt(0.5))<0.000001 &&
+      Math.fabs(curveSamples[1].y-Math.sqrt(0.5))<0.000001);
+check(ModelIO.sampleNurbs(arc,[1.0,1.0,1.0],[0.0,0.0,0.25,1.0,1.0],1,curveSamples) &&
+      Math.fabs(curveSamples[1].x-2.0/3.0)<0.000001 && curveSamples[1].y==1.0);
+check(!ModelIO.sampleNurbs(arc,[1.0,0.0,1.0],[0.0,0.0,0.0,1.0,1.0,1.0],2,curveSamples) &&
+      !ModelIO.sampleNurbs(arc,[1.0,1.0,1.0],[0.0,0.0,0.5,0.25,1.0,1.0],2,curveSamples) &&
+      !ModelIO.sampleBezier(arc,curveSamples) &&
+      !ModelIO.samplePolyline([@(0.0,0.0,0.0),@(0.0,0.0,0.0)],curveSamples) &&
+      Math.fabs(curveSamples[1].x-2.0/3.0)<0.000001);
+""", 148, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
