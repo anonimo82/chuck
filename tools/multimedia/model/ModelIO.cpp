@@ -2877,6 +2877,50 @@ CK_DLL_MFUN(model3d_extrude_profile) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+// Sections are consecutive rows of corresponding points. Closed rows wrap
+// from the last point to the first, without a repeated endpoint.
+CK_DLL_MFUN(model3d_loft_profiles) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const auto width=GET_NEXT_INT(ARGS);
+        const bool closed=GET_NEXT_INT(ARGS)!=0;
+        if(!destination || !input || width<(closed ? 3 : 2) || width>500000) return;
+        const auto count=API->object->array_vec3_size(input);
+        if(count<2*width || count>1000000 || count%width) return;
+        const auto columns=static_cast<unsigned>(width);
+        const auto rows=static_cast<unsigned>(count/width);
+        const auto spans=closed ? columns : columns-1;
+        const size_t cells=static_cast<size_t>(rows-1)*spans;
+        if(cells>500000) return;
+
+        std::vector<aiVector3D> vertices;
+        vertices.reserve(count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto point=API->object->array_vec3_get_idx(input,i);
+            if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return;
+            vertices.emplace_back(point.x,point.y,point.z);
+        }
+        std::vector<unsigned> indices;
+        indices.reserve(6*cells);
+        for(unsigned row=0;row+1<rows;++row) {
+            for(unsigned col=0;col<spans;++col) {
+                const auto a=row*columns+col;
+                const auto b=row*columns+(col+1)%columns;
+                const auto c=b+columns;
+                const auto d=a+columns;
+                const auto origin=projectionPoint(vertices[a]);
+                const auto ab=projectionPoint(vertices[b])-origin;
+                const auto ac=projectionPoint(vertices[c])-origin;
+                const auto ad=projectionPoint(vertices[d])-origin;
+                if((ab^ac).SquareLength()==0 || (ac^ad).SquareLength()==0) return;
+                indices.insert(indices.end(),{a,b,c,a,c,d});
+            }
+        }
+        RETURN->v_int=makeMesh(destination,vertices,indices);
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -4817,6 +4861,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","x");
     QUERY->add_arg(QUERY,"float","y");
     QUERY->add_arg(QUERY,"float","z");
+    QUERY->add_mfun(QUERY,model3d_loft_profiles,"int","loftProfiles");
+    QUERY->add_arg(QUERY,"vec3[]","sections");
+    QUERY->add_arg(QUERY,"int","pointsPerSection");
+    QUERY->add_arg(QUERY,"int","closed");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
