@@ -4465,12 +4465,23 @@ CK_DLL_MFUN(model_vertex_placements) {
     } catch(...) {}
 }
 
+namespace {
+bool copyModel(ModelState &destination,const ModelState &source);
+}
+
 template<class Deform>
-bool deformStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index,
-                      Deform deform) {
+bool deformMesh(ModelState &destination,const ModelState &source,t_CKINT index,
+                Deform deform,bool allowSkin=false) {
     ModelState candidate;
-    if(!copyStaticMesh(candidate,source,index,true)) return false;
-    auto *mesh=candidate.generated->mMeshes[0];
+    const auto *original=meshAt(&source,index);
+    if(!original) return false;
+    const bool skinned=allowSkin && original->HasBones();
+    if(skinned) {
+        // Keep the hierarchy and animation channels for subsequent skin evaluation.
+        if(original->mNumAnimMeshes || !original->mVertices ||
+           original->mNumVertices>1000000 || !copyModel(candidate,source)) return false;
+    } else if(!copyStaticMesh(candidate,source,index,true)) return false;
+    auto *mesh=candidate.scene->mMeshes[skinned ? index : 0];
     for(unsigned i=0;i<mesh->mNumVertices;++i) {
         auto point=projectionPoint(mesh->mVertices[i]);
         if(!validDeformPoint(point) || !deform(i,point) || !validDeformPoint(point)) return false;
@@ -4479,6 +4490,12 @@ bool deformStaticMesh(ModelState &destination,const ModelState &source,t_CKINT i
     invalidateNormals(mesh);
     destination=std::move(candidate);
     return true;
+}
+
+template<class Deform>
+bool deformStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index,
+                      Deform deform) {
+    return deformMesh(destination,source,index,deform);
 }
 
 CK_DLL_MFUN(model3d_deform_axial_from) {
@@ -4581,13 +4598,13 @@ CK_DLL_MFUN(model3d_displace_from) {
         const auto *mesh=meshAt(source,index);
         if(!destination || !mesh || !offsets || !coordinate(strength) ||
            API->object->array_vec3_size(offsets)!=mesh->mNumVertices) return;
-        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
+        RETURN->v_int=deformMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
             const auto value=API->object->array_vec3_get_idx(offsets,i);
             const ProjectionPoint offset(value.x,value.y,value.z);
             if(!validDeformPoint(offset)) return false;
             p+=offset*strength;
             return true;
-        });
+        },true);
     } catch(...) {}
 }
 
@@ -5647,6 +5664,35 @@ CK_DLL_MFUN(model3d_copy_from) {
     auto *source=modelState(object,API);
     try {
         if(source && copyModel(*destination,*source)) RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_remove_mesh) {
+    RETURN->v_int=0;
+    try {
+        auto *state=modelState(SELF,API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto *mesh=meshAt(state,index);
+        if(!mesh || !state->generated || mesh->HasBones() ||
+           mesh->mNumAnimMeshes || state->generated->mNumAnimations) return;
+
+        std::vector<SceneNodeEntry> nodes;
+        if(!sceneNodes(state,nodes)) return;
+        auto *scene=state->generated.get();
+        const auto removed=static_cast<unsigned>(index);
+        for(const auto &entry:nodes) {
+            auto *node=const_cast<aiNode *>(entry.node);
+            unsigned kept=0;
+            for(unsigned i=0;i<node->mNumMeshes;++i) {
+                const auto ref=node->mMeshes[i];
+                if(ref!=removed) node->mMeshes[kept++]=ref-(ref>removed);
+            }
+            node->mNumMeshes=kept;
+        }
+        delete scene->mMeshes[removed];
+        std::move(scene->mMeshes+removed+1,scene->mMeshes+scene->mNumMeshes,
+                  scene->mMeshes+removed);
+        scene->mMeshes[--scene->mNumMeshes]=nullptr;
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(model3d_node_count) {
@@ -7061,6 +7107,8 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_add_mesh,"int","addMesh");
     QUERY->add_arg(QUERY,"float[]","xyz");
     QUERY->add_arg(QUERY,"int[]","triangles");
+    QUERY->add_mfun(QUERY,model3d_remove_mesh,"int","removeMesh");
+    QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_set_mesh_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","index");

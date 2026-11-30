@@ -18409,6 +18409,13 @@ check(isolated.copyMeshFrom(meshSource,1));
 float properties[6];
 check(isolated.exportMaterial(0,properties) && properties[0]==0.25 && properties[2]==0.75);
 check(isolated.meshes()==1 && isolated.materialAt(0)==0 && isolated.vertexAt(0,1,0)==7.0);
+check(!meshSource.removeMesh(-1) && !meshSource.removeMesh(2) &&
+      meshSource.removeMesh(0) && meshSource.meshes()==1 &&
+      meshSource.nodeMeshes(0)==1 && meshSource.nodeMeshAt(0,0)==0 &&
+      meshSource.materialAt(0)==1 && meshSource.vertexAt(0,1,0)==7.0);
+check(meshSource.removeMesh(0) && meshSource.meshes()==0 &&
+      meshSource.nodeMeshes(0)==0 && meshSource.addMesh(xyz,tris)==0 &&
+      meshSource.nodeMeshAt(0,0)==0 && !source.removeMesh(0));
 float pivotMatrix[12], shiftMatrix[12], combined[12], vertices[9], shortMatrix[11];
 check(ModelIO.composeTransform(@(3.0,4.0,5.0),@(0.0,0.0,1.0,1.0),
       @(2.0,3.0,1.0),@(1.0,0.0,0.0),pivotMatrix));
@@ -18455,7 +18462,7 @@ Model3D skinnedImport;
 check(skinnedImport.load(me.dir()+"skin/model.gltf") && skinnedImport.bones(0)==2);
 check(skinnedImport.boneNodeIndex(0,0)>0 && skinnedImport.boneNodeIndex(0,1)>0 &&
       skinnedImport.boneNodeIndex(0,0)!=skinnedImport.boneNodeIndex(0,1));
-""", 85, path)
+""", 87, path)
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         run_chugl_probes(path, {
             "chugl_scene_components_test.ck": 63,
@@ -19697,9 +19704,12 @@ check(driven.createBox(1.0,1.0,1.0) && scaled.translate(driven,0,track,1.5,0) &&
 """, 6, path)
         schedule_source = HERE / "model" / "ModelClipSchedule.ck"
         (path / schedule_source.name).write_bytes(schedule_source.read_bytes())
+        library_source = HERE / "model" / "ModelClipLibrary.ck"
+        (path / library_source.name).write_bytes(library_source.read_bytes())
         run("model", """
 @import "KeyframeIO";
 @import "./ModelClipSchedule.ck";
+@import "./ModelClipLibrary.ck";
 Model3D rig;
 check(rig.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,1,2]) &&
       rig.setSkin(0,2,[1.0,0.0,0.0,1.0,1.0,0.0]) &&
@@ -19735,7 +19745,15 @@ Model3D reusableMotion;
 check(reusableMotion.copyFrom(bvhMotion) && reusableMotion.sampleAnimation(0,0.75,0) &&
       reusableMotion.exportNodeLocalMatrix(0,bvhMatrix) && Math.fabs(bvhMatrix[3]-1.5)<0.0001 &&
       bvhMotion.exportNodeLocalMatrix(0,bvhMatrix) && Math.fabs(bvhMatrix[3]-1.0)<0.0001);
-""", 11, path)
+ModelClipLibrary library;
+check(library.add("walk",bvhMotion,0) && !library.add("walk",rig,0) &&
+      library.add("hold",rig,1) && bvhMotion.createBox(1.0,1.0,1.0));
+check(library.sample(reusableMotion,"walk",0.75,0) &&
+      reusableMotion.exportNodeLocalMatrix(0,bvhMatrix) && Math.fabs(bvhMatrix[3]-1.5)<0.0001);
+check(library.remove("walk") && !library.sample(reusableMotion,"walk",0.5,0) &&
+      library.sample(reusableMotion,"hold",0.5,0) &&
+      reusableMotion.exportPosedVertices(0,rigPose) && rigPose[0]==10.0);
+""", 14, path)
         shapes_source = HERE / "model" / "ModelShapeKeys.ck"
         (path / shapes_source.name).write_bytes(shapes_source.read_bytes())
         run("model", """
@@ -19752,7 +19770,15 @@ check(ModelShapeKeys.absolute(shapeResult,shapeBase,0,[faceKey,correction],[0,0]
 check(wrongOrder.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,2,1]) &&
       !ModelShapeKeys.relative(shapeResult,shapeBase,0,[wrongOrder],[0],[1.0]) &&
       shapeResult.vertexAt(0,0,2)==0.75);
-""", 4, path)
+float shapedPose[9], basePose[9];
+check(shapeBase.setSkin(0,1,[1.0,1.0,1.0]) &&
+      shapeBase.setBonePose(0,0,0.0,0.0,0.0,0.0,0.0,90.0) &&
+      ModelShapeKeys.relative(shapeResult,shapeBase,0,[correction],[0],[0.5]) &&
+      shapeResult.bones(0)==1 && shapeResult.vertexAt(0,0,1)==0.5 &&
+      shapeResult.exportPosedVertices(0,shapedPose) &&
+      Math.fabs(shapedPose[0]+0.5)<0.00001 && Math.fabs(shapedPose[1])<0.00001 &&
+      shapeBase.exportPosedVertices(0,basePose) && Math.fabs(basePose[0])<0.00001);
+""", 5, path)
         run_chugl_probes(path, {
             "chugl_model_polygon_test.ck": 10,
             "chugl_model_texture_maps_test.ck": 4,
