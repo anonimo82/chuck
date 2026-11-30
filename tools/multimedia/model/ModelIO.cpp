@@ -2668,6 +2668,128 @@ CK_DLL_MFUN(model3d_solid_boolean_from) {
     } catch(...) {}
 #endif
 }
+namespace {
+using CurveArray=Chuck_DL_Api::ArrayVec3;
+bool curveBuffers(CurveArray input,CurveArray output,CK_DL_API API,
+                  std::vector<ProjectionPoint> &controls,std::vector<t_CKVEC3> &samples) {
+    if(!input || !output) return false;
+    const auto points=API->object->array_vec3_size(input);
+    const auto count=API->object->array_vec3_size(output);
+    if(points<2 || points>4096 || count<2 || count>65536) return false;
+    controls.reserve(points);
+    samples.resize(count);
+    for(t_CKINT i=0;i<points;++i) {
+        const auto v=API->object->array_vec3_get_idx(input,i);
+        if(!coordinate(v.x) || !coordinate(v.y) || !coordinate(v.z)) return false;
+        controls.emplace_back(v.x,v.y,v.z);
+    }
+    return true;
+}
+template<class Evaluate>
+bool sampleCurve(CurveArray output,CK_DL_API API,std::vector<t_CKVEC3> &samples,Evaluate evaluate) {
+    for(size_t i=0;i<samples.size();++i) {
+        const auto point=evaluate(double(i)/(samples.size()-1));
+        if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return false;
+        samples[i]={point.x,point.y,point.z};
+    }
+    for(size_t i=0;i<samples.size();++i) API->object->array_vec3_set_idx(output,i,samples[i]);
+    return true;
+}
+}
+CK_DLL_SFUN(model_sample_bezier) {
+    RETURN->v_int=0;
+    try {
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        std::vector<ProjectionPoint> controls;
+        std::vector<t_CKVEC3> samples;
+        if(!curveBuffers(input,output,API,controls,samples) || controls.size()!=4) return;
+        RETURN->v_int=sampleCurve(output,API,samples,[&](double t) {
+            const double s=1-t;
+            return controls[0]*(s*s*s)+controls[1]*(3*s*s*t)+
+                controls[2]*(3*s*t*t)+controls[3]*(t*t*t);
+        });
+    } catch(...) {}
+}
+CK_DLL_SFUN(model_sample_polyline) {
+    RETURN->v_int=0;
+    try {
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        std::vector<ProjectionPoint> controls;
+        std::vector<t_CKVEC3> samples;
+        if(!curveBuffers(input,output,API,controls,samples)) return;
+        std::vector<double> lengths(controls.size());
+        for(size_t i=1;i<controls.size();++i) {
+            const auto edge=controls[i]-controls[i-1];
+            lengths[i]=lengths[i-1]+std::hypot(edge.x,edge.y,edge.z);
+        }
+        if(lengths.back()==0) return;
+        size_t next=1;
+        RETURN->v_int=sampleCurve(output,API,samples,[&](double t) {
+            if(t==1) return controls.back();
+            const auto distance=t*lengths.back();
+            while(next+1<lengths.size() && lengths[next]<=distance) ++next;
+            const auto local=(distance-lengths[next-1])/(lengths[next]-lengths[next-1]);
+            return controls[next-1]*(1-local)+controls[next]*local;
+        });
+    } catch(...) {}
+}
+CK_DLL_SFUN(model_sample_nurbs) {
+    RETURN->v_int=0;
+    try {
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        auto weightsInput=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto knotsInput=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        const auto degree=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        std::vector<ProjectionPoint> controls;
+        std::vector<t_CKVEC3> samples;
+        if(!weightsInput || !knotsInput || degree<1 || degree>8 ||
+           !curveBuffers(input,output,API,controls,samples) ||
+           static_cast<size_t>(degree)>=controls.size()) return;
+        const auto count=controls.size();
+        const auto knotCount=count+degree+1;
+        if(API->object->array_float_size(weightsInput)!=static_cast<t_CKINT>(count) ||
+           API->object->array_float_size(knotsInput)!=static_cast<t_CKINT>(knotCount)) return;
+        std::vector<double> weights(count),knots(knotCount);
+        for(size_t i=0;i<count;++i) {
+            weights[i]=API->object->array_float_get_idx(weightsInput,i);
+            if(!coordinate(weights[i]) || weights[i]<1e-9) return;
+            controls[i]*=weights[i];
+        }
+        size_t repeat=0;
+        for(size_t i=0;i<knotCount;++i) {
+            knots[i]=API->object->array_float_get_idx(knotsInput,i);
+            if(!coordinate(knots[i]) || (i && knots[i]<knots[i-1])) return;
+            repeat=i && knots[i]==knots[i-1] ? repeat+1 : 1;
+            if(repeat>static_cast<size_t>(degree+1)) return;
+        }
+        const auto begin=knots[degree],end=knots[count];
+        if(knots.front()!=begin || knots.back()!=end || begin>=end) return;
+        RETURN->v_int=sampleCurve(output,API,samples,[&](double t) {
+            const auto u=t==1 ? end : begin+(end-begin)*t;
+            const auto span=u>=end ? count-1 :
+                static_cast<size_t>(std::upper_bound(knots.begin(),knots.end(),u)-knots.begin()-1);
+            std::array<ProjectionPoint,9> points;
+            std::array<double,9> mass;
+            for(t_CKINT j=0;j<=degree;++j) {
+                points[j]=controls[span-degree+j];
+                mass[j]=weights[span-degree+j];
+            }
+            for(t_CKINT step=1;step<=degree;++step) {
+                for(t_CKINT j=degree;j>=step;--j) {
+                    const auto i=span-degree+j;
+                    const auto width=knots[i+degree-step+1]-knots[i];
+                    const auto alpha=width>0 ? (u-knots[i])/width : 0;
+                    points[j]=points[j-1]*(1-alpha)+points[j]*alpha;
+                    mass[j]=mass[j-1]*(1-alpha)+mass[j]*alpha;
+                }
+            }
+            return points[degree]/mass[degree];
+        });
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -4325,6 +4447,18 @@ CK_DLL_MFUN(model3d_create_boxes) {
 CK_DLL_QUERY(ModelIO) {
     QUERY->setname(QUERY, "ModelIO");
     QUERY->begin_class(QUERY, "ModelIO", "Object");
+    QUERY->add_sfun(QUERY,model_sample_bezier,"int","sampleBezier");
+    QUERY->add_arg(QUERY,"vec3[]","controls");
+    QUERY->add_arg(QUERY,"vec3[]","samples");
+    QUERY->add_sfun(QUERY,model_sample_polyline,"int","samplePolyline");
+    QUERY->add_arg(QUERY,"vec3[]","controls");
+    QUERY->add_arg(QUERY,"vec3[]","samples");
+    QUERY->add_sfun(QUERY,model_sample_nurbs,"int","sampleNurbs");
+    QUERY->add_arg(QUERY,"vec3[]","controls");
+    QUERY->add_arg(QUERY,"float[]","weights");
+    QUERY->add_arg(QUERY,"float[]","knots");
+    QUERY->add_arg(QUERY,"int","degree");
+    QUERY->add_arg(QUERY,"vec3[]","samples");
     QUERY->add_sfun(QUERY,model_compose_transform,"int","composeTransform");
     QUERY->add_arg(QUERY,"vec3","translation");
     QUERY->add_arg(QUERY,"vec4","rotation");
