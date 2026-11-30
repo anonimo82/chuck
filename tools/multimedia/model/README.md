@@ -300,6 +300,25 @@ boneParent(mesh,bone) returns parent bone index, -1 for scene-root parent, -2 fo
 
 ## Skeletal animation clips
 
+The ChucK adapters `ModelCurveDriver.ck`, `ModelClipSchedule.ck`, and
+`ModelShapeKeys.ck` compose the existing animation and mesh APIs.
+
+- Use `KeyframeCurve` for insertion, deletion, duplication and Bezier
+  handles. `ModelCurveDriver.sample` adds hold, linear extension, cycle
+  and ping-pong modes (0–3). Override `modify` to combine the sampled
+  value with a ChucK expression or seeded noise. `translate` writes
+  the value to one explicit model translation axis.
+- `ModelClipSchedule` adds clips to a `KeyframeSequence` or concatenates
+  one at the end with `append`. `apply` samples up to two active
+  entries at independent local times and blends them with the supplied
+  weight. In an overlap, weight 0 selects the first entry and weight 1
+  selects the next. Repeat, offset, and rate are set per entry.
+- `ModelShapeKeys.relative` sums weighted positional deltas from a
+  static base mesh, including facial and corrective targets supplied
+  by the caller. `absolute` interpolates two neighboring target
+  snapshots at the requested time. Targets use identical indexed
+  topology. Output is an editable static mesh snapshot.
+
 addAnimation(mesh,name,float[] times,float[] poses) creates an Assimp animation for a generated skinned mesh and returns its scene-wide clip index, or -1. Times are seconds, start at zero and increase strictly; 2–10000 keys. Poses are frame-major, then bone-major, with six values per bone (local XYZ translation, XYZ Euler rotation in degrees, same convention as setBonePose). All bones are keyed; scale remains identity. Duplicate names are rejected. Maximum 256 clips, 6 million pose values per clip. animations() reports scene clip count (-1 unloaded); animationDuration(index) reports seconds (-1 if invalid or unknown tick rate). sampleAnimation(index,seconds,loop) applies a generated clip to the bone nodes; loop=0 clamps, loop=1 wraps including negative times. Translation interpolates linearly and rotation uses normalized shortest-path quaternion interpolation. exportPosedVertices evaluates the sampled pose; rest vertices are unchanged. Call resetPose before saving to glTF/GLB to retain identity bind nodes; the clip channels are exported by Assimp where supported. Imported clips can be counted but not sampled. No real-time guarantee, automatic playback, scale tracks, or ChuGL integration. Build and runtime verification pending.
 
 ## Imported animation sampling
