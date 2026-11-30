@@ -118,3 +118,16 @@ check(GG.scene()==fullScene && sourceMesh.parent()==sourceRoot &&
       nestedMesh.parent()==sourceMesh, "view selection leaves source unchanged");
 isolatedView.detachSubgraph();
 fullView.detachSubgraph();
+
+vec3 placementRotations[0];
+ModelSceneCollection.instantiateAt(sourceMesh,[@(2.0,3.0,4.0),@(5.0,6.0,7.0)],
+    [@(1.0,1.0,1.0),@(2.0,3.0,4.0)],placementRotations) @=> GGen placements;
+check(placements!=null && placements.numChildren()==2, "two placement instances");
+placements.child() $ GMesh @=> GMesh placement;
+check(placement.geometry()==sourceMesh.geometry() && placement.material()==sourceMesh.material(),
+      "placement shares geometry and material");
+check((placement.pos()-@(2.0,3.0,4.0)).magnitude()<0.00001 ||
+      (placement.pos()-@(5.0,6.0,7.0)).magnitude()<0.00001, "placement is root-local");
+check(ModelSceneCollection.instantiateAt(sourceMesh,[@(2.0,3.0,4.0)],
+      [@(1.0,1.0,1.0)],[@(0.0,0.0,0.0),@(0.0,0.0,0.0)])==null,
+      "reject mismatched rotation count");
