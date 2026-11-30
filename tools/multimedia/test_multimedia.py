@@ -18819,7 +18819,32 @@ check(guide.exportUV(0,projectedUV) && projectedUV[5]==1.0 &&
 check(collapsedGuide.createPolygonMesh([3.0,0.5,1.0,4.0,0.5,1.0,4.0,1.5,1.0,3.0,1.5,1.0],
       [4],[0,1,2,3]) && !collapsedGuide.projectTopology(0,dissolved,0,3.0) &&
       collapsedGuide.vertexAt(0,0,0)==3.0 && collapsedGuide.faceSize(0,0)==4);
-""", 112, path)
+Model3D bisected;
+check(bisected.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) &&
+      bisected.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]) && bisected.computeNormals(0));
+@(1.0,0.0,0.0) => vec3 planeOrigin;
+@(2.0,0.0,0.0) => vec3 planeNormal;
+float countOnly[0], cutSegments[12], shortSegments[6];
+99.0 => shortSegments[0];
+check(bisected.sectionPlane(0,planeOrigin,planeNormal,countOnly)==2 &&
+      bisected.sectionPlane(0,planeOrigin,planeNormal,shortSegments)==-1 &&
+      shortSegments[0]==99.0 && bisected.faces(0)==2);
+check(bisected.sectionPlane(0,planeOrigin,planeNormal,cutSegments)==2 &&
+      cutSegments[0]==1.0 && cutSegments[3]==1.0 &&
+      cutSegments[6]==1.0 && cutSegments[9]==1.0);
+check(bisected.bisectPlane(0,planeOrigin,@(0.0,0.0,0.0))==-1 &&
+      bisected.bisectPlane(0,@(3.0,0.0,0.0),planeNormal)==0 &&
+      bisected.meshVertices(0)==4 && bisected.hasNormals(0));
+check(bisected.bisectPlane(0,planeOrigin,planeNormal)==2 &&
+      bisected.faces(0)==4 && bisected.meshVertices(0)==7 &&
+      bisected.edges(0)==10 && !bisected.hasNormals(0));
+float bisectUV[14];
+int cutIndices[18];
+check(bisected.exportUV(0,bisectUV) && bisectUV[8]==0.5 &&
+      bisectUV[10]==0.5 && bisectUV[12]==0.5 && bisected.exportTriangulatedIndices(0,cutIndices));
+check(bisected.bisectPlane(0,planeOrigin,planeNormal)==0 &&
+      bisected.sectionPlane(0,planeOrigin,planeNormal,countOnly)==2 && bisected.faces(0)==4);
+""", 119, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
