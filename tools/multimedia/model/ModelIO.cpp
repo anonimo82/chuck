@@ -3105,6 +3105,104 @@ CK_DLL_MFUN(model3d_revolve_profile) {
         RETURN->v_int=makeMesh(destination,vertices,indices);
     } catch(...) {}
 }
+// Subdivide every cell along the same body diagonal so neighboring
+// tetrahedra agree on their shared faces.
+CK_DLL_MFUN(model3d_create_implicit_surface) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        auto field=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        const auto nx=GET_NEXT_INT(ARGS),ny=GET_NEXT_INT(ARGS),nz=GET_NEXT_INT(ARGS);
+        const auto start=GET_NEXT_VEC3(ARGS),step=GET_NEXT_VEC3(ARGS);
+        const double threshold=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !field || nx<2 || ny<2 || nz<2 ||
+           nx>500000 || ny>500000 || nz>500000 ||
+           static_cast<int64_t>(nx)*ny*nz>1000000 || !coordinate(threshold)) return;
+        if(!coordinate(start.x) || !coordinate(start.y) || !coordinate(start.z) ||
+           !coordinate(step.x) || !coordinate(step.y) || !coordinate(step.z) ||
+           step.x<=0 || step.y<=0 || step.z<=0 ||
+           !coordinate(start.x+step.x*(nx-1)) || !coordinate(start.y+step.y*(ny-1)) ||
+           !coordinate(start.z+step.z*(nz-1))) return;
+        const auto count=nx*ny*nz;
+        if(API->object->array_float_size(field)!=count) return;
+        std::vector<double> values(count);
+        for(t_CKINT i=0;i<count;++i) {
+            values[i]=API->object->array_float_get_idx(field,i);
+            if(!coordinate(values[i])) return;
+        }
+        const auto width=static_cast<unsigned>(nx),stride=static_cast<unsigned>(nx*ny);
+        const auto position=[&](unsigned index) {
+            return ProjectionPoint(start.x+step.x*(index%width),
+                                   start.y+step.y*((index%stride)/width),
+                                   start.z+step.z*(index/stride));
+        };
+        std::vector<aiVector3D> vertices;
+        std::vector<unsigned> indices;
+        std::unordered_map<uint64_t,unsigned> crossings;
+        const auto crossing=[&](unsigned a,unsigned b) {
+            if(values[a]==threshold) b=a;
+            else if(values[b]==threshold) a=b;
+            const auto key=(static_cast<uint64_t>(std::min(a,b))<<32)|std::max(a,b);
+            const auto found=crossings.find(key);
+            if(found!=crossings.end()) return found->second;
+            const auto pointA=position(a),pointB=position(b);
+            const auto fraction=a==b ? 0.0 : (threshold-values[a])/(values[b]-values[a]);
+            const auto point=pointA+(pointB-pointA)*fraction;
+            const auto index=static_cast<unsigned>(vertices.size());
+            vertices.emplace_back(point.x,point.y,point.z);
+            crossings.emplace(key,index);
+            return index;
+        };
+        const auto triangle=[&](unsigned a,unsigned b,unsigned c,const ProjectionPoint &outward) {
+            const auto origin=projectionPoint(vertices[a]);
+            const auto normal=(projectionPoint(vertices[b])-origin)^(projectionPoint(vertices[c])-origin);
+            if(normal.SquareLength()==0) return true;
+            if(indices.size()>=3000000) return false;
+            if(normal*outward<0) std::swap(b,c);
+            indices.insert(indices.end(),{a,b,c});
+            return true;
+        };
+        constexpr unsigned tetrahedra[6][4]{
+            {0,1,3,7},{0,3,2,7},{0,2,6,7},{0,6,4,7},{0,4,5,7},{0,5,1,7}
+        };
+        for(unsigned z=0;z+1<nz;++z) {
+            for(unsigned y=0;y+1<ny;++y) {
+                for(unsigned x=0;x+1<nx;++x) {
+                    const auto base=z*stride+y*width+x;
+                    const unsigned cube[]{base,base+1,base+width,base+width+1,
+                                          base+stride,base+stride+1,
+                                          base+stride+width,base+stride+width+1};
+                    for(const auto &tet:tetrahedra) {
+                        unsigned inside[4],outside[4],in=0,out=0;
+                        for(auto corner:tet) {
+                            const auto index=cube[corner];
+                            if(values[index]>=threshold) inside[in++]=index;
+                            else outside[out++]=index;
+                        }
+                        if(!in || !out) continue;
+                        const auto outward=position(outside[0])-position(inside[0]);
+                        if(in==2) {
+                            const auto a=crossing(inside[0],outside[0]);
+                            const auto b=crossing(inside[0],outside[1]);
+                            const auto c=crossing(inside[1],outside[1]);
+                            const auto d=crossing(inside[1],outside[0]);
+                            if(!triangle(a,b,c,outward) || !triangle(a,c,d,outward)) return;
+                        } else {
+                            const auto pivot=in==1 ? inside[0] : outside[0];
+                            const auto *others=in==1 ? outside : inside;
+                            const auto a=crossing(pivot,others[0]);
+                            const auto b=crossing(pivot,others[1]);
+                            const auto c=crossing(pivot,others[2]);
+                            if(!triangle(a,b,c,outward)) return;
+                        }
+                        if(vertices.size()>1000000) return;
+                    }
+                }
+            }
+        }
+        RETURN->v_int=makeMesh(destination,vertices,indices);
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -5065,6 +5163,14 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"vec3","axisDirection");
     QUERY->add_arg(QUERY,"float","angle");
     QUERY->add_arg(QUERY,"int","segments");
+    QUERY->add_mfun(QUERY,model3d_create_implicit_surface,"int","createImplicitSurface");
+    QUERY->add_arg(QUERY,"float[]","field");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","depth");
+    QUERY->add_arg(QUERY,"vec3","origin");
+    QUERY->add_arg(QUERY,"vec3","spacing");
+    QUERY->add_arg(QUERY,"float","threshold");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
