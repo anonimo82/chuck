@@ -19654,10 +19654,24 @@ check(!cutAtlas.uvSeamsFrom(atlas,0,[1,3]) && cutAtlas.meshVertices(0)==6 &&
 check(ModelUVLayout.unwrap(cutAtlas,atlas,0,[0,2],pi/2.0,0,localFrame,0.1) &&
       cutAtlas.meshVertices(0)==6 && cutAtlas.exportUV(0,atlasUV) && atlasUV[6]>0.5);
 """, 11, path)
+        run("model", """
+Model3D pbrModel;
+check(pbrModel.createBox(1.0,1.0,1.0));
+check(pbrModel.setPbrMaterial(0,@(0.25,0.5,0.75),0.5,0.25,@(0.125,0.25,0.5)));
+float pbrProperties[6], pbrLighting[8];
+check(pbrModel.exportMaterial(0,pbrProperties) && pbrProperties[0]==0.25 &&
+      pbrProperties[2]==0.75 && pbrProperties[3]==1.0 && pbrProperties[4]==0.5 &&
+      pbrProperties[5]==0.25 && pbrModel.exportMaterialLighting(0,pbrLighting) &&
+      pbrLighting[0]==0.125 && pbrLighting[2]==0.5);
+check(!pbrModel.setPbrMaterial(0,@(1.0,1.0,1.0),1.25,0.0,@(0.0,0.0,0.0)) &&
+      !pbrModel.setPbrMaterial(4,@(1.0,1.0,1.0),0.0,0.0,@(0.0,0.0,0.0)) &&
+      pbrModel.exportMaterial(0,pbrProperties) && pbrProperties[4]==0.5);
+""", 4, path)
         run_chugl_probes(path, {
             "chugl_model_polygon_test.ck": 10,
             "chugl_model_texture_maps_test.ck": 4,
             "chugl_model_scene_optics_test.ck": 6,
+            "chugl_model_pbr_id_test.ck": 7,
         })
 
 

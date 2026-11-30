@@ -657,6 +657,22 @@ The absolute distance from focus divided by spread controls the blur
 radius. This is a post-process approximation with a caller-supplied
 depth field.
 
+## Editable PBR values and object ID views
+
+`setPbrMaterial(material, color, metallic, roughness, emission)` edits
+the four normalized properties of a generated material. It preserves
+opacity, textures and other properties. `ModelMaterialBridge.bind`
+reads these values into the existing ChuGL material.
+
+`ModelObjectIdView.build(meshes, ids)` builds a separate ChuGL root
+that shares geometry and uses flat materials. It captures each selected
+mesh's ancestor transforms and accepts IDs from 1 to 16777215, with
+zero reserved for background. Reuse an ID for parts of the same object.
+Attach the root to a separate scene for a color pass. On readback,
+`ModelObjectIdView.decode` expects linear RGB from an unmixed pixel.
+Use a black clear color and a linear output without post-processing.
+Mixed edge pixels require separate handling.
+
 ## Geometric distribution
 
 - `ModelIO.sampleBoxPlacements(minimum, maximum, seed, minimumDistance, positions)`

@@ -5115,6 +5115,40 @@ CK_DLL_MFUN(model3d_export_material) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_set_pbr_material) {
+    RETURN->v_int=0;
+    try {
+        auto *state=modelState(SELF,API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto color=GET_NEXT_VEC3(ARGS);
+        const auto metallic=GET_NEXT_FLOAT(ARGS),roughness=GET_NEXT_FLOAT(ARGS);
+        const auto emission=GET_NEXT_VEC3(ARGS);
+        if(!state || !state->generated || index<0 || index>=state->generated->mNumMaterials ||
+           !unit(color.x) || !unit(color.y) || !unit(color.z) || !unit(metallic) ||
+           !unit(roughness) || !unit(emission.x) || !unit(emission.y) || !unit(emission.z)) return;
+        auto *scene=state->generated.get();
+        const auto *original=scene->mMaterials[index];
+        if(!original) return;
+        aiColor4D old(1,1,1,1);
+        if(original->Get(AI_MATKEY_BASE_COLOR,old)!=AI_SUCCESS)
+            original->Get(AI_MATKEY_COLOR_DIFFUSE,old);
+        const aiColor4D base(color.x,color.y,color.z,old.a);
+        const aiColor3D emissive(emission.x,emission.y,emission.z);
+        const ai_real metal=metallic,rough=roughness;
+        aiMaterial *copy=nullptr;
+        Assimp::SceneCombiner::Copy(&copy,original);
+        std::unique_ptr<aiMaterial> candidate(copy);
+        if(!candidate ||
+           candidate->AddProperty(&base,1,AI_MATKEY_BASE_COLOR)!=AI_SUCCESS ||
+           candidate->AddProperty(&base,1,AI_MATKEY_COLOR_DIFFUSE)!=AI_SUCCESS ||
+           candidate->AddProperty(&metal,1,AI_MATKEY_METALLIC_FACTOR)!=AI_SUCCESS ||
+           candidate->AddProperty(&rough,1,AI_MATKEY_ROUGHNESS_FACTOR)!=AI_SUCCESS ||
+           candidate->AddProperty(&emissive,1,AI_MATKEY_COLOR_EMISSIVE)!=AI_SUCCESS) return;
+        delete scene->mMaterials[index];
+        scene->mMaterials[index]=candidate.release();
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_export_material_lighting) {
     RETURN->v_int=0;
     try {
@@ -7158,6 +7192,12 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_export_material_lighting,"int","exportMaterialLighting");
     QUERY->add_arg(QUERY,"int","materialIndex");
     QUERY->add_arg(QUERY,"float[]","properties");
+    QUERY->add_mfun(QUERY,model3d_set_pbr_material,"int","setPbrMaterial");
+    QUERY->add_arg(QUERY,"int","material");
+    QUERY->add_arg(QUERY,"vec3","color");
+    QUERY->add_arg(QUERY,"float","metallic");
+    QUERY->add_arg(QUERY,"float","roughness");
+    QUERY->add_arg(QUERY,"vec3","emission");
     QUERY->add_mfun(QUERY,model3d_base_texture_count,"int","baseColorTextures");
     QUERY->add_arg(QUERY,"int","materialIndex");
     QUERY->add_mfun(QUERY,model3d_base_texture_path,"string","baseColorTexturePath");
