@@ -18887,7 +18887,70 @@ check(beveled.exportUV(0,bevelUV) && bevelUV[16]==0.25 &&
 check(softerBevel.createPolygonMesh(bevelXYZ,bevelSizes,bevelCorners) &&
       softerBevel.bevelEdge(0,0,1,0.5,2,0.5) &&
       softerBevel.vertexAt(0,8,1)==0.1875 && softerBevel.vertexAt(0,8,2)==0.1875);
-""", 130, path)
+fun float enclosedVolume(Model3D solid) {
+    float xyz[solid.meshVertices(0)*3];
+    int corners[solid.faces(0)*3];
+    if(!solid.exportVertices(0,xyz) || !solid.exportTriangles(0,corners)) return -1.0;
+    0.0 => float sum;
+    for(0 => int i; i<corners.size(); 3 +=> i) {
+        3*corners[i] => int a;
+        3*corners[i+1] => int b;
+        3*corners[i+2] => int c;
+        xyz[a]*(xyz[b+1]*xyz[c+2]-xyz[b+2]*xyz[c+1]) +
+        xyz[a+1]*(xyz[b+2]*xyz[c]-xyz[b]*xyz[c+2]) +
+        xyz[a+2]*(xyz[b]*xyz[c+1]-xyz[b+1]*xyz[c]) +=> sum;
+    }
+    return sum/6.0;
+}
+Model3D solidA, solidB, solidC, solidResult;
+float boxB[24], boxC[24];
+for(0 => int i; i<24; i++) {
+    bevelXYZ[i]+(i%3==0 ? 1.0 : 0.0) => boxB[i];
+    bevelXYZ[i]+(i%3==0 ? 2.0 : 0.0) => boxC[i];
+}
+check(solidA.createPolygonMesh(bevelXYZ,bevelSizes,bevelCorners) &&
+      solidB.createPolygonMesh(boxB,bevelSizes,bevelCorners) &&
+      solidC.createPolygonMesh(boxC,bevelSizes,bevelCorners) &&
+      solidResult.createPolygonMesh(square,[4],[0,1,2,3]));
+float solidUV[16], solidColors[32];
+for(0 => int i; i<8; i++) {
+    0.25 => solidUV[2*i];
+    0.5 => solidUV[2*i+1];
+    0.5 => solidColors[4*i];
+    0.75 => solidColors[4*i+1];
+    1.0 => solidColors[4*i+3];
+}
+check(solidA.setUV(0,solidUV) && solidA.setColors(0,solidColors));
+Model3D @ solidPair[0], solidTriple[0], invalidPair[0], disjointPair[0];
+solidPair << solidA << solidB;
+solidTriple << solidA << solidB << solidC;
+invalidPair << solidA << guide;
+disjointPair << solidA << solidC;
+check(!solidResult.solidBooleanFrom(solidPair,[0],0) &&
+      !solidResult.solidBooleanFrom(solidPair,[0,0],4) &&
+      !solidResult.solidBooleanFrom(invalidPair,[0,0],0) && solidResult.faceSize(0,0)==4);
+solidResult.solidBooleansAvailable() => int hasBooleans;
+check(hasBooleans==0 || hasBooleans==1);
+check(solidResult.solidBooleanFrom(solidPair,[0,0],0)==hasBooleans &&
+      (hasBooleans ? Math.fabs(enclosedVolume(solidResult)-12.0)<0.0001 && solidResult.hasNormals(0)
+                   : solidResult.faceSize(0,0)==4));
+float resultUV[2*solidResult.meshVertices(0)], resultColors[4*solidResult.meshVertices(0)];
+check(hasBooleans ? solidResult.exportUV(0,resultUV) && solidResult.exportColors(0,resultColors)
+                  : !solidResult.exportUV(0,resultUV) && !solidResult.exportColors(0,resultColors));
+check(solidResult.solidBooleanFrom(solidPair,[0,0],1)==hasBooleans &&
+      (!hasBooleans || Math.fabs(enclosedVolume(solidResult)-4.0)<0.0001));
+check(solidResult.solidBooleanFrom(solidPair,[0,0],2)==hasBooleans &&
+      (!hasBooleans || Math.fabs(enclosedVolume(solidResult)-4.0)<0.0001));
+check(solidResult.solidBooleanFrom(solidPair,[0,0],3)==hasBooleans &&
+      (!hasBooleans || Math.fabs(enclosedVolume(solidResult)-8.0)<0.0001));
+check(solidResult.solidBooleanFrom(solidTriple,[0,0,0],0)==hasBooleans &&
+      (!hasBooleans || Math.fabs(enclosedVolume(solidResult)-16.0)<0.0001));
+for(0 => int i; i<24; 3 +=> i) 1.0 +=> boxC[i];
+check(solidC.createPolygonMesh(boxC,bevelSizes,bevelCorners) &&
+      solidResult.solidBooleanFrom(disjointPair,[0,0],1)==2*hasBooleans &&
+      (hasBooleans ? !solidResult.loaded() : solidResult.faceSize(0,0)==4));
+check(solidA.faces(0)==6 && solidB.faces(0)==6 && solidC.faces(0)==6);
+""", 142, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

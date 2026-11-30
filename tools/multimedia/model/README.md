@@ -209,6 +209,22 @@ the control point at the original edge. Endpoint UVs and colors are
 copied to the new rows, and normals and tangents are invalidated.
 The method returns 1 on success and 0 on failure without editing the mesh.
 
+`solidBooleansAvailable()` reports whether ModelIO was built with
+Manifold. CMake detects the installed backend by default, with
+`MULTIMEDIA_SOLID_BOOLEANS=OFF` available to disable it. On MSYS2 UCRT64
+install `mingw-w64-ucrt-x86_64-manifold` and its
+`mingw-w64-ucrt-x86_64-tbb` runtime to enable the backend.
+
+`solidBooleanFrom(sources, meshes, operation)` combines two to sixteen
+closed, outward-wound, unskinned meshes in the same mesh-local coordinate
+frame. The operation is 0 for union, 1 for intersection, 2 for subtracting
+the remaining operands from the first, or 3 for symmetric difference.
+The result uses one generated triangle mesh with a default material and
+computed normals. Channel-zero UVs and colors are carried through, with
+zero UVs and white colors for operands that lack them. The method returns
+1 for a populated result, 2 for a valid empty result that clears the
+destination, and 0 on failure without modifying it.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
