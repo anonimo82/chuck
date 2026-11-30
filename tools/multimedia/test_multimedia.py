@@ -19068,7 +19068,7 @@ float isoPositions[27];
 float isoNormals[27];
 check(implicitMesh.exportVertices(0,isoPositions) && implicitMesh.computeNormals(0) &&
       implicitMesh.exportNormals(0,isoNormals) && isoPositions[0]==0.5 &&
-      isoPositions[24]==0.5 && isoNormals[0]<-0.99);
+      isoPositions[24]==0.5 && isoNormals[0] < (-0.99));
 check(implicitMesh.createImplicitSurface(planeField,2,2,2,gridOrigin,gridSpacing,1.0) &&
       implicitMesh.meshVertices(0)==4 && implicitMesh.faces(0)==2);
 check(!implicitMesh.createImplicitSurface(planeField,2,2,2,gridOrigin,gridSpacing,2.0) &&
