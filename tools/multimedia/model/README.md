@@ -180,6 +180,17 @@ changing either mesh if a vertex exceeds the distance, a projected face
 degenerates, or the search exceeds eight million vertex–triangle pairs.
 It returns 1 on success.
 
+`sectionPlane(mesh, origin, normal, segments)` returns the number of
+segments where a mesh intersects a mesh-local plane. Pass an empty array
+to query the count, or exactly six floats per segment to receive its two
+XYZ endpoints. Fully coplanar triangles and point contacts are omitted.
+`bisectPlane(mesh, origin, normal)` splits the intersected triangles of
+a generated unskinned mesh, keeping both sides connected along shared
+cut vertices. It returns the number of split triangles and interpolates
+UVs and colors. A successful split replaces polygon faces by tessellated
+pieces and invalidates normals and tangents. Both methods use a
+`1e-6` mesh-unit on-plane tolerance and return -1 on failure.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles

@@ -2089,6 +2089,211 @@ CK_DLL_MFUN(model3d_project_topology) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+namespace {
+struct PlaneIntersection {
+    unsigned start,end;
+    double fraction;
+};
+struct PlanePiece {
+    std::array<unsigned,4> indices{};
+    unsigned count=0;
+};
+struct PlaneCut {
+    const aiMesh &mesh;
+    std::vector<double> distances;
+    std::vector<PlaneIntersection> intersections;
+    std::unordered_map<uint64_t,unsigned> edgeVertices;
+
+    unsigned crossing(unsigned start,unsigned end) {
+        const auto low=std::min(start,end),high=std::max(start,end);
+        const auto key=(uint64_t(low)<<32)|high;
+        const auto index=mesh.mNumVertices+static_cast<unsigned>(intersections.size());
+        const auto inserted=edgeVertices.try_emplace(key,index);
+        if(inserted.second) {
+            const auto fraction=distances[low]/(distances[low]-distances[high]);
+            intersections.push_back({low,high,fraction});
+        }
+        return inserted.first->second;
+    }
+
+    aiVector3D point(unsigned index) const {
+        if(index<mesh.mNumVertices) return mesh.mVertices[index];
+        const auto &edge=intersections[index-mesh.mNumVertices];
+        const auto a=projectionPoint(mesh.mVertices[edge.start]);
+        const auto b=projectionPoint(mesh.mVertices[edge.end]);
+        const auto p=a+(b-a)*edge.fraction;
+        return aiVector3D(p.x,p.y,p.z);
+    }
+};
+bool preparePlaneCut(PlaneCut &cut,const t_CKVEC3 &origin,const t_CKVEC3 &normal,
+                     std::vector<unsigned> &triangles) {
+    if(!coordinate(origin.x) || !coordinate(origin.y) || !coordinate(origin.z) ||
+       !coordinate(normal.x) || !coordinate(normal.y) || !coordinate(normal.z)) return false;
+    const auto length=std::hypot(normal.x,normal.y,normal.z);
+    if(length==0) return false;
+    const ProjectionPoint unit(normal.x/length,normal.y/length,normal.z/length);
+    const ProjectionPoint point(origin.x,origin.y,origin.z);
+    const auto count=triangulatedFaceCount(&cut.mesh);
+    if(count<0 || !triangleBuffers(cut.mesh,count,triangles,true)) return false;
+    cut.distances.reserve(cut.mesh.mNumVertices);
+    for(unsigned i=0;i<cut.mesh.mNumVertices;++i) {
+        const auto distance=(projectionPoint(cut.mesh.mVertices[i])-point)*unit;
+        if(!std::isfinite(distance)) return false;
+        cut.distances.push_back(std::abs(distance)<=1e-6 ? 0 : distance);
+    }
+    return true;
+}
+bool crossesPlane(double a,double b) {
+    return (a<0 && b>0) || (b<0 && a>0);
+}
+template<class T>
+std::unique_ptr<T[]> cutVertexData(const T *data,unsigned count,
+                                   const std::vector<PlaneIntersection> &intersections) {
+    if(!data) return {};
+    auto next=std::make_unique<T[]>(count+intersections.size());
+    std::copy_n(data,count,next.get());
+    for(size_t i=0;i<intersections.size();++i) {
+        const auto &edge=intersections[i];
+        const auto t=static_cast<ai_real>(edge.fraction);
+        next[count+i]=data[edge.start]*(1-t)+data[edge.end]*t;
+    }
+    return next;
+}
+}
+CK_DLL_MFUN(model3d_section_plane) {
+    RETURN->v_int=-1;
+    try {
+        const auto *m=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        const auto origin=GET_NEXT_VEC3(ARGS);
+        const auto normal=GET_NEXT_VEC3(ARGS);
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!m || !output) return;
+        PlaneCut cut{*m};
+        std::vector<unsigned> triangles;
+        if(!preparePlaneCut(cut,origin,normal,triangles)) return;
+        std::vector<MeshEdge> segments;
+        std::unordered_set<uint64_t> seen;
+        for(size_t i=0;i<triangles.size();i+=3) {
+            if(cut.distances[triangles[i]]==0 && cut.distances[triangles[i+1]]==0 &&
+               cut.distances[triangles[i+2]]==0) continue;
+            std::array<unsigned,3> points{};
+            unsigned count=0;
+            for(unsigned j=0;j<3;++j) {
+                const auto a=triangles[i+j],b=triangles[i+(j+1)%3];
+                if(cut.distances[a]==0) points[count++]=a;
+                if(crossesPlane(cut.distances[a],cut.distances[b]))
+                    points[count++]=cut.crossing(a,b);
+            }
+            if(count!=2 || points[0]==points[1]) continue;
+            const auto lo=std::min(points[0],points[1]),hi=std::max(points[0],points[1]);
+            if(seen.emplace((uint64_t(lo)<<32)|hi).second &&
+               (cut.point(lo)-cut.point(hi)).SquareLength()>0)
+                segments.push_back({lo,hi});
+        }
+        const auto length=API->object->array_float_size(output);
+        if(length!=0 && static_cast<uint64_t>(length)!=6*segments.size()) return;
+        if(length) {
+            size_t offset=0;
+            for(const auto &segment:segments) {
+                for(auto index:segment) {
+                    const auto point=cut.point(index);
+                    API->object->array_float_set_idx(output,offset++,point.x);
+                    API->object->array_float_set_idx(output,offset++,point.y);
+                    API->object->array_float_set_idx(output,offset++,point.z);
+                }
+            }
+        }
+        RETURN->v_int=static_cast<t_CKINT>(segments.size());
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_bisect_plane) {
+    RETURN->v_int=-1;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto origin=GET_NEXT_VEC3(ARGS);
+        const auto normal=GET_NEXT_VEC3(ARGS);
+        auto *m=editableMesh(p,mesh);
+        if(!m || m->mNumBones || m->mNumAnimMeshes) return;
+        PlaneCut cut{*m};
+        std::vector<unsigned> triangles;
+        if(!preparePlaneCut(cut,origin,normal,triangles)) return;
+        std::vector<PlanePiece> pieces;
+        pieces.reserve(triangles.size()/3);
+        unsigned split=0;
+        size_t corners=0;
+        for(size_t i=0;i<triangles.size();i+=3) {
+            PlanePiece positive,negative;
+            bool above=false,below=false;
+            for(unsigned j=0;j<3;++j) {
+                const auto a=triangles[i+j],b=triangles[i+(j+1)%3];
+                const auto distance=cut.distances[a];
+                above|=distance>0;
+                below|=distance<0;
+                if(distance>=0) positive.indices[positive.count++]=a;
+                if(distance<=0) negative.indices[negative.count++]=a;
+                if(crossesPlane(distance,cut.distances[b])) {
+                    const auto boundary=cut.crossing(a,b);
+                    positive.indices[positive.count++]=boundary;
+                    negative.indices[negative.count++]=boundary;
+                }
+            }
+            if(above && below) {
+                pieces.push_back(positive);
+                pieces.push_back(negative);
+                corners+=positive.count+negative.count;
+                ++split;
+            } else {
+                pieces.push_back(below ? negative : positive);
+                corners+=3;
+            }
+            if(pieces.size()>1000000 || corners>3000000 ||
+               m->mNumVertices+cut.intersections.size()>1000000) return;
+        }
+        if(!split) { RETURN->v_int=0; return; }
+        size_t sceneFaces=pieces.size(),sceneVertices=m->mNumVertices+cut.intersections.size();
+        for(unsigned i=0;i<p->generated->mNumMeshes;++i) {
+            const auto *other=p->generated->mMeshes[i];
+            if(other==m) continue;
+            sceneFaces+=other->mNumFaces;
+            sceneVertices+=other->mNumVertices;
+        }
+        if(sceneFaces>1000000 || sceneVertices>1000000) return;
+        aiMesh geometry;
+        geometry.mNumVertices=static_cast<unsigned>(m->mNumVertices+cut.intersections.size());
+        geometry.mVertices=new aiVector3D[geometry.mNumVertices];
+        for(unsigned i=0;i<geometry.mNumVertices;++i) geometry.mVertices[i]=cut.point(i);
+        auto faces=std::make_unique<aiFace[]>(pieces.size());
+        unsigned primitives=0;
+        size_t budget=20000000;
+        for(size_t i=0;i<pieces.size();++i) {
+            const auto &piece=pieces[i];
+            auto &face=faces[i];
+            face.mIndices=new unsigned[piece.count];
+            face.mNumIndices=piece.count;
+            std::copy_n(piece.indices.begin(),piece.count,face.mIndices);
+            triangles.clear();
+            if(!triangulatePolygon(geometry,face,triangles,budget)) return;
+            primitives|=piece.count==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+        }
+        std::array<std::unique_ptr<aiVector3D[]>,AI_MAX_NUMBER_OF_TEXTURECOORDS> uv;
+        std::array<std::unique_ptr<aiColor4D[]>,AI_MAX_NUMBER_OF_COLOR_SETS> colors;
+        for(size_t i=0;i<uv.size();++i)
+            uv[i]=cutVertexData(m->mTextureCoords[i],m->mNumVertices,cut.intersections);
+        for(size_t i=0;i<colors.size();++i)
+            colors[i]=cutVertexData(m->mColors[i],m->mNumVertices,cut.intersections);
+        std::swap(geometry.mVertices,m->mVertices);
+        m->mNumVertices=geometry.mNumVertices;
+        for(size_t i=0;i<uv.size();++i) replaceVertexData(m->mTextureCoords[i],std::move(uv[i]));
+        for(size_t i=0;i<colors.size();++i) replaceVertexData(m->mColors[i],std::move(colors[i]));
+        delete[] m->mFaces;
+        m->mFaces=faces.release();
+        m->mNumFaces=static_cast<unsigned>(pieces.size());
+        m->mPrimitiveTypes=primitives;
+        invalidateNormals(m);
+        RETURN->v_int=split;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3960,6 +4165,15 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"Model3D","surface");
     QUERY->add_arg(QUERY,"int","surfaceMesh");
     QUERY->add_arg(QUERY,"float","maximumDistance");
+    QUERY->add_mfun(QUERY,model3d_section_plane,"int","sectionPlane");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"vec3","origin");
+    QUERY->add_arg(QUERY,"vec3","normal");
+    QUERY->add_arg(QUERY,"float[]","segments");
+    QUERY->add_mfun(QUERY,model3d_bisect_plane,"int","bisectPlane");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"vec3","origin");
+    QUERY->add_arg(QUERY,"vec3","normal");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
