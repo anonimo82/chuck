@@ -19310,7 +19310,46 @@ check(!deformation.deformAxialFrom(deformSource,0,2,2,deformPivot,-2.0) &&
       !deformation.waveFrom(deformSource,0,0,0,2.0,4.0,0.0) &&
       !deformation.displaceFrom(deformSource,0,[@(0.0,0.0,1.0)],1.0) &&
       deformation.vertexAt(0,1,2)==2.5);
-""", 50, path)
+Model3D topologySource, remeshed, reduced, welded, creased, detail;
+check(topologySource.createIcosphere(1.0,0) &&
+      remeshed.remeshFrom(topologySource,0,0.37) &&
+      remeshed.faces(0)>20 && 3*remeshed.faces(0)==2*remeshed.edges(0) &&
+      remeshed.meshVertices(0)-remeshed.edges(0)+remeshed.faces(0)==2 &&
+      topologySource.faces(0)==20);
+remeshed.faces(0) => int remeshFaces;
+check(!remeshed.remeshFrom(shellSource,0,0.37) &&
+      !remeshed.remeshFrom(topologySource,0,0.0001) && remeshed.faces(0)==remeshFaces);
+
+check(topologySource.createMesh([0.0,0.0,0.0,0.1,0.0,0.0,2.0,0.0,0.0,0.0,2.0,0.0],
+                                 [0,1,3,1,2,3]) &&
+      reduced.decimateFrom(topologySource,0,0.5) &&
+      reduced.meshVertices(0)==3 && reduced.faces(0)==1 && topologySource.faces(0)==2);
+check(!reduced.decimateFrom(topologySource,0,3.0) && reduced.faces(0)==1);
+
+check(topologySource.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0,
+                                 0.0,0.0,0.0,-1.0,0.0,0.0],[0,1,2,3,2,4]) &&
+      welded.weldFrom(topologySource,0)==1 &&
+      welded.meshVertices(0)==4 && topologySource.meshVertices(0)==5);
+check(welded.weldFrom(welded,0)==0 && welded.weldFrom(topologySource,1)==(-1) &&
+      welded.faces(0)==2);
+
+check(topologySource.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0],
+                                 [0,1,2,1,0,3]) &&
+      topologySource.setUV(0,[0.0,0.0,1.0,0.0,0.0,1.0,1.0,1.0]) &&
+      creased.edgeSplitFrom(topologySource,0,pi/4.0) &&
+      creased.meshVertices(0)==6 && creased.edges(0)==6 && topologySource.meshVertices(0)==4);
+float creaseUV[12];
+check(creased.exportUV(0,creaseUV) && creaseUV[6]==1.0 && creaseUV[11]==1.0 &&
+      creased.computeNormals(0));
+check(creased.edgeSplitFrom(topologySource,0,3*pi/4.0) &&
+      creased.meshVertices(0)==4 && creased.edges(0)==5 &&
+      !creased.edgeSplitFrom(topologySource,0,-1.0) && creased.meshVertices(0)==4);
+
+check(detail.multiresFrom(repeatSource,0,2) &&
+      detail.meshVertices(0)==15 && detail.faces(0)==16 && repeatSource.faces(0)==1);
+check(!detail.multiresFrom(repeatSource,0,9) && detail.faces(0)==16 &&
+      detail.multiresFrom(repeatSource,0,0) && detail.meshVertices(0)==3 && detail.hasNormals(0));
+""", 61, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
