@@ -3214,8 +3214,7 @@ struct ContourEdge {
     }
 };
 
-bool tessellateContours(const std::vector<ContourEdge> &edges,std::vector<double> levels,
-                        std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices) {
+bool simpleContours(const std::vector<ContourEdge> &edges) {
     for(size_t i=0;i<edges.size();++i) {
         const auto &a=edges[i];
         for(size_t j=i+1;j<edges.size();++j) {
@@ -3224,13 +3223,23 @@ bool tessellateContours(const std::vector<ContourEdge> &edges,std::vector<double
             if(polygonSegmentsCross(a.a,a.b,b.a,b.b)) return false;
         }
     }
+    return true;
+}
+
+bool tessellateContours(const std::vector<ContourEdge> &edges,std::vector<double> levels,
+                        std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices,
+                        std::vector<PolygonPoint> *precise=nullptr) {
+    if(!simpleContours(edges)) return false;
     std::sort(levels.begin(),levels.end());
     levels.erase(std::unique(levels.begin(),levels.end()),levels.end());
     std::map<std::pair<double,double>,unsigned> points;
     const auto vertex=[&](double x,double y) {
         const auto id=static_cast<unsigned>(vertices.size());
         const auto entry=points.emplace(std::make_pair(x,y),id);
-        if(entry.second) vertices.emplace_back(x,y,0);
+        if(entry.second) {
+            vertices.emplace_back(x,y,0);
+            if(precise) precise->push_back({x,y});
+        }
         return entry.first->second;
     };
     const auto rowAt=[&](double y) {
@@ -3285,9 +3294,7 @@ bool tessellateContours(const std::vector<ContourEdge> &edges,std::vector<double
     return !indices.empty();
 }
 
-bool extrudeContourMesh(std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices,
-                        ai_real depth) {
-    if(vertices.size()>500000 || indices.size()>1500000) return false;
+bool contourBoundary(const std::vector<unsigned> &indices,std::vector<MeshEdge> &boundary) {
     struct Edge { unsigned from,to; bool interior; };
     std::map<MeshEdge,Edge> edges;
     for(size_t i=0;i<indices.size();i+=3) {
@@ -3302,33 +3309,169 @@ bool extrudeContourMesh(std::vector<aiVector3D> &vertices,std::vector<unsigned> 
             }
         }
     }
-    const auto boundary=std::count_if(edges.begin(),edges.end(),[](const auto &entry) {
-        return !entry.second.interior;
-    });
+    for(const auto &entry:edges)
+        if(!entry.second.interior) boundary.push_back({entry.second.from,entry.second.to});
+    return !boundary.empty();
+}
+
+void appendContourCaps(std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices,
+                       ai_real depth) {
     const auto capSize=indices.size();
-    if(2*capSize+6*static_cast<size_t>(boundary)>3000000) return false;
     const auto offset=static_cast<unsigned>(vertices.size());
-    vertices.reserve(2*offset);
     for(unsigned i=0;i<offset;++i) {
         const auto point=vertices[i];
         vertices.emplace_back(point.x,point.y,depth);
     }
-    indices.reserve(2*capSize+6*boundary);
     for(size_t i=0;i<capSize;i+=3) {
         const auto a=indices[i],b=indices[i+1],c=indices[i+2];
         indices.insert(indices.end(),{a+offset,b+offset,c+offset});
         std::swap(indices[i+1],indices[i+2]);
     }
-    for(const auto &entry:edges) {
-        const auto &edge=entry.second;
-        if(edge.interior) continue;
-        const auto a=edge.from,b=edge.to;
+}
+
+bool extrudeContourMesh(std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices,
+                        ai_real depth) {
+    if(vertices.size()>500000 || indices.size()>1500000) return false;
+    std::vector<MeshEdge> boundary;
+    if(!contourBoundary(indices,boundary) || 2*indices.size()+6*boundary.size()>3000000) return false;
+    const auto offset=static_cast<unsigned>(vertices.size());
+    vertices.reserve(2*offset);
+    indices.reserve(2*indices.size()+6*boundary.size());
+    appendContourCaps(vertices,indices,depth);
+    for(const auto &edge:boundary) {
+        const auto a=edge[0],b=edge[1];
         indices.insert(indices.end(),{a,b,b+offset,a,b+offset,a+offset});
     }
     return true;
 }
 
-template<bool Extrude>
+bool insetContourEdges(const std::vector<ContourEdge> &edges,double radius,
+                       std::vector<ContourEdge> &inset,std::vector<double> &levels) {
+    if(!simpleContours(edges)) return false;
+    std::vector<PolygonPoint> points(edges.size());
+    for(size_t first=0;first<edges.size();) {
+        auto end=first+1;
+        while(edges[end-1].last!=first) ++end;
+        double area=0;
+        const auto origin=edges[first].a;
+        for(size_t i=first;i<end;++i) area+=turn(origin,edges[i].a,edges[i].b);
+        if(area==0) return false;
+        bool hole=false;
+        for(size_t i=0;i<edges.size();++i) {
+            if(i>=first && i<end) continue;
+            const auto &edge=edges[i];
+            if((edge.a.y>origin.y)!=(edge.b.y>origin.y) && edge.xAt(origin.y)>origin.x)
+                hole=!hole;
+        }
+        const double shift=(hole==(area>0)) ? -radius : radius;
+        for(size_t i=first;i<end;++i) {
+            const auto &previous=edges[i==first ? end-1 : i-1];
+            const auto &next=edges[i];
+            const auto ax=previous.b.x-previous.a.x,ay=previous.b.y-previous.a.y;
+            const auto bx=next.b.x-next.a.x,by=next.b.y-next.a.y;
+            const auto aLength=std::hypot(ax,ay),bLength=std::hypot(bx,by);
+            const auto dot=(ax/aLength)*(bx/bLength)+(ay/aLength)*(by/bLength);
+            if(1+dot<=polygonEpsilon) return false;
+            const auto distance=shift/(1+dot);
+            const auto x=next.a.x-distance*(ay/aLength+by/bLength);
+            const auto y=next.a.y+distance*(ax/aLength+bx/bLength);
+            if(!coordinate(x) || !coordinate(y)) return false;
+            points[i]={static_cast<ai_real>(x),static_cast<ai_real>(y)};
+            levels.push_back(points[i].y);
+        }
+        first=end;
+    }
+    for(const auto &edge:edges) {
+        const auto a=points[edge.first],b=points[edge.last];
+        if((edge.b.x-edge.a.x)*(b.x-a.x)+(edge.b.y-edge.a.y)*(b.y-a.y)<=0) return false;
+        inset.push_back({a,b,edge.first,edge.last});
+    }
+    // Reject offsets that intersect a non-adjacent original edge or sweep
+    // a corner across another contour boundary.
+    for(size_t i=0;i<edges.size();++i) {
+        const auto &edge=edges[i];
+        for(size_t j=0;j<edges.size();++j) {
+            if(i==j || edge.first==edges[j].last || edge.last==edges[j].first) continue;
+            if(polygonSegmentsCross(inset[i].a,inset[i].b,edges[j].a,edges[j].b) ||
+               polygonSegmentsCross(edge.a,inset[i].a,edges[j].a,edges[j].b) ||
+               polygonSegmentsCross(edge.a,inset[i].a,inset[j].a,inset[j].b) ||
+               polygonSegmentsCross(edge.a,inset[i].a,edges[j].a,inset[j].a)) return false;
+        }
+    }
+    return true;
+}
+
+bool bevelContourMesh(const std::vector<ContourEdge> &edges,ai_real depth,double radius,
+                      unsigned steps,double profile,std::vector<aiVector3D> &vertices,
+                      std::vector<unsigned> &indices) {
+    std::vector<ContourEdge> inset;
+    std::vector<double> levels;
+    std::vector<PolygonPoint> precise;
+    if(!insetContourEdges(edges,radius,inset,levels) ||
+       !tessellateContours(inset,std::move(levels),vertices,indices,&precise)) return false;
+    std::vector<MeshEdge> boundary;
+    if(!contourBoundary(indices,boundary) ||
+       boundary.size()*inset.size()>20000000 ||
+       2*indices.size()+6*(2*steps+1)*boundary.size()>3000000 ||
+       2*vertices.size()+2*steps*boundary.size()>1000000) return false;
+
+    const auto capSize=static_cast<unsigned>(vertices.size());
+    std::vector<PolygonPoint> original(capSize);
+    std::vector<unsigned> mapped(capSize,capSize), rim;
+    for(const auto &edge:boundary) {
+        const auto id=edge[0];
+        if(mapped[id]!=capSize) return false;
+        const auto point=precise[id];
+        bool found=false;
+        for(size_t i=0;i<inset.size();++i) {
+            const auto &line=inset[i];
+            const auto dx=line.b.x-line.a.x,dy=line.b.y-line.a.y;
+            const auto scale=std::max(std::abs(dx),std::abs(dy));
+            if(std::abs(turn(line.a,line.b,point))>polygonEpsilon*scale ||
+               !onPolygonSegment(line.a,line.b,point)) continue;
+            const auto t=std::clamp(std::abs(dx)>=std::abs(dy) ?
+                                    (point.x-line.a.x)/dx : (point.y-line.a.y)/dy,0.0,1.0);
+            const auto &source=edges[i];
+            original[id]={source.a.x+(source.b.x-source.a.x)*t,
+                          source.a.y+(source.b.y-source.a.y)*t};
+            found=true;
+            break;
+        }
+        if(!found) return false;
+        mapped[id]=static_cast<unsigned>(rim.size());
+        rim.push_back(id);
+    }
+    appendContourCaps(vertices,indices,depth);
+    const auto width=static_cast<unsigned>(rim.size());
+    const auto row=[&](unsigned layer,unsigned id) {
+        if(layer==0) return id;
+        if(layer==2*steps+1) return id+capSize;
+        return 2*capSize+(layer-1)*width+mapped[id];
+    };
+    for(unsigned layer=1;layer<=2*steps;++layer) {
+        const bool upper=layer>steps;
+        const double t=double(upper ? 2*steps+1-layer : layer)/steps;
+        const double bend=profile*t*(1-t);
+        const double outward=t-bend;
+        const double rise=radius*(t+bend);
+        for(auto id:rim) {
+            const auto a=precise[id],b=original[id];
+            vertices.emplace_back(a.x+(b.x-a.x)*outward,a.y+(b.y-a.y)*outward,
+                                  upper ? depth-rise : rise);
+        }
+    }
+    for(unsigned layer=0;layer<=2*steps;++layer) {
+        for(const auto &edge:boundary) {
+            const auto a=row(layer,edge[0]),b=row(layer,edge[1]);
+            const auto c=row(layer+1,edge[1]),d=row(layer+1,edge[0]);
+            if(!appendSurfaceTriangle(vertices,indices,a,b,c) ||
+               !appendSurfaceTriangle(vertices,indices,a,c,d)) return false;
+        }
+    }
+    return true;
+}
+
+template<bool Extrude,bool Bevel=false>
 void createContourMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
@@ -3337,11 +3480,20 @@ void createContourMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_
         auto sizes=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
         if(!destination || !xy || !sizes) return;
         ai_real depth=0;
+        double radius=0,profile=0;
+        t_CKINT steps=0;
         if constexpr(Extrude) {
             const auto requested=GET_NEXT_FLOAT(ARGS);
             if(!coordinate(requested) || requested<=0) return;
             depth=static_cast<ai_real>(requested);
             if(depth<=0) return;
+        }
+        if constexpr(Bevel) {
+            radius=GET_NEXT_FLOAT(ARGS);
+            steps=GET_NEXT_INT(ARGS);
+            profile=GET_NEXT_FLOAT(ARGS);
+            if(!coordinate(radius) || radius<=0 || radius>=depth*0.5 ||
+               steps<1 || steps>64 || !std::isfinite(profile) || profile<0 || profile>1) return;
         }
         const auto length=API->object->array_float_size(xy);
         const auto loops=API->object->array_int_size(sizes);
@@ -3370,9 +3522,13 @@ void createContourMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_
         if(offset!=points.size()) return;
         std::vector<aiVector3D> vertices;
         std::vector<unsigned> indices;
-        if(!tessellateContours(edges,std::move(levels),vertices,indices)) return;
-        if constexpr(Extrude) {
-            if(!extrudeContourMesh(vertices,indices,depth)) return;
+        if constexpr(Bevel) {
+            if(!bevelContourMesh(edges,depth,radius,steps,profile,vertices,indices)) return;
+        } else {
+            if(!tessellateContours(edges,std::move(levels),vertices,indices)) return;
+            if constexpr(Extrude) {
+                if(!extrudeContourMesh(vertices,indices,depth)) return;
+            }
         }
         RETURN->v_int=makeMesh(destination,vertices,indices);
     } catch(...) {}
@@ -3383,6 +3539,9 @@ CK_DLL_MFUN(model3d_create_contour_mesh) {
 }
 CK_DLL_MFUN(model3d_extrude_contours) {
     createContourMesh<true>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_bevel_contours) {
+    createContourMesh<true,true>(SELF,ARGS,RETURN,API);
 }
 
 CK_DLL_MFUN(model3d_transform_mesh) {
@@ -5360,6 +5519,13 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float[]","xy");
     QUERY->add_arg(QUERY,"int[]","contourSizes");
     QUERY->add_arg(QUERY,"float","depth");
+    QUERY->add_mfun(QUERY,model3d_bevel_contours,"int","bevelContours");
+    QUERY->add_arg(QUERY,"float[]","xy");
+    QUERY->add_arg(QUERY,"int[]","contourSizes");
+    QUERY->add_arg(QUERY,"float","depth");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"int","segments");
+    QUERY->add_arg(QUERY,"float","profile");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
