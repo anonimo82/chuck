@@ -571,14 +571,17 @@ bool collectMeshEdges(const aiMesh *mesh,std::vector<MeshEdge> &edges) {
     }
     return true;
 }
-bool copyStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index) {
+bool copyStaticMesh(ModelState &destination,const ModelState &source,t_CKINT index,
+                    bool allowPolygons=false) {
     const auto *mesh=meshAt(&source,index);
     if(!mesh || mesh->mNumBones || mesh->mNumAnimMeshes ||
        mesh->mNumVertices<3 || mesh->mNumVertices>1000000 ||
        !mesh->mNumFaces || mesh->mNumFaces>1000000 ||
        mesh->mMaterialIndex>=source.scene->mNumMaterials) return false;
-    for(unsigned i=0;i<mesh->mNumFaces;++i)
-        if(mesh->mFaces[i].mNumIndices!=3) return false;
+    for(unsigned i=0;i<mesh->mNumFaces;++i) {
+        const auto corners=mesh->mFaces[i].mNumIndices;
+        if(corners<3 || corners>4096 || (!allowPolygons && corners!=3)) return false;
+    }
 
     const auto *material=source.scene->mMaterials[mesh->mMaterialIndex];
     if(!material) return false;
@@ -925,6 +928,99 @@ void replaceVertexData(T *&data,std::unique_ptr<T[]> next) {
     data=next.release();
 }
 }
+template<bool Mirror>
+void repeatStaticMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        if(!destination || !source) return;
+        const auto *mesh=meshAt(source,index);
+        if(!mesh || !mesh->mVertices || !mesh->mFaces || !mesh->mNumVertices || !mesh->mNumFaces) return;
+        t_CKINT count=2,axis=0;
+        double plane=0;
+        t_CKVEC3 step{};
+        if constexpr(Mirror) {
+            axis=GET_NEXT_INT(ARGS);
+            plane=GET_NEXT_FLOAT(ARGS);
+            if(axis<0 || axis>2 || !coordinate(plane)) return;
+        } else {
+            count=GET_NEXT_INT(ARGS);
+            step=GET_NEXT_VEC3(ARGS);
+            if(count<1 || !coordinate(step.x) || !coordinate(step.y) || !coordinate(step.z)) return;
+        }
+        if(count>1000000/mesh->mNumVertices || count>1000000/mesh->mNumFaces) return;
+        size_t corners=0;
+        for(unsigned f=0;f<mesh->mNumFaces;++f) {
+            const auto &face=mesh->mFaces[f];
+            if(!face.mIndices || face.mNumIndices<3 || face.mNumIndices>4096) return;
+            corners+=face.mNumIndices;
+            if(corners>3000000/static_cast<size_t>(count)) return;
+            for(unsigned j=0;j<face.mNumIndices;++j)
+                if(face.mIndices[j]>=mesh->mNumVertices) return;
+        }
+
+        ModelState candidate;
+        if(!copyStaticMesh(candidate,*source,index,true)) return;
+        auto *copy=candidate.generated->mMeshes[0];
+        const auto width=copy->mNumVertices,faceCount=copy->mNumFaces;
+        std::vector<unsigned> sources;
+        sources.reserve((count-1)*width);
+        for(t_CKINT item=1;item<count;++item)
+            for(unsigned i=0;i<width;++i) sources.push_back(i);
+        auto positions=duplicateVertexData(copy->mVertices,width,sources);
+        auto faces=std::make_unique<aiFace[]>(count*faceCount);
+        for(t_CKINT item=0;item<count;++item) {
+            for(unsigned i=0;i<width;++i) {
+                const auto vertex=copy->mVertices[i];
+                double xyz[]{vertex.x+item*step.x,vertex.y+item*step.y,vertex.z+item*step.z};
+                if constexpr(Mirror) {
+                    if(item) xyz[axis]=2*plane-xyz[axis];
+                }
+                if(!coordinate(xyz[0]) || !coordinate(xyz[1]) || !coordinate(xyz[2])) return;
+                positions[item*width+i]=aiVector3D(xyz[0],xyz[1],xyz[2]);
+            }
+            for(unsigned f=0;f<faceCount;++f) {
+                const auto &face=copy->mFaces[f];
+                auto &next=faces[item*faceCount+f];
+                next.mNumIndices=face.mNumIndices;
+                next.mIndices=new unsigned[next.mNumIndices];
+                for(unsigned j=0;j<next.mNumIndices;++j)
+                    next.mIndices[j]=face.mIndices[j]+item*width;
+                if constexpr(Mirror) {
+                    if(item) std::reverse(next.mIndices+1,next.mIndices+next.mNumIndices);
+                }
+            }
+        }
+        for(auto **attribute:{&copy->mNormals,&copy->mTangents,&copy->mBitangents}) {
+            auto next=duplicateVertexData(*attribute,width,sources);
+            if constexpr(Mirror) {
+                if(next)
+                    for(unsigned i=width;i<2*width;++i) next[i][axis]=-next[i][axis];
+            }
+            replaceVertexData(*attribute,std::move(next));
+        }
+        for(auto &uv:copy->mTextureCoords)
+            replaceVertexData(uv,duplicateVertexData(uv,width,sources));
+        for(auto &colors:copy->mColors)
+            replaceVertexData(colors,duplicateVertexData(colors,width,sources));
+        replaceVertexData(copy->mVertices,std::move(positions));
+        replaceVertexData(copy->mFaces,std::move(faces));
+        copy->mNumVertices=count*width;
+        copy->mNumFaces=count*faceCount;
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_array_mesh_from) {
+    repeatStaticMesh<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_mirror_mesh_from) {
+    repeatStaticMesh<true>(SELF,ARGS,RETURN,API);
+}
+
 CK_DLL_MFUN(model3d_add_mesh) {
     RETURN->v_int=-1;
     try {
@@ -5261,6 +5357,16 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_copy_mesh_from,"int","copyMeshFrom");
     QUERY->add_arg(QUERY,"Model3D","source");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_array_mesh_from,"int","arrayMeshFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","count");
+    QUERY->add_arg(QUERY,"vec3","step");
+    QUERY->add_mfun(QUERY,model3d_mirror_mesh_from,"int","mirrorMeshFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","axis");
+    QUERY->add_arg(QUERY,"float","plane");
     QUERY->add_mfun(QUERY,model3d_solid_booleans_available,"int","solidBooleansAvailable");
     QUERY->add_mfun(QUERY,model3d_solid_boolean_from,"int","solidBooleanFrom");
     QUERY->add_arg(QUERY,"Model3D[]","sources");

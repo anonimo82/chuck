@@ -19204,7 +19204,28 @@ check(!contourSolid.bevelContours(bevelXY,[4,4],3.0,1.1,3,0.5) &&
 check(glyphMesh.bevelContours(contourXY,contourSizes,6.0,0.1,2,0.5) &&
       3*glyphMesh.faces(0)==2*glyphMesh.edges(0) &&
       glyphMesh.meshVertices(0)-glyphMesh.edges(0)+glyphMesh.faces(0)==0);
-""", 19, path)
+Model3D repeatSource, repeated, mirrored;
+check(repeatSource.createMesh([1.0,0.0,0.0,1.0,1.0,0.0,1.0,0.0,1.0],[0,1,2]) &&
+      repeatSource.setUV(0,[0.0,0.0,1.0,0.0,0.0,1.0]) && repeatSource.computeNormals(0));
+check(repeated.arrayMeshFrom(repeatSource,0,3,@(2.0,0.0,0.0)) &&
+      repeated.meshVertices(0)==9 && repeated.faces(0)==3 &&
+      repeated.vertexAt(0,6,0)==5.0 && repeatSource.meshVertices(0)==3);
+float repeatUV[18];
+check(repeated.exportUV(0,repeatUV) && repeatUV[14]==1.0 && repeatUV[17]==1.0);
+check(mirrored.mirrorMeshFrom(repeatSource,0,0,3.0) &&
+      mirrored.meshVertices(0)==6 && mirrored.faces(0)==2 && mirrored.vertexAt(0,3,0)==5.0);
+float mirrorNormals[18];
+int mirrorIndices[6];
+check(mirrored.exportNormals(0,mirrorNormals) && mirrorNormals[0]==1.0 &&
+      mirrorNormals[9]==(-1.0) && mirrored.exportTriangulatedIndices(0,mirrorIndices) &&
+      mirrorIndices[3]==3 && mirrorIndices[4]==5 && mirrorIndices[5]==4);
+check(!repeated.arrayMeshFrom(repeatSource,0,3,@(1000000000.0,0.0,0.0)) &&
+      !repeated.mirrorMeshFrom(repeatSource,0,3,0.0) && repeated.meshVertices(0)==9);
+Model3D repeatQuad;
+check(repeatQuad.createPolygonMesh([0.0,0.0,0.0,1.0,0.0,0.0,1.0,1.0,0.0,0.0,1.0,0.0],
+      [4],[0,1,2,3]) && repeatQuad.arrayMeshFrom(repeatQuad,0,2,@(0.0,0.0,1.0)) &&
+      repeatQuad.faces(0)==2 && repeatQuad.faceSize(0,1)==4 && repeatQuad.vertexAt(0,4,2)==1.0);
+""", 26, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
