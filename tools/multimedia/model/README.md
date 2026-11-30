@@ -533,6 +533,29 @@ operation. The destination is published only after validation succeeds.
 A destination may also serve as the source for a snapshot operation.
 An invalid argument or exceeded budget preserves the destination.
 
+## Procedural sculpting
+
+`destination.sculptFrom(source, mesh, operation, center, radius, strength,
+direction, falloff)` applies a local brush to a static mesh snapshot.
+The center and positive radius are in mesh-local units. Falloff 0 is
+linear, 1 is smoothstep, and 2 is squared. Vertices at or beyond the
+radius retain their positions.
+
+| Operation | Brush | Parameters |
+| --- | --- | --- |
+| 0 | Draw / subtract | Signed distance along the normalized direction. |
+| 1 | Smooth | Blend from 0 to 1 toward the mean of the original edge neighbors. |
+| 2 | Flatten | Blend from 0 to 1 toward the plane through the center with the given normal direction. |
+| 3 | Crease | Positive depth opposite the normalized direction, with a sharper falloff and an inward pinch. |
+| 4 | Inflate / deflate | Signed distance along each original area-weighted vertex normal. |
+| 5 | Grab | Signed multiplier for the supplied displacement vector. |
+
+Use successive calls to program a stroke. A call can read from and write
+to the same object, and each brush samples the geometry at the start
+of its call. The snapshot retains topology, UVs, colors and material.
+Normals and tangents can be recalculated afterward. Failed calls
+preserve the destination.
+
 ## Geometric distribution
 
 - `ModelIO.sampleBoxPlacements(minimum, maximum, seed, minimumDistance, positions)`

@@ -19489,6 +19489,39 @@ check(placed.placeMeshFrom(layoutSource,0,[@(2.0,0.0,0.0),@(0.0,0.0,3.0)]) &&
       layoutSource.meshVertices(0)==6);
 check(!placed.placeMeshFrom(layoutSource,1,verticesForPlacement) && placed.faces(0)==4);
 """, 10, path)
+        run("model", """
+Model3D sculptSource, sculpted;
+@(0.0,0.0,0.0) => vec3 brushCenter;
+@(0.0,0.0,2.0) => vec3 brushDirection;
+check(sculptSource.createMesh([0.0,0.0,0.0,2.0,0.0,0.0,0.0,2.0,0.0],[0,1,2]) &&
+      sculptSource.setUV(0,[0.0,0.0,1.0,0.0,0.0,1.0]));
+check(sculpted.sculptFrom(sculptSource,0,0,brushCenter,4.0,2.0,brushDirection,0) &&
+      sculpted.vertexAt(0,0,2)==2.0 && sculpted.vertexAt(0,1,2)==1.0 &&
+      sculptSource.vertexAt(0,0,2)==0.0);
+check(sculpted.sculptFrom(sculptSource,0,0,brushCenter,4.0,-2.0,brushDirection,2) &&
+      sculpted.vertexAt(0,0,2)==(-2.0) && sculpted.vertexAt(0,1,2)==(-0.5));
+check(sculpted.sculptFrom(sculptSource,0,1,brushCenter,1.0,0.5,brushDirection,1) &&
+      sculpted.vertexAt(0,0,0)==0.5 && sculpted.vertexAt(0,0,1)==0.5 &&
+      sculpted.vertexAt(0,1,0)==2.0);
+check(sculpted.sculptFrom(sculptSource,0,2,@(0.0,0.0,1.0),2.0,1.0,brushDirection,0) &&
+      sculpted.vertexAt(0,0,2)==0.5 && sculpted.vertexAt(0,1,2)==0.0);
+check(sculpted.sculptFrom(sculptSource,0,3,brushCenter,4.0,2.0,brushDirection,0) &&
+      sculpted.vertexAt(0,0,2)==(-2.0) && sculpted.vertexAt(0,1,2)==(-0.5) &&
+      sculpted.vertexAt(0,1,0)==1.75);
+check(sculpted.sculptFrom(sculptSource,0,4,brushCenter,4.0,1.0,@(1.0,0.0,0.0),1) &&
+      sculpted.vertexAt(0,0,2)==1.0 && sculpted.vertexAt(0,1,2)==0.5 &&
+      sculpted.vertexAt(0,1,0)==2.0);
+check(sculpted.sculptFrom(sculptSource,0,5,brushCenter,4.0,0.5,@(2.0,1.0,0.0),0) &&
+      sculpted.vertexAt(0,0,0)==1.0 && sculpted.vertexAt(0,0,1)==0.5);
+float sculptUV[6];
+check(sculpted.sculptFrom(sculpted,0,0,@(1.0,0.5,0.0),0.1,1.0,brushDirection,0) &&
+      sculpted.vertexAt(0,0,2)==1.0 && sculpted.faces(0)==1 &&
+      sculpted.exportUV(0,sculptUV) && sculptUV[2]==1.0);
+check(!sculpted.sculptFrom(sculptSource,0,0,brushCenter,4.0,1.0,brushCenter,0) &&
+      !sculpted.sculptFrom(sculptSource,0,1,brushCenter,4.0,2.0,brushDirection,0) &&
+      !sculpted.sculptFrom(sculptSource,0,5,brushCenter,0.0,1.0,brushDirection,1) &&
+      sculpted.vertexAt(0,0,2)==1.0);
+""", 10, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
