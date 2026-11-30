@@ -4510,6 +4510,93 @@ CK_DLL_MFUN(model3d_wave_from) {
     } catch(...) {}
 }
 
+enum class SculptMode { draw,smooth,flatten,crease,inflate,grab };
+
+double sculptFalloff(double distance,double radius,t_CKINT profile) {
+    const auto weight=std::max(0.0,1-distance/radius);
+    if(profile==1) return weight*weight*(3-2*weight);
+    if(profile==2) return weight*weight;
+    return weight;
+}
+
+CK_DLL_MFUN(model3d_sculpt_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS),operation=GET_NEXT_INT(ARGS);
+        const auto centerArg=GET_NEXT_VEC3(ARGS);
+        const auto radius=GET_NEXT_FLOAT(ARGS),strength=GET_NEXT_FLOAT(ARGS);
+        const auto directionArg=GET_NEXT_VEC3(ARGS);
+        const auto profile=GET_NEXT_INT(ARGS);
+        if(!destination || !source || operation<0 || operation>5 || profile<0 || profile>2 ||
+           !coordinate(radius) || radius<=0 || !coordinate(strength)) return;
+        const auto mode=static_cast<SculptMode>(operation);
+        const ProjectionPoint center(centerArg.x,centerArg.y,centerArg.z);
+        ProjectionPoint direction(directionArg.x,directionArg.y,directionArg.z);
+        if(!validDeformPoint(center) || !validDeformPoint(direction)) return;
+        if(mode==SculptMode::draw || mode==SculptMode::flatten || mode==SculptMode::crease) {
+            const auto length=direction.Length();
+            if(length==0) return;
+            direction/=length;
+        }
+        if((mode==SculptMode::smooth || mode==SculptMode::flatten) &&
+           (strength<0 || strength>1)) return;
+        if(mode==SculptMode::crease && strength<0) return;
+
+        const auto *mesh=meshAt(source,index);
+        if(!mesh || !mesh->mVertices || mesh->mNumVertices>1000000 ||
+           mesh->mNumBones || mesh->mNumAnimMeshes) return;
+        std::unique_ptr<aiVector3D[]> normals;
+        std::vector<ProjectionPoint> neighborSums;
+        std::vector<unsigned> neighborCounts;
+        if(mode==SculptMode::inflate) {
+            normals=smoothMeshNormals(mesh,true);
+            if(!normals) return;
+        } else if(mode==SculptMode::smooth) {
+            std::vector<MeshEdge> edges;
+            if(!collectMeshEdges(mesh,edges)) return;
+            neighborSums.resize(mesh->mNumVertices);
+            neighborCounts.resize(mesh->mNumVertices);
+            for(const auto &edge:edges) {
+                const auto a=edge[0],b=edge[1];
+                neighborSums[a]+=projectionPoint(mesh->mVertices[b]);
+                neighborSums[b]+=projectionPoint(mesh->mVertices[a]);
+                ++neighborCounts[a];
+                ++neighborCounts[b];
+            }
+        }
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
+            const auto delta=p-center;
+            const auto weight=sculptFalloff(delta.Length(),radius,profile);
+            if(weight==0 || strength==0) return true;
+            const auto amount=weight*strength;
+            switch(mode) {
+                case SculptMode::draw:
+                case SculptMode::grab:
+                    p+=direction*amount;
+                    break;
+                case SculptMode::smooth:
+                    if(neighborCounts[i]) p+=(neighborSums[i]/double(neighborCounts[i])-p)*amount;
+                    break;
+                case SculptMode::flatten:
+                    p-=direction*((delta*direction)*amount);
+                    break;
+                case SculptMode::crease: {
+                    const auto tangent=delta-direction*(delta*direction);
+                    const auto pinch=std::min(0.5,0.5*amount/radius);
+                    p-=direction*(amount*weight)+tangent*pinch;
+                    break;
+                }
+                case SculptMode::inflate:
+                    p+=projectionPoint(normals[i])*amount;
+                    break;
+            }
+            return true;
+        });
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -6779,6 +6866,15 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","amplitude");
     QUERY->add_arg(QUERY,"float","wavelength");
     QUERY->add_arg(QUERY,"float","phase");
+    QUERY->add_mfun(QUERY,model3d_sculpt_from,"int","sculptFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","operation");
+    QUERY->add_arg(QUERY,"vec3","center");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"float","strength");
+    QUERY->add_arg(QUERY,"vec3","direction");
+    QUERY->add_arg(QUERY,"int","falloff");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
