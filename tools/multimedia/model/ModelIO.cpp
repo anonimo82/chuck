@@ -1917,29 +1917,32 @@ CK_DLL_MFUN(model3d_merge_vertices) {
         RETURN->v_int=compactMeshVertices(*m,representative,false);
     } catch(...) {}
 }
+t_CKINT weldStaticVertices(aiMesh *m) {
+    std::unordered_map<std::vector<ai_real>,unsigned,VertexKeyHash> unique;
+    std::vector<unsigned> representative(m->mNumVertices);
+    std::vector<ai_real> key;
+    for(unsigned i=0;i<m->mNumVertices;++i) {
+        key.clear();
+        const auto append=[&key,i](const aiVector3D *data) {
+            if(data) key.insert(key.end(),{data[i].x,data[i].y,data[i].z});
+        };
+        append(m->mVertices);
+        append(m->mNormals);
+        append(m->mTangents);
+        append(m->mBitangents);
+        for(const auto *uv:m->mTextureCoords) append(uv);
+        for(const auto *color:m->mColors)
+            if(color) key.insert(key.end(),{color[i].r,color[i].g,color[i].b,color[i].a});
+        representative[i]=unique.try_emplace(key,i).first->second;
+    }
+    return compactMeshVertices(*m,representative,true);
+}
 CK_DLL_MFUN(model3d_weld_duplicate_vertices) {
     RETURN->v_int=-1;
     try {
         auto *m=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
         if(!m || m->mNumBones || m->mNumAnimMeshes) return;
-        std::unordered_map<std::vector<ai_real>,unsigned,VertexKeyHash> unique;
-        std::vector<unsigned> representative(m->mNumVertices);
-        std::vector<ai_real> key;
-        for(unsigned i=0;i<m->mNumVertices;++i) {
-            key.clear();
-            const auto append=[&key,i](const aiVector3D *data) {
-                if(data) key.insert(key.end(),{data[i].x,data[i].y,data[i].z});
-            };
-            append(m->mVertices);
-            append(m->mNormals);
-            append(m->mTangents);
-            append(m->mBitangents);
-            for(const auto *uv:m->mTextureCoords) append(uv);
-            for(const auto *color:m->mColors)
-                if(color) key.insert(key.end(),{color[i].r,color[i].g,color[i].b,color[i].a});
-            representative[i]=unique.try_emplace(key,i).first->second;
-        }
-        RETURN->v_int=compactMeshVertices(*m,representative,true);
+        RETURN->v_int=weldStaticVertices(m);
     } catch(...) {}
 }
 namespace {
@@ -3901,6 +3904,236 @@ CK_DLL_MFUN(model3d_build_mesh_from) {
             copy->mNumFaces=count;
             copy->mPrimitiveTypes=types;
         }
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_remesh_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const double spacing=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !source || !coordinate(spacing) || spacing<=0) return;
+        const auto *mesh=meshAt(source,index);
+        const auto count=triangulatedFaceCount(mesh);
+        if(count<1 || count>100000 || mesh->mNumBones || mesh->mNumAnimMeshes) return;
+        std::vector<unsigned> corners;
+        std::vector<MeshEdge> boundary;
+        if(!triangleBuffers(*mesh,count,corners) || !contourBoundary(corners,boundary) ||
+           !boundary.empty()) return;
+        ProjectionPoint lower(1e9,1e9,1e9),upper(-1e9,-1e9,-1e9);
+        std::vector<ProjectionTriangle> triangles;
+        triangles.reserve(count);
+        for(size_t i=0;i<corners.size();i+=3) {
+            const auto a=projectionPoint(mesh->mVertices[corners[i]]);
+            const auto b=projectionPoint(mesh->mVertices[corners[i+1]]);
+            const auto c=projectionPoint(mesh->mVertices[corners[i+2]]);
+            const auto normal=(b-a)^(c-a);
+            if(normal.SquareLength()==0) return;
+            for(const auto &point:{a,b,c}) {
+                for(unsigned axis=0;axis<3;++axis) {
+                    if(!coordinate(point[axis])) return;
+                    lower[axis]=std::min(lower[axis],point[axis]);
+                    upper[axis]=std::max(upper[axis],point[axis]);
+                }
+            }
+            triangles.push_back({a,b,c,normal,normal.SquareLength()});
+        }
+        std::array<unsigned,3> dims{};
+        size_t total=1;
+        for(unsigned axis=0;axis<3;++axis) {
+            lower[axis]-=1.5*spacing;
+            const auto intervals=std::ceil((upper[axis]+1.5*spacing-lower[axis])/spacing);
+            if(!coordinate(lower[axis]) || intervals<1 || intervals>=500000 ||
+               !coordinate(lower[axis]+intervals*spacing)) return;
+            dims[axis]=static_cast<unsigned>(intervals)+1;
+            total*=dims[axis];
+            if(total>1000000 || total>6000000/static_cast<size_t>(count)) return;
+        }
+        const auto pi=std::acos(-1.0);
+        std::vector<double> field;
+        field.reserve(total);
+        for(unsigned z=0;z<dims[2];++z) {
+            for(unsigned y=0;y<dims[1];++y) {
+                for(unsigned x=0;x<dims[0];++x) {
+                    const auto point=lower+ProjectionPoint(x*spacing,y*spacing,z*spacing);
+                    double winding=0,distance=std::numeric_limits<double>::infinity();
+                    for(const auto &tri:triangles) {
+                        const auto a=tri.a-point,b=tri.b-point,c=tri.c-point;
+                        const auto na=a.Length(),nb=b.Length(),nc=c.Length();
+                        winding+=std::atan2(a*(b^c),na*nb*nc+(a*b)*nc+(b*c)*na+(c*a)*nb);
+                        distance=std::min(distance,(point-tri.closest(point)).SquareLength());
+                    }
+                    const auto signedDistance=std::sqrt(distance);
+                    field.push_back(std::abs(winding)>pi ? signedDistance : -signedDistance);
+                }
+            }
+        }
+        ModelState output,candidate;
+        if(!makeImplicitSurface(&output,field,dims[0],dims[1],dims[2],lower,
+                                ProjectionPoint(spacing,spacing,spacing),0) ||
+           !copyStaticMesh(candidate,*source,index,true)) return;
+        std::swap(candidate.generated->mMeshes[0],output.generated->mMeshes[0]);
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_decimate_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const double cell=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !source || !coordinate(cell) || cell<=0) return;
+        ModelState candidate;
+        if(!copyStaticMesh(candidate,*source,index,true)) return;
+        auto *mesh=candidate.generated->mMeshes[0];
+        ProjectionPoint lower(1e9,1e9,1e9);
+        for(unsigned i=0;i<mesh->mNumVertices;++i) {
+            for(unsigned axis=0;axis<3;++axis) {
+                const auto point=mesh->mVertices[i][axis];
+                if(!coordinate(point)) return;
+                lower[axis]=std::min(lower[axis],double(point));
+            }
+        }
+        std::map<std::array<double,3>,unsigned> clusters;
+        std::vector<unsigned> representative(mesh->mNumVertices);
+        for(unsigned i=0;i<mesh->mNumVertices;++i) {
+            std::array<double,3> key;
+            for(unsigned axis=0;axis<3;++axis) {
+                const auto bin=(mesh->mVertices[i][axis]-lower[axis])/cell;
+                if(!std::isfinite(bin) || bin>0x1p52) return;
+                key[axis]=std::floor(bin);
+            }
+            representative[i]=clusters.try_emplace(key,i).first->second;
+        }
+        if(compactMeshVertices(*mesh,representative,false)<0) return;
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_weld_from) {
+    RETURN->v_int=-1;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        if(!destination || !source) return;
+        ModelState candidate;
+        if(!copyStaticMesh(candidate,*source,index,true)) return;
+        const auto removed=weldStaticVertices(candidate.generated->mMeshes[0]);
+        if(removed<0) return;
+        *destination=std::move(candidate);
+        RETURN->v_int=removed;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_edge_split_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto angle=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !source || !std::isfinite(angle) || angle<0 ||
+           angle>std::acos(-1.0)) return;
+        ModelState candidate;
+        if(!copyStaticMesh(candidate,*source,index,true)) return;
+        auto *mesh=candidate.generated->mMeshes[0];
+        std::vector<unsigned> offsets{0};
+        std::vector<ProjectionPoint> normals;
+        normals.reserve(mesh->mNumFaces);
+        for(unsigned i=0;i<mesh->mNumFaces;++i) {
+            const auto &face=mesh->mFaces[i];
+            offsets.push_back(offsets.back()+face.mNumIndices);
+            if(offsets.back()>3000000) return;
+            for(unsigned j=0;j<face.mNumIndices;++j)
+                if(face.mIndices[j]>=mesh->mNumVertices) return;
+            const auto origin=projectionPoint(mesh->mVertices[face.mIndices[0]]);
+            ProjectionPoint normal;
+            for(unsigned j=1;j+1<face.mNumIndices;++j) {
+                const auto a=projectionPoint(mesh->mVertices[face.mIndices[j]])-origin;
+                const auto b=projectionPoint(mesh->mVertices[face.mIndices[j+1]])-origin;
+                normal+=a^b;
+            }
+            const auto length=normal.Length();
+            if(!std::isfinite(length) || length==0) return;
+            normals.push_back(normal/length);
+        }
+        std::vector<unsigned> parent(offsets.back());
+        for(unsigned i=0;i<parent.size();++i) parent[i]=i;
+        const auto root=[&](unsigned corner) {
+            while(corner!=parent[corner]) {
+                parent[corner]=parent[parent[corner]];
+                corner=parent[corner];
+            }
+            return corner;
+        };
+        struct EdgeUse { unsigned face,from,to; bool seen; };
+        std::map<MeshEdge,EdgeUse> edges;
+        const auto threshold=std::cos(angle);
+        for(unsigned i=0;i<mesh->mNumFaces;++i) {
+            const auto &face=mesh->mFaces[i];
+            for(unsigned j=0;j<face.mNumIndices;++j) {
+                const auto next=(j+1)%face.mNumIndices;
+                const auto a=face.mIndices[j],b=face.mIndices[next];
+                if(a==b) return;
+                const auto from=offsets[i]+j,to=offsets[i]+next;
+                const auto entry=edges.emplace(MeshEdge{std::min(a,b),std::max(a,b)},
+                    EdgeUse{i,a<b ? from : to,a<b ? to : from,false});
+                if(entry.second) continue;
+                auto &other=entry.first->second;
+                if(other.seen || other.face==i) return;
+                other.seen=true;
+                if(normals[i]*normals[other.face]>=threshold-1e-12) {
+                    parent[root(a<b ? from : to)]=root(other.from);
+                    parent[root(a<b ? to : from)]=root(other.to);
+                }
+            }
+        }
+        const auto missing=static_cast<unsigned>(parent.size());
+        std::vector<unsigned> mapped(missing,missing),keep;
+        for(unsigned i=0;i<mesh->mNumFaces;++i) {
+            auto &face=mesh->mFaces[i];
+            for(unsigned j=0;j<face.mNumIndices;++j) {
+                const auto group=root(offsets[i]+j);
+                if(mapped[group]==missing) {
+                    if(keep.size()>=1000000) return;
+                    mapped[group]=keep.size();
+                    keep.push_back(face.mIndices[j]);
+                }
+                face.mIndices[j]=mapped[group];
+            }
+        }
+        replaceVertexData(mesh->mVertices,compactVertexData(mesh->mVertices,keep));
+        for(auto &uv:mesh->mTextureCoords)
+            replaceVertexData(uv,compactVertexData(uv,keep));
+        for(auto &colors:mesh->mColors)
+            replaceVertexData(colors,compactVertexData(colors,keep));
+        mesh->mNumVertices=keep.size();
+        invalidateNormals(mesh);
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_multires_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS),level=GET_NEXT_INT(ARGS);
+        if(!destination || !source || level<0 || level>8) return;
+        ModelState candidate;
+        if(!copyStaticMesh(candidate,*source,index,true)) return;
+        for(t_CKINT i=0;i<level;++i)
+            if(!rewriteTriangles(&candidate,0,true)) return;
         *destination=std::move(candidate);
         RETURN->v_int=1;
     } catch(...) {}
@@ -6113,6 +6346,25 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","radius");
     QUERY->add_arg(QUERY,"int","segments");
     QUERY->add_arg(QUERY,"float","profile");
+    QUERY->add_mfun(QUERY,model3d_remesh_from,"int","remeshFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float","spacing");
+    QUERY->add_mfun(QUERY,model3d_decimate_from,"int","decimateFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float","cellSize");
+    QUERY->add_mfun(QUERY,model3d_weld_from,"int","weldFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_edge_split_from,"int","edgeSplitFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float","angle");
+    QUERY->add_mfun(QUERY,model3d_multires_from,"int","multiresFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","level");
     QUERY->add_mfun(QUERY,model3d_deform_axial_from,"int","deformAxialFrom");
     QUERY->add_arg(QUERY,"Model3D","source");
     QUERY->add_arg(QUERY,"int","mesh");

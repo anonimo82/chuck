@@ -533,6 +533,33 @@ operation. The destination is published only after validation succeeds.
 A destination may also serve as the source for a snapshot operation.
 An invalid argument or exceeded budget preserves the destination.
 
+## Topology modifiers
+
+Each modifier takes a static source mesh and publishes an independent
+destination snapshot. Failed calls preserve the previous destination.
+
+- `remeshFrom(source, mesh, spacing)` samples a signed distance field
+  around a closed, consistently oriented indexed surface and extracts
+  a new triangle mesh. Smaller positive spacing captures more detail
+  within the sampling budget. It keeps the material and replaces the
+  vertex data with geometry reconstructed from the grid.
+- `decimateFrom(source, mesh, cellSize)` clusters nearby vertices into
+  cubic cells anchored at the mesh's minimum coordinates. It keeps
+  the first vertex and its UV and color in each cell, and removes
+  collapsed faces. Cell size controls the approximation and may
+  affect seams. Use a positive size that retains at least one face.
+- `weldFrom(source, mesh)` applies the same exact attribute-aware weld
+  as `weldDuplicateVertices` and returns the number of removed vertices.
+  A return value of 0 still publishes a valid snapshot. Failure returns -1.
+- `edgeSplitFrom(source, mesh, angle)` separates vertex fans across edges
+  with a dihedral angle above the threshold (0 to π radians). It retains
+  UVs, colors and material. Recompute normals after splitting. Edges
+  with more than two incident faces are rejected.
+- `multiresFrom(source, mesh, level)` creates a level-of-detail snapshot.
+  Level 0 copies the base. Levels 1–8 repeatedly divide each triangle
+  into four with shared midpoints and interpolated UVs and colors.
+  Choose levels against the same base to switch resolution.
+
 ## Static mesh deformers
 
 Deformers take a source `Model3D` and a mesh index as their first
