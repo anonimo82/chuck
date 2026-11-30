@@ -18614,7 +18614,30 @@ int filledTriangles[15];
 check(filled.meshVertices(0)==5 && filled.exportTriangulatedIndices(0,filledTriangles) &&
       filled.triangulatedFaces(0)==5);
 check(filled.fillFace(0,[3,2,1]) && filled.faceSize(0,3)==3);
-""", 44, path)
+Model3D duplicated;
+check(duplicated.createPolygonMesh(concaveXYZ,[5],[0,1,2,3,4]) &&
+      duplicated.computeNormals(0));
+check(duplicated.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.5,0.5,0.0,1.0]) &&
+      duplicated.setSkin(0,2,[1.0,0.0,0.0,1.0,0.5,0.5,1.0,0.0,0.0,1.0]));
+check(!duplicated.duplicateFaces(0,[0,0]) && !duplicated.duplicateFaces(0,[1]) &&
+      !imported.duplicateFaces(0,[0]) && duplicated.faces(0)==1 &&
+      duplicated.meshVertices(0)==5 && duplicated.hasNormals(0));
+check(duplicated.duplicateFaces(0,[0]) && duplicated.faces(0)==2 &&
+      duplicated.meshVertices(0)==10 && duplicated.faceSize(0,1)==5 &&
+      duplicated.faceIndex(0,0,3)==3 && duplicated.faceIndex(0,1,3)==8 &&
+      duplicated.hasNormals(0));
+float duplicateUV[20], duplicateWeights[20];
+check(duplicated.exportUV(0,duplicateUV) && duplicateUV[16]==0.5 &&
+      duplicated.exportWeights(0,duplicateWeights) && duplicateWeights[12]==0.0 &&
+      duplicateWeights[13]==1.0);
+check(duplicated.setVertex(0,5,-1.0,0.0,0.0) &&
+      duplicated.vertexAt(0,0,0)==0.0 && duplicated.vertexAt(0,5,0)==-1.0);
+Model3D connected;
+check(connected.createPolygonMesh(concaveXYZ,[3,3],[0,1,3,1,2,3]) &&
+      connected.duplicateFaces(0,[0,1]) && connected.faces(0)==4 &&
+      connected.meshVertices(0)==9 && connected.faceIndex(0,2,1)==connected.faceIndex(0,3,0) &&
+      connected.faceIndex(0,2,2)==connected.faceIndex(0,3,2));
+""", 51, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 

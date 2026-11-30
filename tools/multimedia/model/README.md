@@ -96,6 +96,13 @@ back to the first. The contour must be simple and planar, and may be
 concave. The method returns 1 on success and invalidates cached normals.
 It returns 0 on failure and leaves the mesh unchanged.
 
+`duplicateFaces(mesh, faces)` appends copies of the selected faces of a
+generated mesh in the supplied order. The copies use new vertex indices
+and retain shared vertices within the selection. Vertex attributes and
+skeletal weights are copied. The method returns 1 on success and 0 for
+invalid selections or unsupported meshes, leaving the mesh unchanged
+on failure.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
