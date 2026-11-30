@@ -418,7 +418,8 @@ bool polygonSegmentsCross(PolygonPoint a,PolygonPoint b,PolygonPoint c,PolygonPo
             (cdb>polygonEpsilon && cda< -polygonEpsilon));
 }
 bool triangulatePolygon(const aiMesh &mesh,const aiFace &face,
-                        std::vector<unsigned> &triangles,size_t &complexityBudget) {
+                        std::vector<unsigned> &triangles,size_t &complexityBudget,
+                        bool allowWarpedQuads=false) {
     using Point3=aiVector3t<double>;
     const auto &base=mesh.mVertices[face.mIndices[0]];
     std::vector<Point3> points;
@@ -441,7 +442,8 @@ bool triangulatePolygon(const aiMesh &mesh,const aiFace &face,
     std::vector<PolygonPoint> projected;
     projected.reserve(points.size());
     for(const auto &point:points) {
-        if(std::abs(point*normal)>1e-5*length) return false;
+        if(std::abs(point*normal)>1e-5*length &&
+           !(allowWarpedQuads && face.mNumIndices==4)) return false;
         if(axis==0) projected.push_back({point.y,point.z});
         else if(axis==1) projected.push_back({point.z,point.x});
         else projected.push_back({point.x,point.y});
@@ -506,7 +508,8 @@ t_CKINT triangulatedFaceCount(const aiMesh *mesh) {
     }
     return static_cast<t_CKINT>(triangles);
 }
-bool triangleBuffers(const aiMesh &mesh,t_CKINT count,std::vector<unsigned> &triangles) {
+bool triangleBuffers(const aiMesh &mesh,t_CKINT count,std::vector<unsigned> &triangles,
+                     bool allowWarpedQuads=false) {
     triangles.reserve(3*count);
     size_t complexityBudget=20000000;
     for(unsigned i=0;i<mesh.mNumFaces;++i) {
@@ -515,15 +518,15 @@ bool triangleBuffers(const aiMesh &mesh,t_CKINT count,std::vector<unsigned> &tri
             if(face.mIndices[j]>=mesh.mNumVertices) return false;
         if(face.mNumIndices==3) {
             triangles.insert(triangles.end(),face.mIndices,face.mIndices+3);
-        } else if(!triangulatePolygon(mesh,face,triangles,complexityBudget)) return false;
+        } else if(!triangulatePolygon(mesh,face,triangles,complexityBudget,allowWarpedQuads)) return false;
     }
     return true;
 }
-std::unique_ptr<aiVector3D[]> smoothMeshNormals(const aiMesh *mesh) {
+std::unique_ptr<aiVector3D[]> smoothMeshNormals(const aiMesh *mesh,bool allowWarpedQuads=false) {
     const auto count=triangulatedFaceCount(mesh);
     if(count<0) return {};
     std::vector<unsigned> triangles;
-    if(!triangleBuffers(*mesh,count,triangles)) return {};
+    if(!triangleBuffers(*mesh,count,triangles,allowWarpedQuads)) return {};
     using Vector=aiVector3t<double>;
     std::vector<Vector> sums(mesh->mNumVertices);
     for(size_t i=0;i<triangles.size();i+=3) {
@@ -779,19 +782,27 @@ CK_DLL_MFUN(model3d_faces) {
 CK_DLL_MFUN(model3d_triangulated_faces) {
     RETURN->v_int=triangulatedFaceCount(meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS)));
 }
-CK_DLL_MFUN(model3d_export_triangulated_indices) {
+template<bool readOption>
+void exportTriangulatedIndices(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
         const auto *mesh=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
         auto output=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        const bool allowWarpedQuads=readOption && GET_NEXT_INT(ARGS)!=0;
         const auto count=triangulatedFaceCount(mesh);
         if(count<0 || !output || API->object->array_int_size(output)!=3*count) return;
         std::vector<unsigned> triangles;
-        if(!triangleBuffers(*mesh,count,triangles)) return;
+        if(!triangleBuffers(*mesh,count,triangles,allowWarpedQuads)) return;
         for(size_t i=0;i<triangles.size();++i)
             API->object->array_int_set_idx(output,i,triangles[i]);
         RETURN->v_int=1;
     } catch(...) {}
+}
+CK_DLL_MFUN(model3d_export_triangulated_indices) {
+    exportTriangulatedIndices<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_export_triangulated_indices_option) {
+    exportTriangulatedIndices<true>(SELF,ARGS,RETURN,API);
 }
 CK_DLL_MFUN(model3d_edges) {
     RETURN->v_int=-1;
@@ -1751,15 +1762,17 @@ CK_DLL_MFUN(model3d_compute_normals) {
         invalidateNormals(m); m->mNormals=next.release(); RETURN->v_int=1;
     } catch(...) {}
 }
-CK_DLL_MFUN(model3d_export_computed_normals) {
+template<bool readOption>
+void exportComputedNormals(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
         const auto *mesh=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
         auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        const bool allowWarpedQuads=readOption && GET_NEXT_INT(ARGS)!=0;
         if(!mesh || !output ||
            API->object->array_float_size(output)!=static_cast<int64_t>(mesh->mNumVertices)*3)
             return;
-        auto normals=smoothMeshNormals(mesh);
+        auto normals=smoothMeshNormals(mesh,allowWarpedQuads);
         if(!normals) return;
         for(unsigned i=0;i<mesh->mNumVertices;++i) {
             API->object->array_float_set_idx(output,3*i,normals[i].x);
@@ -1768,6 +1781,12 @@ CK_DLL_MFUN(model3d_export_computed_normals) {
         }
         RETURN->v_int=1;
     } catch(...) {}
+}
+CK_DLL_MFUN(model3d_export_computed_normals) {
+    exportComputedNormals<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_export_computed_normals_option) {
+    exportComputedNormals<true>(SELF,ARGS,RETURN,API);
 }
 CK_DLL_MFUN(model3d_has_normals) {
     auto *m=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
@@ -3499,6 +3518,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_export_triangulated_indices,"int","exportTriangulatedIndices");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_mfun(QUERY,model3d_export_triangulated_indices_option,"int","exportTriangulatedIndices");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"int","allowWarpedQuads");
     QUERY->add_mfun(QUERY,model3d_edges,"int","edges");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_export_edges,"int","exportEdges");
@@ -3582,6 +3605,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_export_computed_normals,"int","exportComputedNormals");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","normals");
+    QUERY->add_mfun(QUERY,model3d_export_computed_normals_option,"int","exportComputedNormals");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float[]","normals");
+    QUERY->add_arg(QUERY,"int","allowWarpedQuads");
     QUERY->add_mfun(QUERY,model3d_has_normals,"int","hasNormals");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_export_normals,"int","exportNormals");

@@ -146,8 +146,8 @@ Catmull–Clark position weights, including the boundary rule.
 Both operate on generated unskinned meshes, retain shared indexed edges,
 linearly interpolate UVs and colors, and invalidate normals and tangents.
 Both return 1 on success and 0 on failure without modifying the mesh.
-Catmull–Clark can produce nonplanar quads, which the planar polygon
-triangulation used by the ChuGL bridge rejects.
+Catmull–Clark can produce nonplanar quads. For display, the ChuGL bridge
+projects those quads and uploads triangles while keeping the source faces.
 
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
@@ -162,6 +162,10 @@ work, cause failure without changing the output or mesh. Limits are
 the triangle buffer and writes exactly three floats per vertex. The mesh
 and its stored attributes are left intact. `computeNormals` stores the
 same result on an editable mesh.
+The index and computed-normal exports accept an optional third argument.
+A nonzero value also permits nonplanar quads whose dominant-plane
+projection is simple. Triangle indices still refer to the original
+3D vertices, and normals use the resulting 3D triangles.
 
 `ModelIO.composeTransform(translation, rotation, scale, pivot, matrix)`
 writes a row-major 3×4 affine matrix to exactly 12 floats. Rotation is a

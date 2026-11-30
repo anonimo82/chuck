@@ -52,13 +52,13 @@ public class ModelGeometryBridge {
         float nrm[nv*3];
         int ids[nt*3];
         float tex[nv*2];
-        if(!model.exportTriangulatedIndices(index, ids)) return 0;
+        if(!model.exportTriangulatedIndices(index, ids, nb==0)) return 0;
         if(nb > 0) {
             if(!model.exportPosedGeometry(index, xyz, nrm)) return 0;
         } else {
             if(!model.exportVertices(index, xyz)) return 0;
             if(!model.exportNormals(index, nrm) &&
-               (nf==nt || !model.exportComputedNormals(index,nrm))) return 0;
+               (nf==nt || !model.exportComputedNormals(index,nrm,1))) return 0;
         }
         // Missing UVs are represented by zero coordinates.
         model.exportUV(index, tex);
@@ -89,11 +89,14 @@ public class ModelGeometryBridge {
         if(skinned) {
             if(!source.exportPosedGeometry(meshIndex, positions, normals)) return 0;
         } else {
+            if(faceCount!=triangleCount &&
+               !source.exportTriangulatedIndices(meshIndex,triangles,1)) return 0;
             if(!source.exportVertices(meshIndex, positions)) return 0;
             if(!source.exportNormals(meshIndex, normals) &&
-               (faceCount==triangleCount || !source.exportComputedNormals(meshIndex,normals))) return 0;
+               (faceCount==triangleCount || !source.exportComputedNormals(meshIndex,normals,1))) return 0;
+            if(faceCount!=triangleCount) geometry.indices(triangles);
         }
-        // Publish only after both exports succeed. Indices and UVs are static.
+        // Publish only after the exports succeed. UVs are static.
         geometry.vertexAttribute(0, 3, positions);
         geometry.vertexAttribute(1, 3, normals);
         return 1;
