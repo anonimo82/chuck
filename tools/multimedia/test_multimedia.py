@@ -19162,7 +19162,34 @@ contourMesh.faces(0) => int savedFaces;
 check(!contourMesh.createContourMesh([0.0,0.0,4.0,4.0,0.0,4.0,4.0,0.0],[4]) &&
       !contourMesh.createContourMesh([0.0,0.0,4.0,0.0,4.0,4.0],[4]) &&
       contourMesh.faces(0)==savedFaces);
-""", 11, path)
+check(glyphMesh.extrudeContours(contourXY,contourSizes,6.0) &&
+      3*glyphMesh.faces(0)==2*glyphMesh.edges(0) &&
+      glyphMesh.meshVertices(0)-glyphMesh.edges(0)+glyphMesh.faces(0)==0);
+Model3D contourSolid;
+check(contourSolid.extrudeContours(
+    [0.0,0.0,4.0,0.0,4.0,4.0,0.0,4.0,
+     1.0,1.0,3.0,1.0,3.0,3.0,1.0,3.0,
+     5.0,0.0,6.0,0.0,6.0,1.0,5.0,1.0],[4,4,4],2.0) &&
+      contourSolid.meshVertices(0)==2*contourMesh.meshVertices(0) &&
+      3*contourSolid.faces(0)==2*contourSolid.edges(0));
+int solidTriangles[3*contourSolid.faces(0)];
+contourSolid.exportTriangulatedIndices(0,solidTriangles) => int solidExported;
+0.0 => float signedVolume;
+for(0 => int i; i<solidTriangles.size(); 3 +=> i) {
+    solidTriangles[i] => int a;
+    solidTriangles[i+1] => int b;
+    solidTriangles[i+2] => int c;
+    @(contourSolid.vertexAt(0,a,0),contourSolid.vertexAt(0,a,1),contourSolid.vertexAt(0,a,2)) => vec3 p;
+    @(contourSolid.vertexAt(0,b,0),contourSolid.vertexAt(0,b,1),contourSolid.vertexAt(0,b,2)) => vec3 q;
+    @(contourSolid.vertexAt(0,c,0),contourSolid.vertexAt(0,c,1),contourSolid.vertexAt(0,c,2)) => vec3 r;
+    p.x*(q.y*r.z-q.z*r.y)+p.y*(q.z*r.x-q.x*r.z)+p.z*(q.x*r.y-q.y*r.x) +=> signedVolume;
+}
+check(solidExported && Math.fabs(signedVolume/6.0-26.0)<0.0001);
+glyphMesh.faces(0) => int extrudedFaces;
+check(!glyphMesh.extrudeContours(contourXY,contourSizes,0.0) &&
+      !glyphMesh.extrudeContours(contourXY,contourSizes,-1.0) &&
+      glyphMesh.faces(0)==extrudedFaces);
+""", 15, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

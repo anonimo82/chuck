@@ -3285,13 +3285,64 @@ bool tessellateContours(const std::vector<ContourEdge> &edges,std::vector<double
     return !indices.empty();
 }
 
-CK_DLL_MFUN(model3d_create_contour_mesh) {
+bool extrudeContourMesh(std::vector<aiVector3D> &vertices,std::vector<unsigned> &indices,
+                        ai_real depth) {
+    if(vertices.size()>500000 || indices.size()>1500000) return false;
+    struct Edge { unsigned from,to; bool interior; };
+    std::map<MeshEdge,Edge> edges;
+    for(size_t i=0;i<indices.size();i+=3) {
+        for(unsigned j=0;j<3;++j) {
+            const auto from=indices[i+j],to=indices[i+(j+1)%3];
+            const auto result=edges.emplace(MeshEdge{std::min(from,to),std::max(from,to)},
+                                            Edge{from,to,false});
+            if(!result.second) {
+                auto &edge=result.first->second;
+                if(edge.interior || edge.from!=to || edge.to!=from) return false;
+                edge.interior=true;
+            }
+        }
+    }
+    const auto boundary=std::count_if(edges.begin(),edges.end(),[](const auto &entry) {
+        return !entry.second.interior;
+    });
+    const auto capSize=indices.size();
+    if(2*capSize+6*static_cast<size_t>(boundary)>3000000) return false;
+    const auto offset=static_cast<unsigned>(vertices.size());
+    vertices.reserve(2*offset);
+    for(unsigned i=0;i<offset;++i) {
+        const auto point=vertices[i];
+        vertices.emplace_back(point.x,point.y,depth);
+    }
+    indices.reserve(2*capSize+6*boundary);
+    for(size_t i=0;i<capSize;i+=3) {
+        const auto a=indices[i],b=indices[i+1],c=indices[i+2];
+        indices.insert(indices.end(),{a+offset,b+offset,c+offset});
+        std::swap(indices[i+1],indices[i+2]);
+    }
+    for(const auto &entry:edges) {
+        const auto &edge=entry.second;
+        if(edge.interior) continue;
+        const auto a=edge.from,b=edge.to;
+        indices.insert(indices.end(),{a,b,b+offset,a,b+offset,a+offset});
+    }
+    return true;
+}
+
+template<bool Extrude>
+void createContourMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
         auto *destination=modelState(SELF,API);
         auto xy=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto sizes=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
         if(!destination || !xy || !sizes) return;
+        ai_real depth=0;
+        if constexpr(Extrude) {
+            const auto requested=GET_NEXT_FLOAT(ARGS);
+            if(!coordinate(requested) || requested<=0) return;
+            depth=static_cast<ai_real>(requested);
+            if(depth<=0) return;
+        }
         const auto length=API->object->array_float_size(xy);
         const auto loops=API->object->array_int_size(sizes);
         if(length<6 || length>8192 || length%2 || loops<1 || loops>length/6) return;
@@ -3320,8 +3371,18 @@ CK_DLL_MFUN(model3d_create_contour_mesh) {
         std::vector<aiVector3D> vertices;
         std::vector<unsigned> indices;
         if(!tessellateContours(edges,std::move(levels),vertices,indices)) return;
+        if constexpr(Extrude) {
+            if(!extrudeContourMesh(vertices,indices,depth)) return;
+        }
         RETURN->v_int=makeMesh(destination,vertices,indices);
     } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_create_contour_mesh) {
+    createContourMesh<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_extrude_contours) {
+    createContourMesh<true>(SELF,ARGS,RETURN,API);
 }
 
 CK_DLL_MFUN(model3d_transform_mesh) {
@@ -5295,6 +5356,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_create_contour_mesh,"int","createContourMesh");
     QUERY->add_arg(QUERY,"float[]","xy");
     QUERY->add_arg(QUERY,"int[]","contourSizes");
+    QUERY->add_mfun(QUERY,model3d_extrude_contours,"int","extrudeContours");
+    QUERY->add_arg(QUERY,"float[]","xy");
+    QUERY->add_arg(QUERY,"int[]","contourSizes");
+    QUERY->add_arg(QUERY,"float","depth");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
