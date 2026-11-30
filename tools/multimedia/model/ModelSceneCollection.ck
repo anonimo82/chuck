@@ -123,6 +123,34 @@ public class ModelSceneCollection {
         return instantiateSelection(visible);
     }
 
+    // Placements are absolute in the returned root's local coordinates.
+    fun static GGen instantiateAt(GMesh source, vec3 positions[], vec3 scales[], vec3 rotations[]) {
+        if(source==null || source.geometry()==null || source.material()==null ||
+           positions==null || scales==null || rotations==null) return null;
+        positions.size() => int count;
+        if(count<1 || count>4096 || (scales.size()!=0 && scales.size()!=count) ||
+           (rotations.size()!=0 && rotations.size()!=count)) return null;
+        for(0 => int i; i<count; i++) {
+            if(!validPlacement(positions[i])) return null;
+            if(scales.size() && !validPlacement(scales[i])) return null;
+            if(rotations.size() && !validPlacement(rotations[i])) return null;
+        }
+        GGen root;
+        for(0 => int i; i<count; i++) {
+            GMesh member(source.geometry(),source.material());
+            member.shadowed(source.shadowed());
+            member.pos(positions[i]);
+            if(scales.size()) member.sca(scales[i]);
+            if(rotations.size()) member.rot(rotations[i]);
+            member --> root;
+        }
+        return root;
+    }
+
+    fun static int validPlacement(vec3 point) {
+        return Math.fabs(point.x)<=1e9 && Math.fabs(point.y)<=1e9 && Math.fabs(point.z)<=1e9;
+    }
+
     fun static GGen instantiateSelection(GGen selected[]) {
         if(selected==null || selected.size()>4096) return null;
         GGen @ originals[0];

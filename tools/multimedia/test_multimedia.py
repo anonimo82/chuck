@@ -18459,7 +18459,7 @@ check(skinnedImport.boneNodeIndex(0,0)>0 && skinnedImport.boneNodeIndex(0,1)>0 &
         assert (path / "copied.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         run_chugl_probes(path, {
             "chugl_scene_components_test.ck": 63,
-            "chugl_scene_collection_test.ck": 41,
+            "chugl_scene_collection_test.ck": 45,
         })
 
 
@@ -19432,6 +19432,63 @@ check(!invalid.apply(fieldMesh,0,fieldResult,fieldDirection,fieldLow,fieldHigh) 
 check(slope.apply(fieldResult,0,fieldResult,fieldDirection,fieldLow,fieldHigh) &&
       fieldResult.vertexAt(0,1,2)==2.0 && fieldMesh.vertexAt(0,1,2)==0.0);
 """, 7, path)
+        run("model", """
+vec3 firstDraw[16], replayDraw[16], spacedDraw[16];
+@(0.0,0.0,0.0) => vec3 boxLow;
+@(2.0,2.0,2.0) => vec3 boxHigh;
+check(ModelIO.sampleBoxPlacements(boxLow,boxHigh,123,0.0,firstDraw) &&
+      ModelIO.sampleBoxPlacements(boxLow,boxHigh,123,0.0,replayDraw));
+1 => int replayMatches;
+for(0 => int i; i<firstDraw.size(); i++) {
+    firstDraw[i] => vec3 point;
+    replayMatches && (point-replayDraw[i]).magnitude()==0.0 &&
+        point.x>=0.0 && point.x<=2.0 && point.y>=0.0 && point.y<=2.0 &&
+        point.z>=0.0 && point.z<=2.0 => replayMatches;
+}
+check(replayMatches && ModelIO.sampleBoxPlacements(boxLow,boxHigh,124,0.0,replayDraw) &&
+      (firstDraw[0]-replayDraw[0]).magnitude()>0.0);
+ModelIO.sampleBoxPlacements(boxLow,boxHigh,123,0.4,spacedDraw) => int spaced;
+for(0 => int i; i<spacedDraw.size(); i++)
+    for(i+1 => int j; j<spacedDraw.size(); j++)
+        spaced && (spacedDraw[i]-spacedDraw[j]).magnitude()>=0.4 => spaced;
+check(spaced);
+spacedDraw[0] => vec3 savedPoint;
+check(!ModelIO.sampleBoxPlacements(boxLow,boxLow,123,0.4,spacedDraw) &&
+      !ModelIO.sampleBoxPlacements(boxHigh,boxLow,123,0.0,spacedDraw) &&
+      (savedPoint-spacedDraw[0]).magnitude()==0.0);
+
+Model3D layoutSource, placed;
+check(layoutSource.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0,
+                               0.0,0.0,1.0,2.0,0.0,1.0,0.0,2.0,1.0],[0,1,2,3,4,5]) &&
+      layoutSource.computeNormals(0));
+vec3 surfacePoints[400], surfaceNormals[400];
+layoutSource.sampleSurfacePlacements(0,412,0.0,surfacePoints,surfaceNormals) => int onFaces;
+0 => int largeFace;
+for(0 => int i; i<surfacePoints.size(); i++) {
+    surfacePoints[i] => vec3 point;
+    if(point.z==1.0) largeFace++;
+    onFaces && (point.z==0.0 || point.z==1.0) &&
+        point.x>=0.0 && point.y>=0.0 && point.x+point.y<=1.0+point.z &&
+        surfaceNormals[i].z==1.0 => onFaces;
+}
+check(onFaces && largeFace>280 && largeFace<360);
+vec3 separatedSurface[16], separatedNormals[16];
+layoutSource.sampleSurfacePlacements(0,73,0.12,separatedSurface,separatedNormals) => int surfaceSpaced;
+for(0 => int i; i<separatedSurface.size(); i++)
+    for(i+1 => int j; j<separatedSurface.size(); j++)
+        surfaceSpaced && (separatedSurface[i]-separatedSurface[j]).magnitude()>=0.12 => surfaceSpaced;
+check(surfaceSpaced &&
+      !layoutSource.sampleSurfacePlacements(0,73,0.12,separatedSurface,separatedSurface));
+vec3 verticesForPlacement[6];
+check(layoutSource.vertexPlacements(0,verticesForPlacement) &&
+      verticesForPlacement[4].x==2.0 && verticesForPlacement[4].z==1.0 &&
+      !layoutSource.vertexPlacements(0,spacedDraw));
+check(placed.placeMeshFrom(layoutSource,0,[@(2.0,0.0,0.0),@(0.0,0.0,3.0)]) &&
+      placed.meshVertices(0)==12 && placed.faces(0)==4 && placed.hasNormals(0) &&
+      placed.vertexAt(0,0,0)==2.0 && placed.vertexAt(0,6,2)==3.0 &&
+      layoutSource.meshVertices(0)==6);
+check(!placed.placeMeshFrom(layoutSource,1,verticesForPlacement) && placed.faces(0)==4);
+""", 10, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

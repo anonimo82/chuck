@@ -533,6 +533,32 @@ operation. The destination is published only after validation succeeds.
 A destination may also serve as the source for a snapshot operation.
 An invalid argument or exceeded budget preserves the destination.
 
+## Geometric distribution
+
+- `ModelIO.sampleBoxPlacements(minimum, maximum, seed, minimumDistance, positions)`
+  samples uniform positions in an axis-aligned region. Equal endpoints
+  on an axis permit planar and linear regions.
+- `source.sampleSurfacePlacements(mesh, seed, minimumDistance, positions, normals)`
+  samples triangles in proportion to their area and writes flat unit
+  normals for orientation. Outputs are distinct arrays of equal length.
+  Both samplers use the output length as the requested quantity
+  (1–16384). A zero minimum distance selects independent random
+  samples. A positive distance selects Poisson-disk rejection sampling
+  in 3D. If the sampler cannot fill the array within its attempt budget,
+  it returns 0 and preserves the output. Derive the quantity from a
+  density in ChucK and pass region or placement values from other sources.
+- `source.vertexPlacements(mesh, positions)` exports mesh-local vertices
+  in stored order into an exactly sized `vec3[]` for use as placements.
+  Curve samplers can also supply the placement array.
+- `destination.placeMeshFrom(source, mesh, positions)` materializes
+  translated copies of a static mesh into one editable mesh. It shares
+  the retained topology and attribute rules of `arrayMeshFrom`.
+- `ModelSceneCollection.instantiateAt(mesh, positions, scales, rotations)`
+  returns an independent ChuGL root with up to 4096 children that share
+  the source geometry and material. Supply per-child scale and ChuGL
+  Euler rotation vectors, or empty arrays for defaults. Positions are
+  local to the returned root.
+
 ## Procedural mesh fields
 
 Import `ModelProceduralField.ck` and subclass `ModelProceduralField`.

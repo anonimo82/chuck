@@ -14,6 +14,7 @@
 #include <array>
 #include <memory>
 #include <map>
+#include <random>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -939,7 +940,7 @@ void replaceVertexData(T *&data,std::unique_ptr<T[]> next) {
     data=next.release();
 }
 }
-template<bool Mirror>
+template<bool Mirror,bool Placements=false>
 void repeatStaticMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
@@ -952,10 +953,16 @@ void repeatStaticMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_D
         t_CKINT count=2,axis=0;
         double plane=0;
         t_CKVEC3 step{};
+        Chuck_DL_Api::ArrayVec3 locations=nullptr;
         if constexpr(Mirror) {
             axis=GET_NEXT_INT(ARGS);
             plane=GET_NEXT_FLOAT(ARGS);
             if(axis<0 || axis>2 || !coordinate(plane)) return;
+        } else if constexpr(Placements) {
+            locations=reinterpret_cast<Chuck_DL_Api::ArrayVec3>(GET_NEXT_OBJECT(ARGS));
+            if(!locations) return;
+            count=API->object->array_vec3_size(locations);
+            if(count<1) return;
         } else {
             count=GET_NEXT_INT(ARGS);
             step=GET_NEXT_VEC3(ARGS);
@@ -983,9 +990,18 @@ void repeatStaticMesh(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_D
         auto positions=duplicateVertexData(copy->mVertices,width,sources);
         auto faces=std::make_unique<aiFace[]>(count*faceCount);
         for(t_CKINT item=0;item<count;++item) {
+            t_CKVEC3 offset{};
+            if constexpr(Placements) {
+                offset=API->object->array_vec3_get_idx(locations,item);
+                if(!coordinate(offset.x) || !coordinate(offset.y) || !coordinate(offset.z)) return;
+            } else {
+                offset.x=item*step.x;
+                offset.y=item*step.y;
+                offset.z=item*step.z;
+            }
             for(unsigned i=0;i<width;++i) {
                 const auto vertex=copy->mVertices[i];
-                double xyz[]{vertex.x+item*step.x,vertex.y+item*step.y,vertex.z+item*step.z};
+                double xyz[]{vertex.x+offset.x,vertex.y+offset.y,vertex.z+offset.z};
                 if constexpr(Mirror) {
                     if(item) xyz[axis]=2*plane-xyz[axis];
                 }
@@ -1030,6 +1046,9 @@ CK_DLL_MFUN(model3d_array_mesh_from) {
 }
 CK_DLL_MFUN(model3d_mirror_mesh_from) {
     repeatStaticMesh<true>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_place_mesh_from) {
+    repeatStaticMesh<false,true>(SELF,ARGS,RETURN,API);
 }
 
 CK_DLL_MFUN(model3d_add_mesh) {
@@ -4150,8 +4169,159 @@ CK_DLL_MFUN(model3d_multires_from) {
     } catch(...) {}
 }
 
+struct PlacementSample {
+    ProjectionPoint point,normal;
+};
+
+double placementRandom(std::mt19937_64 &random) {
+    return static_cast<double>(random()>>11)*0x1p-53;
+}
+
+template<class Draw>
+bool samplePlacements(t_CKINT count,t_CKINT seed,double separation,Draw draw,
+                      std::vector<PlacementSample> &samples) {
+    if(count<1 || count>16384 || !coordinate(separation) || separation<0) return false;
+    std::mt19937_64 random(static_cast<uint64_t>(seed));
+    samples.reserve(count);
+    if(separation==0) {
+        for(t_CKINT i=0;i<count;++i) samples.push_back(draw(random));
+        return true;
+    }
+    using Cell=std::array<int64_t,3>;
+    std::map<Cell,std::vector<unsigned>> cells;
+    const auto origin=draw(random);
+    const auto distanceSquared=separation*separation;
+    if(distanceSquared==0) return false;
+    for(t_CKINT attempt=0;attempt<64*count && samples.size()<static_cast<size_t>(count);++attempt) {
+        const auto next=attempt==0 ? origin : draw(random);
+        const auto offset=next.point-origin.point;
+        Cell cell{};
+        for(unsigned axis=0;axis<3;++axis) {
+            const auto index=std::floor(offset[axis]/separation);
+            if(!std::isfinite(index) || std::abs(index)>0x1p50) return false;
+            cell[axis]=static_cast<int64_t>(index);
+        }
+        bool clear=true;
+        for(int x=-1;x<=1 && clear;++x) {
+            for(int y=-1;y<=1 && clear;++y) {
+                for(int z=-1;z<=1 && clear;++z) {
+                    const auto found=cells.find({cell[0]+x,cell[1]+y,cell[2]+z});
+                    if(found==cells.end()) continue;
+                    for(auto i:found->second) {
+                        if((samples[i].point-next.point).SquareLength()<distanceSquared) {
+                            clear=false;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if(clear) {
+            cells[cell].push_back(samples.size());
+            samples.push_back(next);
+        }
+    }
+    return samples.size()==static_cast<size_t>(count);
+}
+
 bool validDeformPoint(const ProjectionPoint &p) {
     return coordinate(p.x) && coordinate(p.y) && coordinate(p.z);
+}
+
+CK_DLL_SFUN(model_sample_box_placements) {
+    RETURN->v_int=0;
+    try {
+        const auto a=GET_NEXT_VEC3(ARGS),b=GET_NEXT_VEC3(ARGS);
+        const auto seed=GET_NEXT_INT(ARGS);
+        const auto separation=GET_NEXT_FLOAT(ARGS);
+        auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const ProjectionPoint low(a.x,a.y,a.z),high(b.x,b.y,b.z);
+        if(!output || !validDeformPoint(low) || !validDeformPoint(high) ||
+           low.x>high.x || low.y>high.y || low.z>high.z) return;
+        std::vector<PlacementSample> samples;
+        const auto span=high-low;
+        const auto draw=[&](std::mt19937_64 &random) {
+            const auto x=placementRandom(random),y=placementRandom(random),z=placementRandom(random);
+            return PlacementSample{low+ProjectionPoint(span.x*x,span.y*y,span.z*z),{}};
+        };
+        if(!samplePlacements(API->object->array_vec3_size(output),seed,separation,draw,samples)) return;
+        for(size_t i=0;i<samples.size();++i) {
+            const auto p=samples[i].point;
+            API->object->array_vec3_set_idx(output,i,{p.x,p.y,p.z});
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model_sample_surface_placements) {
+    RETURN->v_int=0;
+    try {
+        const auto *source=modelState(SELF,API);
+        const auto index=GET_NEXT_INT(ARGS),seed=GET_NEXT_INT(ARGS);
+        const auto separation=GET_NEXT_FLOAT(ARGS);
+        auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        auto normals=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        if(!output || !normals || output==normals) return;
+        const auto outputCount=API->object->array_vec3_size(output);
+        if(outputCount<1 || outputCount>16384 || API->object->array_vec3_size(normals)!=outputCount) return;
+        const auto *mesh=meshAt(source,index);
+        const auto count=triangulatedFaceCount(mesh);
+        if(count<1) return;
+        std::vector<unsigned> indices;
+        if(!triangleBuffers(*mesh,count,indices,true)) return;
+        struct Triangle { ProjectionPoint origin,u,v,normal; double areaSum; };
+        std::vector<Triangle> triangles;
+        triangles.reserve(count);
+        double totalArea=0;
+        for(size_t i=0;i<indices.size();i+=3) {
+            const auto a=projectionPoint(mesh->mVertices[indices[i]]);
+            const auto b=projectionPoint(mesh->mVertices[indices[i+1]]);
+            const auto c=projectionPoint(mesh->mVertices[indices[i+2]]);
+            if(!validDeformPoint(a) || !validDeformPoint(b) || !validDeformPoint(c)) return;
+            const auto u=b-a,v=c-a,normal=u^v;
+            const auto area=normal.Length();
+            if(area==0) continue;
+            totalArea+=area;
+            triangles.push_back({a,u,v,normal/area,totalArea});
+        }
+        if(triangles.empty()) return;
+        const auto draw=[&](std::mt19937_64 &random) {
+            const auto area=placementRandom(random)*totalArea;
+            const auto it=std::upper_bound(triangles.begin(),triangles.end(),area,
+                [](double value,const Triangle &tri) { return value<tri.areaSum; });
+            const auto &tri=it==triangles.end() ? triangles.back() : *it;
+            auto u=placementRandom(random),v=placementRandom(random);
+            if(u+v>1) { u=1-u; v=1-v; }
+            return PlacementSample{tri.origin+tri.u*u+tri.v*v,tri.normal};
+        };
+        std::vector<PlacementSample> samples;
+        if(!samplePlacements(outputCount,seed,separation,draw,samples)) return;
+        for(size_t i=0;i<samples.size();++i) {
+            const auto p=samples[i].point,n=samples[i].normal;
+            API->object->array_vec3_set_idx(output,i,{p.x,p.y,p.z});
+            API->object->array_vec3_set_idx(normals,i,{n.x,n.y,n.z});
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model_vertex_placements) {
+    RETURN->v_int=0;
+    try {
+        const auto *source=modelState(SELF,API);
+        const auto index=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        const auto *mesh=meshAt(source,index);
+        if(!output || !mesh || !mesh->mVertices || !mesh->mNumVertices ||
+           API->object->array_vec3_size(output)!=mesh->mNumVertices) return;
+        for(unsigned i=0;i<mesh->mNumVertices;++i)
+            if(!validDeformPoint(projectionPoint(mesh->mVertices[i]))) return;
+        for(unsigned i=0;i<mesh->mNumVertices;++i) {
+            const auto p=mesh->mVertices[i];
+            API->object->array_vec3_set_idx(output,i,{p.x,p.y,p.z});
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
 }
 
 template<class Deform>
@@ -6167,6 +6337,12 @@ CK_DLL_MFUN(model3d_create_boxes) {
 CK_DLL_QUERY(ModelIO) {
     QUERY->setname(QUERY, "ModelIO");
     QUERY->begin_class(QUERY, "ModelIO", "Object");
+    QUERY->add_sfun(QUERY,model_sample_box_placements,"int","sampleBoxPlacements");
+    QUERY->add_arg(QUERY,"vec3","minimum");
+    QUERY->add_arg(QUERY,"vec3","maximum");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"float","minimumDistance");
+    QUERY->add_arg(QUERY,"vec3[]","positions");
     QUERY->add_sfun(QUERY,model_sample_bezier,"int","sampleBezier");
     QUERY->add_arg(QUERY,"vec3[]","controls");
     QUERY->add_arg(QUERY,"vec3[]","samples");
@@ -6237,6 +6413,19 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","axis");
     QUERY->add_arg(QUERY,"float","plane");
+    QUERY->add_mfun(QUERY,model3d_place_mesh_from,"int","placeMeshFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"vec3[]","positions");
+    QUERY->add_mfun(QUERY,model_sample_surface_placements,"int","sampleSurfacePlacements");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"float","minimumDistance");
+    QUERY->add_arg(QUERY,"vec3[]","positions");
+    QUERY->add_arg(QUERY,"vec3[]","normals");
+    QUERY->add_mfun(QUERY,model_vertex_placements,"int","vertexPlacements");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"vec3[]","positions");
     QUERY->add_mfun(QUERY,model3d_solid_booleans_available,"int","solidBooleansAvailable");
     QUERY->add_mfun(QUERY,model3d_solid_boolean_from,"int","solidBooleanFrom");
     QUERY->add_arg(QUERY,"Model3D[]","sources");
