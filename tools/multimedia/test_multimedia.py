@@ -18700,7 +18700,29 @@ check(bridged.bridgeLoops(0,[0,1,2,3],[4,5,6,7]) &&
 int bridgeIndices[36];
 check(!bridged.bridgeLoops(0,[0,1,2,3],[4,5,6,7]) &&
       bridged.exportTriangulatedIndices(0,bridgeIndices) && bridged.computeNormals(0));
-""", 69, path)
+Model3D triangulated, subdivided;
+check(triangulated.createPolygonMesh(splitXYZ,[5],[0,1,2,3,4]) &&
+      triangulated.computeNormals(0) && triangulated.triangulateMesh(0));
+int permanentTriangles[9];
+check(triangulated.meshVertices(0)==5 && triangulated.faces(0)==3 &&
+      triangulated.hasNormals(0) && triangulated.exportTriangles(0,permanentTriangles));
+check(!imported.triangulateMesh(0) && !imported.subdivideMesh(0));
+check(!concave.triangulateMesh(0) && !concave.subdivideMesh(0) &&
+      concave.faces(0)==1 && concave.faceSize(0,0)==5);
+check(subdivided.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) &&
+      subdivided.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]) &&
+      subdivided.computeNormals(0));
+check(subdivided.subdivideMesh(0) && subdivided.meshVertices(0)==9 &&
+      subdivided.faces(0)==8 && !subdivided.hasNormals(0) &&
+      subdivided.vertexAt(0,6,0)==1.0 && subdivided.vertexAt(0,6,1)==1.0 &&
+      subdivided.faceIndex(0,0,2)==6 && subdivided.faceIndex(0,4,1)==6);
+int subdivisionIndices[24];
+float subdivisionUV[18];
+check(subdivided.exportTriangles(0,subdivisionIndices) &&
+      subdivided.exportUV(0,subdivisionUV) && subdivisionUV[12]==0.5 &&
+      subdivisionUV[13]==0.5 && subdivided.computeNormals(0));
+check(!duplicated.subdivideMesh(0) && duplicated.meshVertices(0)==10);
+""", 77, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 
