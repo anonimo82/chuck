@@ -18994,7 +18994,22 @@ check(profileSolid.extrudeProfile(
       [@(0.0,0.0,0.0),@(2.0,0.0,0.0),@(2.0,2.0,0.0),@(0.75,1.0,0.0),@(0.0,2.0,0.0)],
       @(0.0,0.0,2.0)) && profileSolid.faces(0)==7 &&
       profileSolid.faceSize(0,0)==5 && profileSolid.meshVertices(0)==10);
-""", 154, path)
+Model3D loft;
+[@(0.0,0.0,0.0),@(1.0,0.0,0.0),@(0.0,1.0,0.0),
+ @(0.0,0.0,1.0),@(2.0,0.0,1.0),@(0.0,2.0,1.0)] @=> vec3 sections[];
+check(loft.loftProfiles(sections,3,0) && loft.meshVertices(0)==6 && loft.faces(0)==4);
+check(loft.loftProfiles(sections,3,1) && loft.meshVertices(0)==6 &&
+      loft.faces(0)==6 && loft.edges(0)==12);
+int loftIndices[18];
+check(loft.exportTriangulatedIndices(0,loftIndices) &&
+      loftIndices[12]==2 && loftIndices[13]==0 && loftIndices[14]==3 &&
+      loftIndices[15]==2 && loftIndices[16]==3 && loftIndices[17]==5);
+check(!loft.loftProfiles(sections,4,0) && !loft.loftProfiles(sections,2,1) &&
+      loft.faces(0)==6);
+sections[0] => sections[1];
+check(!loft.loftProfiles(sections,3,1) && loft.faces(0)==6 &&
+      loft.meshVertices(0)==6);
+""", 159, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
