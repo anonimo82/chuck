@@ -533,6 +533,30 @@ operation. The destination is published only after validation succeeds.
 A destination may also serve as the source for a snapshot operation.
 An invalid argument or exceeded budget preserves the destination.
 
+## Mesh attribute editing
+
+- `computeWeightedNormals(mesh, weighting)` weights the triangle
+  contributions by area (0), corner angle (1), or their product (2).
+  The area mode matches `computeNormals`.
+- `transferAttributes(mesh, source, sourceMesh, channels, maximumDistance)`
+  samples the closest point on the source triangles in a shared local
+  coordinate frame. Add flags 1 for UVs, 2 for RGBA colors and 4 for
+  normals. The call uses barycentric interpolation, normalizes the
+  resulting normals, and leaves vertex positions and topology intact.
+  All destination vertices must fall within the specified distance.
+- `setSkinWeights(mesh, weights)` replaces weights on an existing
+  generated skeleton without resetting its poses or hierarchy. Like
+  `setSkin`, it takes a dense, vertex-major buffer of 0–1 weights and
+  normalizes up to four positive influences per vertex. Bones may
+  become unused and retain their indices.
+- `transformUV(mesh, matrix)` transforms channel-zero UVs. Supply
+  six row-major coefficients for a 2×3 affine matrix. Coordinates
+  remain in the caller's UV space, with no wrapping or clipping.
+
+These editing methods target generated meshes. The attribute transfer
+source can be an imported mesh. All selected edits are applied together
+after validation, and edits to UVs or normals invalidate tangents.
+
 ## Topology modifiers
 
 Each modifier takes a static source mesh and publishes an independent
