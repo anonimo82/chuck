@@ -2735,6 +2735,51 @@ CK_DLL_SFUN(model_sample_polyline) {
         });
     } catch(...) {}
 }
+bool readNurbsKnots(Chuck_DL_Api::ArrayFloat input,size_t count,t_CKINT degree,
+                    CK_DL_API API,std::vector<double> &knots) {
+    if(!input || degree<1 || degree>8 || static_cast<size_t>(degree)>=count) return false;
+    const auto knotCount=count+degree+1;
+    if(API->object->array_float_size(input)!=static_cast<t_CKINT>(knotCount)) return false;
+    knots.resize(knotCount);
+    size_t repeat=0;
+    for(size_t i=0;i<knotCount;++i) {
+        knots[i]=API->object->array_float_get_idx(input,i);
+        if(!coordinate(knots[i]) || (i && knots[i]<knots[i-1])) return false;
+        repeat=i && knots[i]==knots[i-1] ? repeat+1 : 1;
+        if(repeat>static_cast<size_t>(degree+1)) return false;
+    }
+    return knots.front()==knots[degree] && knots.back()==knots[count] &&
+           knots[degree]<knots[count];
+}
+
+struct NurbsBasis {
+    size_t first;
+    std::array<double,9> values;
+};
+
+NurbsBasis nurbsBasis(const std::vector<double> &knots,size_t degree,double t) {
+    const auto count=knots.size()-degree-1;
+    const auto begin=knots[degree],end=knots[count];
+    const auto parameter=t==1 ? end : begin+(end-begin)*t;
+    const auto span=parameter>=end ? count-1 :
+        static_cast<size_t>(std::upper_bound(knots.begin(),knots.end(),parameter)-knots.begin()-1);
+    NurbsBasis basis{span-degree,{1}};
+    std::array<double,9> left{},right{};
+    for(size_t order=1;order<=degree;++order) {
+        left[order]=parameter-knots[span+1-order];
+        right[order]=knots[span+order]-parameter;
+        double carry=0;
+        for(size_t i=0;i<order;++i) {
+            const auto width=right[i+1]+left[order-i];
+            const auto value=basis.values[i];
+            basis.values[i]=carry+(width>0 ? right[i+1]/width*value : 0);
+            carry=width>0 ? left[order-i]/width*value : 0;
+        }
+        basis.values[order]=carry;
+    }
+    return basis;
+}
+
 CK_DLL_SFUN(model_sample_nurbs) {
     RETURN->v_int=0;
     try {
@@ -2745,48 +2790,27 @@ CK_DLL_SFUN(model_sample_nurbs) {
         auto output=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
         std::vector<ProjectionPoint> controls;
         std::vector<t_CKVEC3> samples;
-        if(!weightsInput || !knotsInput || degree<1 || degree>8 ||
-           !curveBuffers(input,output,API,controls,samples) ||
-           static_cast<size_t>(degree)>=controls.size()) return;
+        if(!weightsInput || !curveBuffers(input,output,API,controls,samples)) return;
         const auto count=controls.size();
-        const auto knotCount=count+degree+1;
+        std::vector<double> knots;
         if(API->object->array_float_size(weightsInput)!=static_cast<t_CKINT>(count) ||
-           API->object->array_float_size(knotsInput)!=static_cast<t_CKINT>(knotCount)) return;
-        std::vector<double> weights(count),knots(knotCount);
+           !readNurbsKnots(knotsInput,count,degree,API,knots)) return;
+        std::vector<double> weights(count);
         for(size_t i=0;i<count;++i) {
             weights[i]=API->object->array_float_get_idx(weightsInput,i);
             if(!coordinate(weights[i]) || weights[i]<1e-9) return;
-            controls[i]*=weights[i];
         }
-        size_t repeat=0;
-        for(size_t i=0;i<knotCount;++i) {
-            knots[i]=API->object->array_float_get_idx(knotsInput,i);
-            if(!coordinate(knots[i]) || (i && knots[i]<knots[i-1])) return;
-            repeat=i && knots[i]==knots[i-1] ? repeat+1 : 1;
-            if(repeat>static_cast<size_t>(degree+1)) return;
-        }
-        const auto begin=knots[degree],end=knots[count];
-        if(knots.front()!=begin || knots.back()!=end || begin>=end) return;
         RETURN->v_int=sampleCurve(output,API,samples,[&](double t) {
-            const auto u=t==1 ? end : begin+(end-begin)*t;
-            const auto span=u>=end ? count-1 :
-                static_cast<size_t>(std::upper_bound(knots.begin(),knots.end(),u)-knots.begin()-1);
-            std::array<ProjectionPoint,9> points;
-            std::array<double,9> mass;
+            const auto basis=nurbsBasis(knots,degree,t);
+            ProjectionPoint point;
+            double mass=0;
             for(t_CKINT j=0;j<=degree;++j) {
-                points[j]=controls[span-degree+j];
-                mass[j]=weights[span-degree+j];
+                const auto index=basis.first+j;
+                const auto weight=basis.values[j]*weights[index];
+                point+=controls[index]*weight;
+                mass+=weight;
             }
-            for(t_CKINT step=1;step<=degree;++step) {
-                for(t_CKINT j=degree;j>=step;--j) {
-                    const auto i=span-degree+j;
-                    const auto width=knots[i+degree-step+1]-knots[i];
-                    const auto alpha=width>0 ? (u-knots[i])/width : 0;
-                    points[j]=points[j-1]*(1-alpha)+points[j]*alpha;
-                    mass[j]=mass[j-1]*(1-alpha)+mass[j]*alpha;
-                }
-            }
-            return points[degree]/mass[degree];
+            return point/mass;
         });
     } catch(...) {}
 }
@@ -2887,6 +2911,24 @@ bool appendSurfaceTriangle(const std::vector<aiVector3D> &vertices,
     return true;
 }
 
+bool makeSurfaceGrid(ModelState *destination,const std::vector<aiVector3D> &vertices,
+                     unsigned columns,unsigned rows,bool closed) {
+    const auto spans=closed ? columns : columns-1;
+    std::vector<unsigned> indices;
+    indices.reserve(6*static_cast<size_t>(rows-1)*spans);
+    for(unsigned row=0;row+1<rows;++row) {
+        for(unsigned col=0;col<spans;++col) {
+            const auto a=row*columns+col;
+            const auto b=row*columns+(col+1)%columns;
+            const auto c=b+columns;
+            const auto d=a+columns;
+            if(!appendSurfaceTriangle(vertices,indices,a,b,c) ||
+               !appendSurfaceTriangle(vertices,indices,a,c,d)) return false;
+        }
+    }
+    return makeMesh(destination,vertices,indices);
+}
+
 // Sections are consecutive rows of corresponding points. Closed rows wrap
 // from the last point to the first, without a repeated endpoint.
 CK_DLL_MFUN(model3d_loft_profiles) {
@@ -2912,19 +2954,70 @@ CK_DLL_MFUN(model3d_loft_profiles) {
             if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return;
             vertices.emplace_back(point.x,point.y,point.z);
         }
-        std::vector<unsigned> indices;
-        indices.reserve(6*cells);
-        for(unsigned row=0;row+1<rows;++row) {
-            for(unsigned col=0;col<spans;++col) {
-                const auto a=row*columns+col;
-                const auto b=row*columns+(col+1)%columns;
-                const auto c=b+columns;
-                const auto d=a+columns;
-                if(!appendSurfaceTriangle(vertices,indices,a,b,c) ||
-                   !appendSurfaceTriangle(vertices,indices,a,c,d)) return;
+        RETURN->v_int=makeSurfaceGrid(destination,vertices,columns,rows,closed);
+    } catch(...) {}
+}
+
+// Sample the clamped knot domains on a rectangular grid in row-major order.
+CK_DLL_MFUN(model3d_create_nurbs_surface) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        auto input=reinterpret_cast<CurveArray>(GET_NEXT_OBJECT(ARGS));
+        auto weights=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto knotsU=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto knotsV=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        const auto controlWidth=GET_NEXT_INT(ARGS);
+        const auto degreeU=GET_NEXT_INT(ARGS),degreeV=GET_NEXT_INT(ARGS);
+        const auto columns=GET_NEXT_INT(ARGS),rows=GET_NEXT_INT(ARGS);
+        if(!destination || !input || !weights || controlWidth<2 ||
+           columns<2 || rows<2 || columns>500001 || rows>500001 ||
+           static_cast<int64_t>(columns)*rows>1000000 ||
+           static_cast<int64_t>(columns-1)*(rows-1)>500000) return;
+        const auto count=API->object->array_vec3_size(input);
+        if(count<4 || count>1000000 || count%controlWidth ||
+           API->object->array_float_size(weights)!=count) return;
+        std::vector<double> uKnots,vKnots;
+        if(!readNurbsKnots(knotsU,controlWidth,degreeU,API,uKnots) ||
+           !readNurbsKnots(knotsV,count/controlWidth,degreeV,API,vKnots)) return;
+        std::vector<ProjectionPoint> controls;
+        std::vector<double> masses;
+        controls.reserve(count);
+        masses.reserve(count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto point=API->object->array_vec3_get_idx(input,i);
+            const auto mass=API->object->array_float_get_idx(weights,i);
+            if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z) ||
+               !coordinate(mass) || mass<1e-9) return;
+            controls.emplace_back(point.x,point.y,point.z);
+            masses.push_back(mass);
+        }
+        std::vector<NurbsBasis> uSamples;
+        uSamples.reserve(columns);
+        for(t_CKINT col=0;col<columns;++col)
+            uSamples.push_back(nurbsBasis(uKnots,degreeU,static_cast<double>(col)/(columns-1)));
+        std::vector<aiVector3D> vertices;
+        vertices.reserve(static_cast<size_t>(columns)*rows);
+        for(t_CKINT row=0;row<rows;++row) {
+            const auto v=nurbsBasis(vKnots,degreeV,static_cast<double>(row)/(rows-1));
+            for(const auto &u:uSamples) {
+                ProjectionPoint point;
+                double mass=0;
+                for(t_CKINT j=0;j<=degreeV;++j) {
+                    const auto start=(v.first+j)*controlWidth+u.first;
+                    for(t_CKINT i=0;i<=degreeU;++i) {
+                        const auto weight=v.values[j]*u.values[i]*masses[start+i];
+                        point+=controls[start+i]*weight;
+                        mass+=weight;
+                    }
+                }
+                if(mass<=0) return;
+                point/=mass;
+                if(!coordinate(point.x) || !coordinate(point.y) || !coordinate(point.z)) return;
+                vertices.emplace_back(point.x,point.y,point.z);
             }
         }
-        RETURN->v_int=makeMesh(destination,vertices,indices);
+        RETURN->v_int=makeSurfaceGrid(destination,vertices,columns,rows,false);
     } catch(...) {}
 }
 // Sweep an ordered profile around an axis. Full turns share the seam and
@@ -4956,6 +5049,16 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"vec3[]","sections");
     QUERY->add_arg(QUERY,"int","pointsPerSection");
     QUERY->add_arg(QUERY,"int","closed");
+    QUERY->add_mfun(QUERY,model3d_create_nurbs_surface,"int","createNurbsSurface");
+    QUERY->add_arg(QUERY,"vec3[]","controls");
+    QUERY->add_arg(QUERY,"float[]","weights");
+    QUERY->add_arg(QUERY,"float[]","knotsU");
+    QUERY->add_arg(QUERY,"float[]","knotsV");
+    QUERY->add_arg(QUERY,"int","controlWidth");
+    QUERY->add_arg(QUERY,"int","degreeU");
+    QUERY->add_arg(QUERY,"int","degreeV");
+    QUERY->add_arg(QUERY,"int","columns");
+    QUERY->add_arg(QUERY,"int","rows");
     QUERY->add_mfun(QUERY,model3d_revolve_profile,"int","revolveProfile");
     QUERY->add_arg(QUERY,"vec3[]","profile");
     QUERY->add_arg(QUERY,"vec3","axisOrigin");
