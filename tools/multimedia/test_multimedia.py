@@ -19089,6 +19089,39 @@ check(implicitMesh.createImplicitSurface(fusedField,5,5,5,gridOrigin,gridSpacing
       implicitMesh.faces(0)>8 && implicitMesh.faces(0)*3==implicitMesh.edges(0)*2 &&
       implicitMesh.meshVertices(0)-implicitMesh.edges(0)+implicitMesh.faces(0)==2);
 """, 175, path)
+        run("model", """
+@import "VectorIO";
+VectorImage glyph;
+check(glyph.create(64,64) && glyph.addText("O","Sans",40.0,400,0,4.0,2.0,0xffffff,1.0));
+glyph.getPath(0) => string outline;
+check(outline.length()>0 && glyph.textToPath(0) &&
+      glyph.getText(0)=="" && glyph.getPath(0)==outline);
+int mask[4096];
+check(glyph.exportAlpha(64,64,mask));
+0 => int filled;
+0 => int exposed;
+0 => int hasCounter;
+for(0 => int y; y<64; y++) {
+    0 => int runs;
+    for(0 => int x; x<64; x++) {
+        y*64+x => int i;
+        if(mask[i]<128) continue;
+        filled++;
+        if(x==0 || mask[i-1]<128) { exposed++; runs++; }
+        if(x==63 || mask[i+1]<128) exposed++;
+        if(y==0 || mask[i-64]<128) exposed++;
+        if(y==63 || mask[i+64]<128) exposed++;
+    }
+    if(runs==2) 1 => hasCounter;
+}
+check(hasCounter && filled>0);
+Model3D glyphMesh;
+check(glyphMesh.createSilhouette(64,64,mask,128,6.0) &&
+      glyphMesh.faces(0)==filled*4+exposed*2 && glyphMesh.hasNormals(0));
+glyphMesh.faces(0) => int originalFaces;
+check(!glyphMesh.createSilhouette(64,64,mask,128,0.0) &&
+      glyphMesh.faces(0)==originalFaces);
+""", 6, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

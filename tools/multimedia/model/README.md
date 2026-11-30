@@ -483,6 +483,33 @@ createSilhouette(width,height,int[] alpha,threshold,depth) replaces the model wi
 
 createHeightmap(width,height,float[] heights,spacing,heightScale) replaces the model with a shared-vertex triangular grid. Dimensions 2–512 per axis, exact array length width*height, finite heights in [0,1], spacing 0.0001–1000000, heightScale 0–1000000. XY coordinates are centered, top image row maps to positive Y, Z equals height*heightScale. Two triangles per grid cell with positive Z winding, area-weighted normalized vertex normals and UV channel zero (top row V=1). Invalid input preserves the previous model. This is an open surface, not a closed solid. No texture is embedded. Compatible with RasterImage.exportHeightmap; no new dependency. Native validation pending.
 
+## Text outlines and sampled extrusion
+
+Use VectorIO to shape text with the installed fonts. `textToPath(index)`
+detaches the editable text from its font settings while retaining the
+curves. Read the resulting path commands with `getPath(index)`.
+
+```chuck
+@import "VectorIO";
+@import "ModelIO";
+
+VectorImage glyph;
+Model3D mesh;
+int mask[64*64];
+if(glyph.create(64,64) &&
+   glyph.addText("O","Sans",40.0,400,0,4.0,2.0,0xffffff,1.0) &&
+   glyph.textToPath(0) &&
+   glyph.exportAlpha(64,64,mask)) {
+    mesh.createSilhouette(64,64,mask,128,6.0);
+}
+```
+
+The canvas and text coordinates determine clipping. The mask resolution
+and alpha threshold determine the sampled boundary, including the counters
+inside letters. The extrusion is six units deep in this example and uses
+one model unit per pixel. Its front, back and exposed walls follow the
+sampled mask. Use the vector path when you need the original curves.
+
 ## Offline orthographic raster rendering
 
 renderOrthographic(mesh,width,height,verticalSpan,rgb,int[] pixels) renders a selected triangle mesh in rest mesh-local coordinates, with the Model3D global translation/rotation/scale controls applied. The camera looks from positive Z toward the origin, positive Y is up, verticalSpan sets the visible height in model units and aspect ratio determines the horizontal span. Larger Z wins the depth test; ties keep the first triangle. Flat face shading uses a +Z directional light with 25% ambient intensity, caller-supplied RGB, no culling, and transparent background. Outputs straight RGBA8, exact preallocated width*height*4, dimensions 1–2048, verticalSpan 0.0001–1e9. Limits: 1 million vertices/faces, 100 million bounding-box pixel visits. Invalid input or exceeded limits leave output unchanged. Degenerate projected triangles are skipped. No scene hierarchy, posed vertices, materials, texture sampling, perspective, antialiasing or GPU dependency. Compatible with RasterImage.importPixels. Native validation pending.
