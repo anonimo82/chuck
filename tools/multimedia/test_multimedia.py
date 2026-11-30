@@ -19058,7 +19058,37 @@ for(0 => int row; row<4; row++) {
     }
 }
 check(loft.loftProfiles(sampledSurface,5,0) && loft.meshVertices(0)==20 && loft.faces(0)==24);
-""", 170, path)
+Model3D implicitMesh;
+@(0.0,0.0,0.0) => vec3 gridOrigin;
+@(2.0,1.0,1.0) => vec3 gridSpacing;
+[0.0,1.0,0.0,1.0,0.0,1.0,0.0,1.0] @=> float planeField[];
+check(implicitMesh.createImplicitSurface(planeField,2,2,2,gridOrigin,gridSpacing,0.25) &&
+      implicitMesh.meshVertices(0)==9 && implicitMesh.faces(0)==8);
+float isoPositions[27];
+float isoNormals[27];
+check(implicitMesh.exportVertices(0,isoPositions) && implicitMesh.computeNormals(0) &&
+      implicitMesh.exportNormals(0,isoNormals) && isoPositions[0]==0.5 &&
+      isoPositions[24]==0.5 && isoNormals[0]<-0.99);
+check(implicitMesh.createImplicitSurface(planeField,2,2,2,gridOrigin,gridSpacing,1.0) &&
+      implicitMesh.meshVertices(0)==4 && implicitMesh.faces(0)==2);
+check(!implicitMesh.createImplicitSurface(planeField,2,2,2,gridOrigin,gridSpacing,2.0) &&
+      !implicitMesh.createImplicitSurface(planeField,3,2,2,gridOrigin,gridSpacing,0.5) &&
+      implicitMesh.meshVertices(0)==4 && implicitMesh.faces(0)==2);
+float fusedField[0];
+for(0 => int iz; iz<5; iz++) {
+    for(0 => int iy; iy<5; iy++) {
+        for(0 => int ix; ix<5; ix++) {
+            (iy-2)*(iy-2)+(iz-2)*(iz-2) => float radialDistance;
+            1.0/(1.0+(ix-1)*(ix-1)+radialDistance) => float leftField;
+            1.0/(1.0+(ix-3)*(ix-3)+radialDistance) => float rightField;
+            fusedField << (leftField+rightField);
+        }
+    }
+}
+check(implicitMesh.createImplicitSurface(fusedField,5,5,5,gridOrigin,gridSpacing,0.9) &&
+      implicitMesh.faces(0)>8 && implicitMesh.faces(0)*3==implicitMesh.edges(0)*2 &&
+      implicitMesh.meshVertices(0)-implicitMesh.edges(0)+implicitMesh.faces(0)==2);
+""", 175, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
