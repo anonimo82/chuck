@@ -1311,10 +1311,12 @@ CK_DLL_MFUN(vector_image_sample_closed_subpath) {
         auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         std::vector<PathSub> subs;
         if(!output || samples<2 || samples>128 || !pathSubs(state,shape,subs) ||
-           !subIndex(subs,subpath) || !subs[subpath].closed) return;
+           !subIndex(subs,subpath)) return;
+        const auto &sub=subs[subpath];
         std::vector<PathPoint> points;
         std::vector<double> lengths;
-        if(!sampledPath(subs[subpath],samples,points,lengths) || points.size()<4 ||
+        // Some glyph contours return to their start without an explicit Z.
+        if(!sampledPath(sub,samples,points,lengths) || points.size()<4 ||
            points.front()!=points.back()) return;
         points.pop_back();
         const auto size=API->object->array_float_size(output);
