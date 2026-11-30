@@ -502,6 +502,37 @@ vertices, including any vertices on a mirror plane. Regenerate from
 the source to update the result, or pass a generated mesh to another
 operation. The destination is published only after validation succeeds.
 
+## Screw, Solidify, Skin, Wireframe and Build generators
+
+- `screwProfile(profile, axisOrigin, axisDirection, angle, segments, rise)`
+  sweeps an ordered profile around an arbitrary axis and adds the signed
+  total axial rise over the sweep. The angle is in radians. With nonzero
+  rise it supports up to 64 turns and leaves both angular ends open.
+  Each sector must span less than half a turn. Zero rise uses the
+  revolution rules.
+- `solidifyFrom(source, mesh, thickness)` offsets a static surface
+  inward along its area-weighted vertex normals, reverses the inner
+  cap and joins the boundary edges. Thickness must be positive.
+  The input needs consistent winding and at most two incident faces
+  per edge. UVs, vertex colors and material are retained. Choose a
+  thickness that fits the geometry to avoid shell self-intersections.
+- `skinGraph(vertices, edgePairs, radii, spacing)` creates a closed,
+  sampled volume around a graph. Supply two indices per edge and a
+  positive radius per vertex. Edge thickness interpolates between
+  vertex radii, and the sampled volumes join at branches.
+- `wireframeFrom(source, mesh, radius, spacing)` creates closed
+  geometric struts along the unique polygon edges, with rounded joints.
+  Skin and Wireframe use the implicit surface tessellator. The grid
+  spacing must be positive and at most the smallest radius. Smaller
+  spacing improves detail within the one-million-sample grid budget.
+- `buildMeshFrom(source, mesh, faceCount)` reveals a prefix of a
+  static mesh's stored faces and copies their referenced vertices,
+  attributes and material. Zero faces clears the destination.
+  Drive the count from ChucK to animate the reveal.
+
+A destination may also serve as the source for a snapshot operation.
+An invalid argument or exceeded budget preserves the destination.
+
 ## Text outlines and sampled extrusion
 
 Use VectorIO to shape text with the installed fonts. `textToPath(index)`
