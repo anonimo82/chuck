@@ -18637,7 +18637,27 @@ check(connected.createPolygonMesh(concaveXYZ,[3,3],[0,1,3,1,2,3]) &&
       connected.duplicateFaces(0,[0,1]) && connected.faces(0)==4 &&
       connected.meshVertices(0)==9 && connected.faceIndex(0,2,1)==connected.faceIndex(0,3,0) &&
       connected.faceIndex(0,2,2)==connected.faceIndex(0,3,2));
-""", 51, path)
+Model3D split;
+float splitXYZ[15];
+for (0 => int i; i < 15; i++) concaveXYZ[i] => splitXYZ[i];
+0.75 => splitXYZ[9];
+check(split.createPolygonMesh(splitXYZ,[5],[0,1,2,3,4]) && split.computeNormals(0) &&
+      split.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.375,0.5,0.0,1.0]));
+check(!split.connectFaceVertices(0,0,0,1) && !split.connectFaceVertices(0,0,2,4) &&
+      !split.connectFaceVertices(0,0,0,5) && !imported.connectFaceVertices(0,0,0,2) &&
+      split.faces(0)==1 && split.faceSize(0,0)==5 && split.hasNormals(0));
+check(split.connectFaceVertices(0,0,1,3) && split.faces(0)==2 &&
+      split.faceSize(0,0)==3 && split.faceSize(0,1)==4 &&
+      split.faceIndex(0,0,0)==1 && split.faceIndex(0,0,2)==3 &&
+      split.faceIndex(0,1,0)==3 && split.faceIndex(0,1,3)==1);
+int splitTriangles[9];
+float splitUV[10];
+check(split.meshVertices(0)==5 && split.hasNormals(0) && split.exportUV(0,splitUV) &&
+      splitUV[6]==0.375 && split.exportTriangulatedIndices(0,splitTriangles));
+check(split.connectFaceVertices(0,1,0,3) && split.faces(0)==3 &&
+      split.faceSize(0,1)==3 && split.faceSize(0,2)==3 &&
+      split.exportTriangles(0,splitTriangles));
+""", 56, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 7})
 
 

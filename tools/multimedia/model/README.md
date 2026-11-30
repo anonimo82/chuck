@@ -103,6 +103,14 @@ skeletal weights are copied. The method returns 1 on success and 0 for
 invalid selections or unsupported meshes, leaving the mesh unchanged
 on failure.
 
+`connectFaceVertices(mesh, face, startVertex, endVertex)` splits a simple
+planar face of a generated mesh along an internal diagonal. Supply two
+nonadjacent mesh vertex indices on the face. The first boundary path
+replaces the original face and the opposite path is appended. Both keep
+the original winding and reuse the existing vertices and their attributes.
+The method returns 1 on success and 0 on failure, leaving the mesh unchanged
+on failure.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
