@@ -987,6 +987,50 @@ CK_DLL_MFUN(model3d_set_face_indices) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_fill_face) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto *m=editableMesh(p,mesh);
+        if(!m || !input || m->mNumFaces>=1000000) return;
+        const auto count=API->object->array_int_size(input);
+        if(count<3 || count>4096) return;
+        size_t total=count;
+        for(unsigned i=0;i<m->mNumFaces;++i) total+=m->mFaces[i].mNumIndices;
+        if(total>3000000) return;
+
+        aiFace face;
+        face.mIndices=new unsigned[count];
+        face.mNumIndices=static_cast<unsigned>(count);
+        std::unordered_set<unsigned> seen;
+        seen.reserve(count);
+        for(t_CKINT i=0;i<count;++i) {
+            const auto vertex=API->object->array_int_get_idx(input,i);
+            if(vertex<0 || static_cast<uint64_t>(vertex)>=m->mNumVertices ||
+               !seen.emplace(static_cast<unsigned>(vertex)).second) return;
+            face.mIndices[i]=static_cast<unsigned>(vertex);
+        }
+        std::vector<unsigned> triangles;
+        size_t budget=20000000;
+        if(!triangulatePolygon(*m,face,triangles,budget)) return;
+
+        auto faces=std::make_unique<aiFace[]>(m->mNumFaces+1);
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            std::swap(faces[i].mIndices,m->mFaces[i].mIndices);
+            faces[i].mNumIndices=m->mFaces[i].mNumIndices;
+        }
+        std::swap(faces[m->mNumFaces].mIndices,face.mIndices);
+        faces[m->mNumFaces].mNumIndices=face.mNumIndices;
+        delete[] m->mFaces;
+        m->mFaces=faces.release();
+        ++m->mNumFaces;
+        m->mPrimitiveTypes|=count==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+        invalidateNormals(m);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -2797,6 +2841,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_set_face_indices,"int","setFaceIndices");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int","face");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_mfun(QUERY,model3d_fill_face,"int","fillFace");
+    QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"int[]","indices");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
