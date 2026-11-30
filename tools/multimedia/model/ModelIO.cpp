@@ -2387,6 +2387,157 @@ CK_DLL_MFUN(model3d_bisect_plane) {
 CK_DLL_MFUN(model3d_cut_with_geometry) {
     bisectGeometry<true>(SELF,ARGS,RETURN,API);
 }
+CK_DLL_MFUN(model3d_bevel_edge) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto first=GET_NEXT_INT(ARGS);
+        const auto last=GET_NEXT_INT(ARGS);
+        const auto radius=GET_NEXT_FLOAT(ARGS);
+        const auto segments=GET_NEXT_INT(ARGS);
+        const auto profile=GET_NEXT_FLOAT(ARGS);
+        auto *m=editableMesh(p,mesh);
+        if(!m || m->mNumBones || m->mNumAnimMeshes || first<0 || last<0 || first==last ||
+           static_cast<uint64_t>(first)>=m->mNumVertices || static_cast<uint64_t>(last)>=m->mNumVertices ||
+           !coordinate(radius) || radius<=0 || segments<1 || segments>64 ||
+           !std::isfinite(profile) || profile<=0 || profile>1) return;
+        const unsigned steps=static_cast<unsigned>(segments);
+        const unsigned endpoints[]{static_cast<unsigned>(first),static_cast<unsigned>(last)};
+        struct Corner { unsigned face,offset; };
+        std::vector<Corner> incident[2];
+        size_t totalCorners=6*steps;
+        for(unsigned f=0;f<m->mNumFaces;++f) {
+            const auto &face=m->mFaces[f];
+            totalCorners+=face.mNumIndices;
+            if(totalCorners>3000000) return;
+            for(unsigned j=0;j<face.mNumIndices;++j) {
+                for(unsigned end=0;end<2;++end) {
+                    if(face.mIndices[j]!=endpoints[end]) continue;
+                    if(incident[end].size()==3) return;
+                    incident[end].push_back({f,j});
+                }
+            }
+        }
+        if(incident[0].size()!=3 || incident[1].size()!=3) return;
+        const auto missing=m->mNumFaces;
+        unsigned sideFaces[]{missing,missing},endFaces[]{missing,missing};
+        unsigned neighbors[2][2]{};
+        for(unsigned end=0;end<2;++end) {
+            for(const auto &corner:incident[end]) {
+                const auto &face=m->mFaces[corner.face];
+                const auto count=face.mNumIndices;
+                if(count<3 || count>4096) return;
+                const auto before=face.mIndices[(corner.offset+count-1)%count];
+                const auto after=face.mIndices[(corner.offset+1)%count];
+                if(before>=m->mNumVertices || after>=m->mNumVertices || before==after) return;
+                if(before!=endpoints[1-end] && after!=endpoints[1-end]) {
+                    if(endFaces[end]!=missing || count+steps>4096) return;
+                    endFaces[end]=corner.face;
+                    continue;
+                }
+                const unsigned side=(after==endpoints[1-end]) ? end : 1-end;
+                if(sideFaces[side]!=missing && sideFaces[side]!=corner.face) return;
+                sideFaces[side]=corner.face;
+                neighbors[end][side]=after==endpoints[1-end] ? before : after;
+            }
+        }
+        if(sideFaces[0]==missing || sideFaces[1]==missing || sideFaces[0]==sideFaces[1] ||
+           endFaces[0]==missing || endFaces[1]==missing || endFaces[0]==endFaces[1]) return;
+        size_t sceneVertices=2*steps,sceneFaces=steps;
+        for(unsigned i=0;i<p->generated->mNumMeshes;++i) {
+            sceneVertices+=p->generated->mMeshes[i]->mNumVertices;
+            sceneFaces+=p->generated->mMeshes[i]->mNumFaces;
+        }
+        if(sceneVertices>1000000 || sceneFaces>1000000) return;
+        const auto vertices=m->mNumVertices;
+        const auto row=[&](unsigned end,unsigned step) {
+            return step==0 ? endpoints[end] : vertices+end*steps+step-1;
+        };
+        std::vector<unsigned> vertexSources;
+        for(unsigned end=0;end<2;++end)
+            vertexSources.insert(vertexSources.end(),steps,endpoints[end]);
+        aiMesh geometry;
+        geometry.mVertices=duplicateVertexData(m->mVertices,vertices,vertexSources).release();
+        geometry.mNumVertices=vertices+2*steps;
+        for(unsigned end=0;end<2;++end) {
+            const auto original=projectionPoint(m->mVertices[endpoints[end]]);
+            ProjectionPoint directions[2];
+            for(unsigned side=0;side<2;++side) {
+                directions[side]=projectionPoint(m->mVertices[neighbors[end][side]])-original;
+                const auto length=std::hypot(directions[side].x,directions[side].y,directions[side].z);
+                if(length<=radius) return;
+                directions[side]/=length;
+            }
+            if((directions[0]^directions[1]).SquareLength()<=polygonEpsilon*polygonEpsilon) return;
+            for(unsigned step=0;step<=steps;++step) {
+                const double t=double(step)/steps;
+                const double bend=2*profile*t*(1-t);
+                const auto next=original+directions[0]*(radius*(1-t-bend*0.5))+
+                    directions[1]*(radius*(t-bend*0.5));
+                if(!coordinate(next.x) || !coordinate(next.y) || !coordinate(next.z)) return;
+                geometry.mVertices[row(end,step)]=aiVector3D(next.x,next.y,next.z);
+            }
+        }
+        auto faces=std::make_unique<aiFace[]>(m->mNumFaces+steps);
+        size_t budget=20000000;
+        std::vector<unsigned> triangles,corners;
+        const auto stage=[&](aiFace &face) {
+            face.mIndices=new unsigned[corners.size()];
+            face.mNumIndices=static_cast<unsigned>(corners.size());
+            std::copy(corners.begin(),corners.end(),face.mIndices);
+            triangles.clear();
+            return triangulatePolygon(geometry,face,triangles,budget,true);
+        };
+        for(const auto f:{sideFaces[0],sideFaces[1],endFaces[0],endFaces[1]}) {
+            const auto &source=m->mFaces[f];
+            corners.clear();
+            for(unsigned j=0;j<source.mNumIndices;++j) {
+                const auto v=source.mIndices[j];
+                if(v>=vertices) return;
+                if(v!=endpoints[0] && v!=endpoints[1]) {
+                    corners.push_back(v);
+                    continue;
+                }
+                const unsigned end=v==endpoints[0] ? 0 : 1;
+                if(f==sideFaces[0] || f==sideFaces[1]) {
+                    corners.push_back(row(end,f==sideFaces[0] ? 0 : steps));
+                } else {
+                    const auto before=source.mIndices[(j+source.mNumIndices-1)%source.mNumIndices];
+                    const auto after=source.mIndices[(j+1)%source.mNumIndices];
+                    const bool reverse=before==neighbors[end][1] && after==neighbors[end][0];
+                    if(!reverse && !(before==neighbors[end][0] && after==neighbors[end][1])) return;
+                    for(unsigned step=0;step<=steps;++step)
+                        corners.push_back(row(end,reverse ? steps-step : step));
+                }
+            }
+            if(!stage(faces[f])) return;
+        }
+        for(unsigned step=0;step<steps;++step) {
+            corners={row(1,step),row(0,step),row(0,step+1),row(1,step+1)};
+            if(!stage(faces[m->mNumFaces+step])) return;
+        }
+        std::array<std::unique_ptr<aiVector3D[]>,AI_MAX_NUMBER_OF_TEXTURECOORDS> uv;
+        std::array<std::unique_ptr<aiColor4D[]>,AI_MAX_NUMBER_OF_COLOR_SETS> colors;
+        for(size_t i=0;i<uv.size();++i) uv[i]=duplicateVertexData(m->mTextureCoords[i],vertices,vertexSources);
+        for(size_t i=0;i<colors.size();++i) colors[i]=duplicateVertexData(m->mColors[i],vertices,vertexSources);
+        for(unsigned f=0;f<m->mNumFaces;++f) {
+            if(faces[f].mIndices) continue;
+            std::swap(faces[f].mIndices,m->mFaces[f].mIndices);
+            faces[f].mNumIndices=m->mFaces[f].mNumIndices;
+        }
+        std::swap(geometry.mVertices,m->mVertices);
+        m->mNumVertices=geometry.mNumVertices;
+        for(size_t i=0;i<uv.size();++i) replaceVertexData(m->mTextureCoords[i],std::move(uv[i]));
+        for(size_t i=0;i<colors.size();++i) replaceVertexData(m->mColors[i],std::move(colors[i]));
+        delete[] m->mFaces;
+        m->mFaces=faces.release();
+        m->mNumFaces+=steps;
+        m->mPrimitiveTypes|=aiPrimitiveType_POLYGON;
+        invalidateNormals(m);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -4278,6 +4429,13 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"Model3D","cutter");
     QUERY->add_arg(QUERY,"int","cutterMesh");
     QUERY->add_arg(QUERY,"int","cutterFace");
+    QUERY->add_mfun(QUERY,model3d_bevel_edge,"int","bevelEdge");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","firstVertex");
+    QUERY->add_arg(QUERY,"int","lastVertex");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"int","segments");
+    QUERY->add_arg(QUERY,"float","profile");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");

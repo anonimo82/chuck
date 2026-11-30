@@ -200,6 +200,15 @@ target using that cutter face if the face covers all split segments.
 A partial cut returns -1 and leaves both meshes intact. Cutter faces
 can have up to 64 corners.
 
+`bevelEdge(mesh, firstVertex, lastVertex, radius, segments, profile)`
+bevels one interior edge of a generated unskinned mesh. Both endpoints
+must meet three consistently connected faces. Radius is the setback
+along each neighboring edge. One to 64 segments follow a quadratic
+profile with a strength greater than 0 and at most 1, where 1 places
+the control point at the original edge. Endpoint UVs and colors are
+copied to the new rows, and normals and tangents are invalidated.
+The method returns 1 on success and 0 on failure without editing the mesh.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
