@@ -1841,6 +1841,76 @@ CK_DLL_MFUN(model3d_weld_duplicate_vertices) {
         RETURN->v_int=compactMeshVertices(*m,representative,true);
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_dissolve_edge) {
+    RETURN->v_int=0;
+    try {
+        auto *p=modelState(SELF,API);
+        const auto mesh=GET_NEXT_INT(ARGS);
+        const auto first=GET_NEXT_INT(ARGS);
+        const auto last=GET_NEXT_INT(ARGS);
+        auto *m=editableMesh(p,mesh);
+        if(!m || first<0 || last<0 || first==last ||
+           static_cast<uint64_t>(first)>=m->mNumVertices ||
+           static_cast<uint64_t>(last)>=m->mNumVertices) return;
+        const auto missing=m->mNumFaces;
+        unsigned adjacent[]{missing,missing};
+        unsigned offsets[]{0,0};
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            const auto &face=m->mFaces[i];
+            for(unsigned j=0;j<face.mNumIndices;++j) {
+                const auto a=face.mIndices[j],b=face.mIndices[(j+1)%face.mNumIndices];
+                if(!((a==first && b==last) || (a==last && b==first))) continue;
+                const unsigned direction=a==first ? 0 : 1;
+                if(adjacent[direction]!=missing) return;
+                adjacent[direction]=i;
+                offsets[direction]=j;
+            }
+        }
+        if(adjacent[0]==missing || adjacent[1]==missing || adjacent[0]==adjacent[1]) return;
+        const auto &left=m->mFaces[adjacent[0]];
+        const auto &right=m->mFaces[adjacent[1]];
+        if(left.mNumIndices<3 || right.mNumIndices<3 ||
+           left.mNumIndices+right.mNumIndices>4098) return;
+        const auto count=left.mNumIndices+right.mNumIndices-2;
+        aiFace merged;
+        merged.mIndices=new unsigned[count];
+        merged.mNumIndices=count;
+        size_t cursor=0;
+        std::unordered_set<unsigned> seen;
+        for(unsigned side=0;side<2;++side) {
+            const auto &face=m->mFaces[adjacent[side]];
+            // Follow the existing winding, omitting the shared edge.
+            for(unsigned j=1;j<face.mNumIndices;++j) {
+                const auto vertex=face.mIndices[(offsets[side]+j)%face.mNumIndices];
+                if(vertex>=m->mNumVertices || !seen.emplace(vertex).second) return;
+                merged.mIndices[cursor++]=vertex;
+            }
+        }
+        size_t budget=20000000;
+        std::vector<unsigned> triangles;
+        if(!triangulatePolygon(*m,left,triangles,budget) ||
+           !triangulatePolygon(*m,right,triangles,budget) ||
+           !triangulatePolygon(*m,merged,triangles,budget)) return;
+
+        const auto replace=std::min(adjacent[0],adjacent[1]);
+        const auto remove=std::max(adjacent[0],adjacent[1]);
+        auto faces=std::make_unique<aiFace[]>(m->mNumFaces-1);
+        unsigned output=0,primitiveTypes=0;
+        for(unsigned i=0;i<m->mNumFaces;++i) {
+            if(i==remove) continue;
+            auto &source=i==replace ? merged : m->mFaces[i];
+            auto &face=faces[output++];
+            std::swap(face.mIndices,source.mIndices);
+            face.mNumIndices=source.mNumIndices;
+            primitiveTypes|=face.mNumIndices==3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+        }
+        delete[] m->mFaces;
+        m->mFaces=faces.release();
+        --m->mNumFaces;
+        m->mPrimitiveTypes=primitiveTypes;
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
     try {
@@ -3701,6 +3771,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int[]","sources");
     QUERY->add_mfun(QUERY,model3d_weld_duplicate_vertices,"int","weldDuplicateVertices");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_dissolve_edge,"int","dissolveEdge");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","firstVertex");
+    QUERY->add_arg(QUERY,"int","lastVertex");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");

@@ -159,6 +159,12 @@ vertices removed, or -1 on failure. Collapsed faces are removed, and a
 merge that would remove every face or leave a repeated corner in a
 surviving face fails without modifying the mesh.
 
+`dissolveEdge(mesh, firstVertex, lastVertex)` joins the two faces incident
+to an interior edge of a generated mesh. Their winding must be consistent
+and the combined boundary must be a simple planar polygon. The result
+replaces the earlier face and retains vertex indices and attributes.
+The method returns 1 on success and 0 on failure without editing the mesh.
+
 `triangulatedFaces(mesh)` returns the expected triangle count from face
 sizes, or -1 for unsupported topology or counts. Pass exactly three
 indices per expected triangle to `exportTriangulatedIndices`. It handles
