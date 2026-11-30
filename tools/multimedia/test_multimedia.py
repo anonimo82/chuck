@@ -19522,6 +19522,35 @@ check(!sculpted.sculptFrom(sculptSource,0,0,brushCenter,4.0,1.0,brushCenter,0) &
       !sculpted.sculptFrom(sculptSource,0,5,brushCenter,0.0,1.0,brushDirection,1) &&
       sculpted.vertexAt(0,0,2)==1.0);
 """, 10, path)
+        run("model", """
+Model3D base, refined, symmetrySource, symmetric, sculptLOD, sculptVolume, voxel;
+check(base.createMesh([0.0,0.0,0.0,2.0,0.0,0.0,2.0,2.0,0.0,0.0,2.0,0.0],[0,1,2,0,2,3]) &&
+      base.setUV(0,[0.0,0.0,1.0,0.0,1.0,1.0,0.0,1.0]));
+check(refined.refineSculptFrom(base,0,@(1.0,1.0,0.0),0.2,1.5,1) &&
+      refined.meshVertices(0)==5 && refined.faces(0)==4 && refined.edges(0)==8 &&
+      base.faces(0)==2);
+float refinedUV[10];
+check(refined.exportUV(0,refinedUV) && refinedUV[8]==0.5 && refinedUV[9]==0.5);
+check(refined.refineSculptFrom(base,0,@(0.0,0.0,0.0),0.2,1.5,1) &&
+      refined.meshVertices(0)==7 && refined.faces(0)==6 &&
+      !refined.refineSculptFrom(base,0,@(0.0,0.0,0.0),0.2,0.0,1) &&
+      refined.faces(0)==6);
+check(symmetrySource.createMesh([1.0,0.0,0.0,3.0,0.0,0.0,2.0,1.0,0.0],[0,1,2]) &&
+      symmetric.sculptSymmetricFrom(symmetrySource,0,5,@(3.0,0.0,0.0),2.0,0.25,
+                                   @(1.0,0.0,0.0),0,1,@(2.0,0.0,0.0)) &&
+      symmetric.vertexAt(0,0,0)==0.75 && symmetric.vertexAt(0,1,0)==3.25 &&
+      symmetric.vertexAt(0,2,0)==2.0 && symmetrySource.vertexAt(0,0,0)==1.0);
+check(!symmetric.sculptSymmetricFrom(symmetrySource,0,5,@(3.0,0.0,0.0),2.0,0.25,
+                                    @(1.0,0.0,0.0),0,8,@(2.0,0.0,0.0)) &&
+      symmetric.vertexAt(0,0,0)==0.75);
+check(sculptLOD.multiresFrom(base,0,1) &&
+      sculptLOD.sculptFrom(sculptLOD,0,0,@(1.0,1.0,0.0),0.3,0.25,@(0.0,0.0,1.0),0) &&
+      sculptLOD.faces(0)==8 && base.faces(0)==2);
+check(sculptVolume.createIcosphere(1.0,0) &&
+      sculptVolume.sculptFrom(sculptVolume,0,4,@(0.0,0.0,1.0),1.0,0.05,@(0.0,0.0,0.0),1) &&
+      voxel.remeshFrom(sculptVolume,0,0.37) && voxel.faces(0)>20 &&
+      3*voxel.faces(0)==2*voxel.edges(0) && sculptVolume.faces(0)==20);
+""", 8, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

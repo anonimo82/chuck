@@ -556,6 +556,24 @@ of its call. The snapshot retains topology, UVs, colors and material.
 Normals and tangents can be recalculated afterward. Failed calls
 preserve the destination.
 
+`refineSculptFrom(source, mesh, center, radius, edgeLength, passes)`
+triangulates a snapshot and splits edges longer than `edgeLength`
+that intersect the brush sphere. The split is shared by adjacent
+triangles and interpolates UVs and colors. Use one to eight passes,
+then apply a brush to the refined mesh. The edge length controls
+which edges split on each pass.
+
+`sculptSymmetricFrom` takes the same arguments as `sculptFrom`,
+followed by `axes` and `pivot`. Add bits 1 for X, 2 for Y and 4 for Z.
+The stroke center and direction reflect across the selected planes
+through the pivot. Where brushes overlap, the strongest one governs
+and equal influences are averaged.
+
+For a whole-mesh change in resolution, use `multiresFrom` before
+sculpting or `remeshFrom` to reconstruct a closed sculpted mesh
+on a voxel grid. The remesh uses the same limits described under
+Topology modifiers.
+
 ## Geometric distribution
 
 - `ModelIO.sampleBoxPlacements(minimum, maximum, seed, minimumDistance, positions)`

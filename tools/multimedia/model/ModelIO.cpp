@@ -1586,11 +1586,17 @@ std::unique_ptr<T[]> subdivideVertexData(const T *data,unsigned count,
         next[count+i]=data[edges[i][0]]*0.5f+data[edges[i][1]]*0.5f;
     return next;
 }
-bool rewriteTriangles(ModelState *p,t_CKINT mesh,bool subdivide) {
+struct LocalRefinement {
+    aiVector3t<double> center;
+    double radius,edgeLength;
+};
+
+bool rewriteTriangles(ModelState *p,t_CKINT mesh,bool subdivide,
+                      const LocalRefinement *region=nullptr) {
     auto *m=editableMesh(p,mesh);
     const auto count=triangulatedFaceCount(m);
     if(count<0 || (subdivide && (m->mNumBones || m->mNumAnimMeshes))) return false;
-    size_t faceCount=static_cast<size_t>(count)*(subdivide ? 4 : 1);
+    size_t faceCount=static_cast<size_t>(count)*(subdivide && !region ? 4 : 1);
     size_t sceneFaces=faceCount,sceneVertices=0;
     for(unsigned i=0;i<p->generated->mNumMeshes;++i) {
         auto *other=p->generated->mMeshes[i];
@@ -1605,8 +1611,22 @@ bool rewriteTriangles(ModelState *p,t_CKINT mesh,bool subdivide) {
     std::vector<MeshEdge> edges;
     if(subdivide) {
         std::unordered_map<uint64_t,unsigned> midpoints;
+        constexpr auto noSplit=std::numeric_limits<unsigned>::max();
         const auto midpoint=[&](unsigned a,unsigned b) {
             const auto lo=std::min(a,b),hi=std::max(a,b);
+            if(region) {
+                const auto point=[&](unsigned i) {
+                    const auto v=m->mVertices[i];
+                    return aiVector3t<double>(v.x,v.y,v.z);
+                };
+                const auto start=point(lo),direction=point(hi)-start;
+                const auto length=direction.SquareLength();
+                if(length<=region->edgeLength*region->edgeLength) return noSplit;
+                const auto offset=region->center-start;
+                const auto fraction=std::clamp((offset*direction)/length,0.0,1.0);
+                if((offset-direction*fraction).SquareLength()>region->radius*region->radius)
+                    return noSplit;
+            }
             const auto key=(uint64_t(lo)<<32)|hi;
             const auto index=vertices+static_cast<unsigned>(edges.size());
             const auto result=midpoints.try_emplace(key,index);
@@ -1618,11 +1638,31 @@ bool rewriteTriangles(ModelState *p,t_CKINT mesh,bool subdivide) {
         for(size_t i=0;i<triangles.size();i+=3) {
             const auto a=triangles[i],b=triangles[i+1],c=triangles[i+2];
             if(a==b || b==c || c==a) return false;
-            const auto ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+            const unsigned corners[]{a,b,c};
+            const unsigned split[]{midpoint(a,b),midpoint(b,c),midpoint(c,a)};
             if(sceneVertices+edges.size()>1000000) return false;
-            next.insert(next.end(),{a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca});
+            const unsigned splits=(split[0]!=noSplit)+(split[1]!=noSplit)+(split[2]!=noSplit);
+            if(splits==0) {
+                next.insert(next.end(),{a,b,c});
+            } else if(splits==3) {
+                const auto ab=split[0],bc=split[1],ca=split[2];
+                next.insert(next.end(),{a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca});
+            } else {
+                unsigned start=0;
+                while(split[start]==noSplit || (splits==2 && split[(start+1)%3]==noSplit))
+                    ++start;
+                const auto first=corners[start],nextCorner=corners[(start+1)%3];
+                const auto last=corners[(start+2)%3],mid=split[start];
+                if(splits==1) next.insert(next.end(),{first,mid,last,mid,nextCorner,last});
+                else {
+                    const auto other=split[(start+1)%3];
+                    next.insert(next.end(),{mid,nextCorner,other,first,mid,other,first,other,last});
+                }
+            }
+            if(region && sceneFaces-faceCount+next.size()/3>1000000) return false;
         }
         triangles.swap(next);
+        faceCount=triangles.size()/3;
     }
     auto faces=std::make_unique<aiFace[]>(faceCount);
     for(size_t i=0;i<faceCount;++i) {
@@ -4512,6 +4552,31 @@ CK_DLL_MFUN(model3d_wave_from) {
 
 enum class SculptMode { draw,smooth,flatten,crease,inflate,grab };
 
+CK_DLL_MFUN(model3d_refine_sculpt_from) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=modelState(SELF,API);
+        const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto index=GET_NEXT_INT(ARGS);
+        const auto center=GET_NEXT_VEC3(ARGS);
+        const auto radius=GET_NEXT_FLOAT(ARGS),edgeLength=GET_NEXT_FLOAT(ARGS);
+        const auto passes=GET_NEXT_INT(ARGS);
+        const LocalRefinement region{{center.x,center.y,center.z},radius,edgeLength};
+        if(!destination || !source || !validDeformPoint(region.center) ||
+           !coordinate(radius) || radius<=0 || !coordinate(edgeLength) || edgeLength<=0 ||
+           passes<1 || passes>8) return;
+        ModelState candidate;
+        if(!copyStaticMesh(candidate,*source,index,true)) return;
+        for(t_CKINT i=0;i<passes;++i) {
+            const auto previous=candidate.generated->mMeshes[0]->mNumVertices;
+            if(!rewriteTriangles(&candidate,0,true,&region)) return;
+            if(candidate.generated->mMeshes[0]->mNumVertices==previous) break;
+        }
+        *destination=std::move(candidate);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
 double sculptFalloff(double distance,double radius,t_CKINT profile) {
     const auto weight=std::max(0.0,1-distance/radius);
     if(profile==1) return weight*weight*(3-2*weight);
@@ -4519,7 +4584,8 @@ double sculptFalloff(double distance,double radius,t_CKINT profile) {
     return weight;
 }
 
-CK_DLL_MFUN(model3d_sculpt_from) {
+template<bool Symmetry>
+void sculptFrom(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
         auto *destination=modelState(SELF,API);
@@ -4544,6 +4610,26 @@ CK_DLL_MFUN(model3d_sculpt_from) {
            (strength<0 || strength>1)) return;
         if(mode==SculptMode::crease && strength<0) return;
 
+        struct Brush { ProjectionPoint center,direction; };
+        std::vector<Brush> brushes{{center,direction}};
+        if constexpr(Symmetry) {
+            const auto axes=GET_NEXT_INT(ARGS);
+            const auto reference=GET_NEXT_VEC3(ARGS);
+            const ProjectionPoint pivot(reference.x,reference.y,reference.z);
+            if(axes<0 || axes>7 || !validDeformPoint(pivot)) return;
+            for(unsigned mask=1;mask<=7;++mask) {
+                if((mask&axes)!=mask) continue;
+                Brush brush{center,direction};
+                for(unsigned axis=0;axis<3;++axis) {
+                    if(!(mask&(1u<<axis))) continue;
+                    brush.center[axis]=2*pivot[axis]-brush.center[axis];
+                    brush.direction[axis]=-brush.direction[axis];
+                }
+                if(!validDeformPoint(brush.center)) return;
+                brushes.push_back(brush);
+            }
+        }
+
         const auto *mesh=meshAt(source,index);
         if(!mesh || !mesh->mVertices || mesh->mNumVertices>1000000 ||
            mesh->mNumBones || mesh->mNumAnimMeshes) return;
@@ -4566,35 +4652,54 @@ CK_DLL_MFUN(model3d_sculpt_from) {
                 ++neighborCounts[b];
             }
         }
-        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
-            const auto delta=p-center;
-            const auto weight=sculptFalloff(delta.Length(),radius,profile);
-            if(weight==0 || strength==0) return true;
+        const auto displacement=[&](unsigned i,const ProjectionPoint &p,const Brush &brush,double weight) {
+            const auto delta=p-brush.center;
+            const auto &direction=brush.direction;
             const auto amount=weight*strength;
             switch(mode) {
                 case SculptMode::draw:
                 case SculptMode::grab:
-                    p+=direction*amount;
-                    break;
+                    return direction*amount;
                 case SculptMode::smooth:
-                    if(neighborCounts[i]) p+=(neighborSums[i]/double(neighborCounts[i])-p)*amount;
-                    break;
+                    return neighborCounts[i] ?
+                        (neighborSums[i]/double(neighborCounts[i])-p)*amount : ProjectionPoint{};
                 case SculptMode::flatten:
-                    p-=direction*((delta*direction)*amount);
-                    break;
+                    return direction*(-(delta*direction)*amount);
                 case SculptMode::crease: {
                     const auto tangent=delta-direction*(delta*direction);
                     const auto pinch=std::min(0.5,0.5*amount/radius);
-                    p-=direction*(amount*weight)+tangent*pinch;
-                    break;
+                    return -(direction*(amount*weight)+tangent*pinch);
                 }
                 case SculptMode::inflate:
-                    p+=projectionPoint(normals[i])*amount;
-                    break;
+                    return projectionPoint(normals[i])*amount;
             }
+            return ProjectionPoint{};
+        };
+        RETURN->v_int=deformStaticMesh(*destination,*source,index,[&](unsigned i,ProjectionPoint &p) {
+            double strongest=0;
+            unsigned ties=0;
+            ProjectionPoint offset;
+            for(const auto &brush:brushes) {
+                const auto weight=sculptFalloff((p-brush.center).Length(),radius,profile);
+                if(weight==0 || weight<strongest) continue;
+                if(weight>strongest) {
+                    strongest=weight;
+                    offset=ProjectionPoint{};
+                    ties=0;
+                }
+                offset+=displacement(i,p,brush,weight);
+                ++ties;
+            }
+            if(ties) p+=offset/double(ties);
             return true;
         });
     } catch(...) {}
+}
+CK_DLL_MFUN(model3d_sculpt_from) {
+    sculptFrom<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_sculpt_symmetric_from) {
+    sculptFrom<true>(SELF,ARGS,RETURN,API);
 }
 
 CK_DLL_MFUN(model3d_transform_mesh) {
@@ -6875,6 +6980,24 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float","strength");
     QUERY->add_arg(QUERY,"vec3","direction");
     QUERY->add_arg(QUERY,"int","falloff");
+    QUERY->add_mfun(QUERY,model3d_refine_sculpt_from,"int","refineSculptFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"vec3","center");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"float","edgeLength");
+    QUERY->add_arg(QUERY,"int","passes");
+    QUERY->add_mfun(QUERY,model3d_sculpt_symmetric_from,"int","sculptSymmetricFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","operation");
+    QUERY->add_arg(QUERY,"vec3","center");
+    QUERY->add_arg(QUERY,"float","radius");
+    QUERY->add_arg(QUERY,"float","strength");
+    QUERY->add_arg(QUERY,"vec3","direction");
+    QUERY->add_arg(QUERY,"int","falloff");
+    QUERY->add_arg(QUERY,"int","axes");
+    QUERY->add_arg(QUERY,"vec3","pivot");
     QUERY->add_mfun(QUERY,model3d_transform_mesh,"int","transformMesh");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","matrix");
