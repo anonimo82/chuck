@@ -1,6 +1,7 @@
 // Optional synchronous model I/O for ChucK.
 #include "chuck_dl.h"
 #include "../file_compat.h"
+#include "../media_noise.h"
 #include <assimp/Importer.hpp>
 #include <assimp/Exporter.hpp>
 #include <assimp/SceneCombiner.h>
@@ -4104,18 +4105,37 @@ CK_DLL_MFUN(model3d_weld_from) {
     } catch(...) {}
 }
 
-CK_DLL_MFUN(model3d_edge_split_from) {
+template<bool Explicit>
+void splitModelEdges(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
         auto *destination=modelState(SELF,API);
         const auto *source=modelState(GET_NEXT_OBJECT(ARGS),API);
         const auto index=GET_NEXT_INT(ARGS);
-        const auto angle=GET_NEXT_FLOAT(ARGS);
+        double angle=0;
+        Chuck_DL_Api::ArrayInt requested=nullptr;
+        if constexpr(Explicit) requested=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        else angle=GET_NEXT_FLOAT(ARGS);
         if(!destination || !source || !std::isfinite(angle) || angle<0 ||
            angle>std::acos(-1.0)) return;
         ModelState candidate;
         if(!copyStaticMesh(candidate,*source,index,true)) return;
         auto *mesh=candidate.generated->mMeshes[0];
+        const auto key=[](unsigned a,unsigned b) {
+            return (uint64_t(std::min(a,b))<<32)|std::max(a,b);
+        };
+        std::unordered_set<uint64_t> seams,found;
+        if constexpr(Explicit) {
+            if(!requested) return;
+            const auto count=API->object->array_int_size(requested);
+            if(count<0 || count>3000000 || count%2) return;
+            for(t_CKINT i=0;i<count;i+=2) {
+                const auto a=API->object->array_int_get_idx(requested,i);
+                const auto b=API->object->array_int_get_idx(requested,i+1);
+                if(a<0 || b<0 || a==b || a>=mesh->mNumVertices || b>=mesh->mNumVertices ||
+                   !seams.emplace(key(a,b)).second) return;
+            }
+        }
         std::vector<unsigned> offsets{0};
         std::vector<ProjectionPoint> normals;
         normals.reserve(mesh->mNumFaces);
@@ -4157,15 +4177,24 @@ CK_DLL_MFUN(model3d_edge_split_from) {
                 const auto from=offsets[i]+j,to=offsets[i]+next;
                 const auto entry=edges.emplace(MeshEdge{std::min(a,b),std::max(a,b)},
                     EdgeUse{i,a<b ? from : to,a<b ? to : from,false});
+                bool marked=false;
+                if constexpr(Explicit) {
+                    const auto edge=key(a,b);
+                    marked=seams.count(edge)!=0;
+                    if(marked) found.insert(edge);
+                }
                 if(entry.second) continue;
                 auto &other=entry.first->second;
                 if(other.seen || other.face==i) return;
                 other.seen=true;
-                if(normals[i]*normals[other.face]>=threshold-1e-12) {
+                if(Explicit ? !marked : normals[i]*normals[other.face]>=threshold-1e-12) {
                     parent[root(a<b ? from : to)]=root(other.from);
                     parent[root(a<b ? to : from)]=root(other.to);
                 }
             }
+        }
+        if constexpr(Explicit) {
+            if(found.size()!=seams.size()) return;
         }
         const auto missing=static_cast<unsigned>(parent.size());
         std::vector<unsigned> mapped(missing,missing),keep;
@@ -4191,6 +4220,12 @@ CK_DLL_MFUN(model3d_edge_split_from) {
         *destination=std::move(candidate);
         RETURN->v_int=1;
     } catch(...) {}
+}
+CK_DLL_MFUN(model3d_edge_split_from) {
+    splitModelEdges<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_uv_seams_from) {
+    splitModelEdges<true>(SELF,ARGS,RETURN,API);
 }
 
 CK_DLL_MFUN(model3d_multires_from) {
@@ -4266,6 +4301,68 @@ bool samplePlacements(t_CKINT count,t_CKINT seed,double separation,Draw draw,
 
 bool validDeformPoint(const ProjectionPoint &p) {
     return coordinate(p.x) && coordinate(p.y) && coordinate(p.z);
+}
+
+CK_DLL_SFUN(model_sample_texture_field) {
+    RETURN->v_float=std::numeric_limits<t_CKFLOAT>::quiet_NaN();
+    const auto kind=GET_NEXT_INT(ARGS);
+    const auto p=GET_NEXT_VEC3(ARGS);
+    const auto seed=static_cast<uint64_t>(GET_NEXT_INT(ARGS));
+    const auto parameter=GET_NEXT_FLOAT(ARGS);
+    if(kind<0 || kind>8 || !coordinate(p.x) || !coordinate(p.y) || !coordinate(p.z) ||
+       !coordinate(parameter) || (kind==3 && (parameter<0 || parameter>0.5)) ||
+       (kind==8 && (parameter<=0 || parameter>64))) return;
+    using namespace media_noise;
+    const auto x=static_cast<int64_t>(std::floor(p.x));
+    const auto y=static_cast<int64_t>(std::floor(p.y));
+    const auto z=static_cast<int64_t>(std::floor(p.z));
+    const auto turn=2*std::acos(-1.0);
+    double value=0;
+    switch(kind) {
+        case 0: value=perlin(p.x,p.y,p.z,seed); break;
+        case 1: {
+            double best=3;
+            for(int k=-2;k<=2;++k) for(int j=-2;j<=2;++j) for(int i=-2;i<=2;++i) {
+                const auto key=hash(x+i,y+j,z+k,seed);
+                const auto dx=(x+i)+media_noise::unit(key)-p.x;
+                const auto dy=(y+j)+media_noise::unit(mix(key))-p.y;
+                const auto dz=(z+k)+media_noise::unit(mix(mix(key)))-p.z;
+                best=std::min(best,dx*dx+dy*dy+dz*dz);
+            }
+            value=std::sqrt(best/3);
+            break;
+        }
+        case 2: value=0.5+0.5*std::sin(turn*std::remainder(p.x,1.0)+parameter); break;
+        case 3: {
+            const auto brickX=p.x+0.5*(y%2);
+            const auto u=brickX-std::floor(brickX),v=p.y-y;
+            value=std::min({u,1-u,v,1-v})>=parameter ? 1.0 : 0.0;
+            break;
+        }
+        case 4: value=std::abs((x+y+z)%2); break;
+        case 5: value=std::clamp(p.x,0.0,1.0); break;
+        case 6: value=media_noise::unit(hash(x,y,z,seed)); break;
+        case 7: value=0.5+0.5*std::sin(turn*p.x+std::cos(turn*p.y+std::sin(turn*p.z+parameter))); break;
+        case 8: {
+            double sum=0,mass=0;
+            for(int k=-1;k<=1;++k) for(int j=-1;j<=1;++j) for(int i=-1;i<=1;++i) {
+                const auto key=hash(x+i,y+j,z+k,seed);
+                const auto dx=x+i+media_noise::unit(key)-p.x;
+                const auto dy=y+j+media_noise::unit(mix(key))-p.y;
+                const auto dz=z+k+media_noise::unit(mix(mix(key)))-p.z;
+                const auto length=std::hypot(dx,dy,dz);
+                if(length>=1) continue;
+                const auto envelope=std::exp(-4*length*length)*(1-length);
+                const auto angle=turn*media_noise::unit(mix(key+1));
+                const auto phase=turn*media_noise::unit(mix(key+2));
+                sum+=envelope*std::cos(turn*parameter*(dx*std::cos(angle)+dy*std::sin(angle))+phase);
+                mass+=envelope;
+            }
+            value=mass>0 ? 0.5+0.5*sum/mass : 0.5;
+            break;
+        }
+    }
+    RETURN->v_float=std::clamp(value,0.0,1.0);
 }
 
 CK_DLL_SFUN(model_sample_box_placements) {
@@ -6529,6 +6626,11 @@ CK_DLL_MFUN(model3d_create_boxes) {
 CK_DLL_QUERY(ModelIO) {
     QUERY->setname(QUERY, "ModelIO");
     QUERY->begin_class(QUERY, "ModelIO", "Object");
+    QUERY->add_sfun(QUERY,model_sample_texture_field,"float","sampleTextureField");
+    QUERY->add_arg(QUERY,"int","kind");
+    QUERY->add_arg(QUERY,"vec3","position");
+    QUERY->add_arg(QUERY,"int","seed");
+    QUERY->add_arg(QUERY,"float","parameter");
     QUERY->add_sfun(QUERY,model_sample_box_placements,"int","sampleBoxPlacements");
     QUERY->add_arg(QUERY,"vec3","minimum");
     QUERY->add_arg(QUERY,"vec3","maximum");
@@ -6923,6 +7025,10 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"Model3D","source");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float","angle");
+    QUERY->add_mfun(QUERY,model3d_uv_seams_from,"int","uvSeamsFrom");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int[]","edges");
     QUERY->add_mfun(QUERY,model3d_multires_from,"int","multiresFrom");
     QUERY->add_arg(QUERY,"Model3D","source");
     QUERY->add_arg(QUERY,"int","mesh");
