@@ -574,6 +574,89 @@ sculpting or `remeshFrom` to reconstruct a closed sculpted mesh
 on a voxel grid. The remesh uses the same limits described under
 Topology modifiers.
 
+## Sculpt masks, texture painting, and weights
+
+`ModelSculptMask.ck` works with a protection array in vertex order.
+Zero applies the full stroke, one protects the vertex, and intermediate
+values attenuate it. `fromFaces` protects the vertices incident to a
+caller-supplied group of face indices. `invert` complements protection,
+`feather` blends it toward the original neighbors along mesh edges,
+and `sculpt` applies a masked `sculptFrom` stroke atomically.
+
+`ModelTexturePaint.ck` projects a caller-supplied triangle hit to
+texture pixels from the three barycentric weights and channel-zero UVs.
+`pixel` uses normalized UVs and flips V into image rows.
+`paint`, `clone`, and `sample` act on the nearest pixel through
+RasterIO. Paint and samples use normalized RGBA. Use the returned
+pixel coordinates with RasterIO brush strokes for multi-pixel tips.
+The edited texture remains a RasterImage until assigned to a material.
+Existing `setColors` and `exportColors` cover vertex colors directly.
+
+`ModelWeightPaint.ck` edits an existing generated skeleton.
+`paint` blends a chosen bone toward full influence per vertex,
+`blend` interpolates a dense target by per-vertex coverage, and
+`feather` smooths each bone channel over mesh edges. `transfer`
+takes one explicit source vertex index for each destination vertex.
+Source and destination skeletons use the same bone index order.
+The four largest influences are retained and normalized, with ties
+resolved by bone index. The existing pose and hierarchy are retained.
+
+## Texture fields, UV layout, and maps
+
+`ModelIO.sampleTextureField(kind, position, seed, parameter)` evaluates
+a scalar in [0,1] in 3D coordinates. Apply scale or other transformations
+to the coordinates in ChucK. Field kinds 0–8 are gradient Noise, Voronoi
+distance, Wave, Brick, Checker, Gradient, White Noise, Magic and Gabor.
+The Wave and Magic parameter is phase in radians; Brick takes a mortar
+width from 0 to 0.5, and Gabor takes a frequency from above zero to 64.
+The remaining fields use the seed where applicable.
+
+`ModelUVLayout.ck` projects UVs with planar (0), cylindrical (1),
+spherical (2), or dominant-axis cube atlas (3) coordinates. An empty
+frame array uses mesh-local coordinates; a row-major 3×4 matrix selects
+a caller-defined frame. Use the first 12 entries of
+`exportNodeWorldMatrix` to project a scene instance. `transformUV`
+applies a subsequent affine UV transform.
+
+Use a ChucK array of edge endpoint pairs to mark, inspect, or clear
+seams. `uvSeamsFrom` cuts the indexed fans along those edges in an
+independent snapshot. `ModelUVLayout.unwrap` stages the seam cut,
+an optional angular cut, projection, and packing. Supply explicit
+edges for guided layout, an angle with an empty edge list for automatic
+layout, or both for a hybrid layout. An angle of -1 skips the angular
+cut. `pack` maps disconnected indexed islands to padded atlas cells.
+Projection and packing are geometric approximations; choose seams and
+frames that suit the mesh.
+
+`ModelTextureMaps.ck` derives a tangent-space normal map from a raster
+height channel with `bump`, binds normal and ambient occlusion maps to
+ChuGL's existing PBR material with `bind`, and samples a raster channel
+at mesh UVs to deform a snapshot with `displace`. Displacement uses
+nearest-pixel sampling, a caller direction and signed strength.
+
+## ChuGL lighting and camera workflows
+
+Use the native point, directional and spot lights and `GScene.ambient`
+for scene lighting. `ModelSceneOptics.areaGrid` approximates a rectangular
+emitter with point lights. It returns a root that you can position in
+the scene, with total intensity divided over the grid.
+
+`ModelSceneOptics.perspective` computes vertical FOV from sensor height
+and focal length in matching units. `orthographic` sets the view height.
+Both configure near and far clip planes.
+
+`panorama` composes six square 90° raster views taken at the same
+position. Supply views in order +X, -X, +Y, -Y, +Z, -Z. Use +Y up on
+horizontal views, -Z up for the +Y view, and +Z up for the -Y view.
+The equirectangular result uses nearest-pixel sampling and faces +Z
+at the center. Render the source views with ChuGL.
+
+`depthOfField` applies a depth-driven raster aperture blur to a
+captured image. Supply one scene depth per pixel and a focus depth.
+The absolute distance from focus divided by spread controls the blur
+radius. This is a post-process approximation with a caller-supplied
+depth field.
+
 ## Geometric distribution
 
 - `ModelIO.sampleBoxPlacements(minimum, maximum, seed, minimumDistance, positions)`

@@ -19551,7 +19551,114 @@ check(sculptVolume.createIcosphere(1.0,0) &&
       voxel.remeshFrom(sculptVolume,0,0.37) && voxel.faces(0)>20 &&
       3*voxel.faces(0)==2*voxel.edges(0) && sculptVolume.faces(0)==20);
 """, 8, path)
-        run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
+        mask_source = HERE / "model" / "ModelSculptMask.ck"
+        (path / mask_source.name).write_bytes(mask_source.read_bytes())
+        run("model", """
+@import "./ModelSculptMask.ck";
+Model3D maskMesh, maskedStroke;
+check(maskMesh.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,1.0,1.0,0.0,0.0,1.0,0.0],[0,1,2,0,2,3]));
+float protection[4];
+check(ModelSculptMask.fromFaces(maskMesh,0,[0],protection) &&
+      protection[0]==1.0 && protection[2]==1.0 && protection[3]==0.0);
+check(!ModelSculptMask.fromFaces(maskMesh,0,[1,3],protection) && protection[3]==0.0);
+check(ModelSculptMask.invert(protection) && protection[0]==0.0 && protection[3]==1.0);
+check(ModelSculptMask.feather(maskMesh,0,protection,1.0) &&
+      Math.fabs(protection[0]-1.0/3.0)<0.0001 &&
+      protection[1]==0.0 && protection[3]==0.0);
+check(ModelSculptMask.sculpt(maskedStroke,maskMesh,0,[1.0,0.5,0.0,1.0],
+      0,@(0.0,0.0,0.0),2.0,2.0,@(0.0,0.0,1.0),0) &&
+      maskedStroke.vertexAt(0,0,2)==0.0 && maskedStroke.vertexAt(0,1,2)==0.5 &&
+      maskedStroke.vertexAt(0,2,2)>0.5 && maskedStroke.vertexAt(0,3,2)==0.0 &&
+      maskMesh.vertexAt(0,1,2)==0.0);
+check(!ModelSculptMask.sculpt(maskedStroke,maskMesh,0,[1.0,2.0,0.0,1.0],
+      0,@(0.0,0.0,0.0),2.0,2.0,@(0.0,0.0,1.0),0) &&
+      maskedStroke.vertexAt(0,1,2)==0.5);
+""", 7, path)
+        for name in ("ModelTexturePaint.ck", "ModelWeightPaint.ck"):
+            (path / name).write_bytes((HERE / "model" / name).read_bytes())
+        run("model", """
+@import "RasterIO";
+@import "./ModelTexturePaint.ck";
+@import "./ModelWeightPaint.ck";
+Model3D paintMesh, transferredSkin;
+check(paintMesh.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,1,2]) &&
+      paintMesh.setUV(0,[0.0,0.0,1.0,0.0,0.0,1.0]) &&
+      paintMesh.setColors(0,[1.0,0.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0,0.0,1.0,1.0]));
+float vertexColors[12];
+check(paintMesh.exportColors(0,vertexColors) && vertexColors[5]==1.0);
+RasterImage paintTexture;
+check(paintTexture.importPixels(2,2,[0,0,0,255,0,0,0,255,0,0,0,255,0,0,0,255]));
+ModelTexturePaint.pixel(paintMesh,0,0,@(0.0,1.0,0.0),paintTexture) => vec2 hit;
+check(hit.x==1.0 && hit.y==1.0 &&
+      ModelTexturePaint.pixel(paintMesh,0,1,@(0.0,1.0,0.0),paintTexture).x<0.0);
+check(ModelTexturePaint.paint(paintTexture,hit,@(1.0,0.0,0.0,1.0)) &&
+      ModelTexturePaint.sample(paintTexture,hit).x==1.0 &&
+      ModelTexturePaint.sample(paintTexture,@(0.0,0.0)).x==0.0);
+check(ModelTexturePaint.clone(paintTexture,@(0.0,0.0),paintTexture,hit,1.0) &&
+      ModelTexturePaint.sample(paintTexture,@(0.0,0.0)).x==1.0 &&
+      !ModelTexturePaint.paint(paintTexture,@(-1.0,0.0),@(0.0,1.0,0.0,1.0)));
+
+check(paintMesh.setSkin(0,2,[1.0,0.0,0.0,1.0,1.0,0.0]));
+float paintWeights[6];
+check(ModelWeightPaint.paint(paintMesh,0,1,[0.5,0.0,0.0]) &&
+      paintMesh.exportWeights(0,paintWeights) && paintWeights[0]==0.5 && paintWeights[1]==0.5);
+check(ModelWeightPaint.blend(paintMesh,0,[0.0,1.0,1.0,1.0,1.0,0.0],[0.0,1.0,0.0]) &&
+      paintMesh.exportWeights(0,paintWeights) && paintWeights[2]==0.5 && paintWeights[3]==0.5);
+check(ModelWeightPaint.feather(paintMesh,0,1.0) && paintMesh.exportWeights(0,paintWeights) &&
+      paintWeights[0]==0.75 && paintWeights[1]==0.25 && paintWeights[4]==0.5);
+check(transferredSkin.copyFrom(paintMesh) &&
+      ModelWeightPaint.transfer(transferredSkin,0,paintMesh,0,[2,1,0]) &&
+      transferredSkin.exportWeights(0,paintWeights) && paintWeights[0]==0.5 && paintWeights[4]==0.75);
+check(!ModelWeightPaint.transfer(transferredSkin,0,paintMesh,0,[2,1,3]) &&
+      transferredSkin.exportWeights(0,paintWeights) && paintWeights[4]==0.75);
+""", 12, path)
+        uv_source = HERE / "model" / "ModelUVLayout.ck"
+        (path / uv_source.name).write_bytes(uv_source.read_bytes())
+        run("model", """
+@import "./ModelUVLayout.ck";
+@(0.37,0.26,0.15) => vec3 position;
+0 => int validPatterns;
+for(0 => int kind; kind<9; kind++) {
+    ModelIO.sampleTextureField(kind,position,123,0.25) => float sample;
+    if(sample>=0.0 && sample<=1.0) validPatterns++;
+}
+check(validPatterns==9);
+check(ModelIO.sampleTextureField(0,position,123,0.0)==ModelIO.sampleTextureField(0,position,123,0.0) &&
+      ModelIO.sampleTextureField(1,position,123,0.0)!=ModelIO.sampleTextureField(1,position,124,0.0));
+check(ModelIO.sampleTextureField(2,@(0.25,0.0,0.0),0,0.0)==1.0 &&
+      ModelIO.sampleTextureField(3,@(0.0,0.5,0.0),0,0.1)==0.0 &&
+      ModelIO.sampleTextureField(3,@(0.5,0.5,0.0),0,0.1)==1.0);
+check(ModelIO.sampleTextureField(4,@(-0.1,0.0,0.0),0,0.0)==1.0 &&
+      ModelIO.sampleTextureField(5,@(0.25,0.0,0.0),0,0.0)==0.25);
+check(ModelIO.sampleTextureField(6,position,123,0.0)==ModelIO.sampleTextureField(6,@(0.9,0.9,0.9),123,0.0) &&
+      ModelIO.sampleTextureField(7,position,123,0.0)!=ModelIO.sampleTextureField(7,position,123,1.0) &&
+      ModelIO.sampleTextureField(8,position,123,1.0)!=ModelIO.sampleTextureField(8,position,123,2.0));
+
+Model3D atlas, cutAtlas;
+check(atlas.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,1.0,1.0,0.0,0.0,1.0,0.0],[0,1,2,0,2,3]) &&
+      cutAtlas.uvSeamsFrom(atlas,0,[0,2]) && cutAtlas.meshVertices(0)==6 &&
+      atlas.meshVertices(0)==4);
+float atlasUV[12], localFrame[0];
+check(ModelUVLayout.project(cutAtlas,0,0,localFrame) &&
+      cutAtlas.exportUV(0,atlasUV) && atlasUV[2]==1.0 &&
+      ModelUVLayout.pack(cutAtlas,0,0.1) && cutAtlas.exportUV(0,atlasUV) &&
+      atlasUV[0]<0.5 && atlasUV[6]>0.5);
+check(ModelUVLayout.project(cutAtlas,0,0,[1.0,0.0,0.0,2.0,0.0,1.0,0.0,3.0,0.0,0.0,1.0,0.0]) &&
+      cutAtlas.exportUV(0,atlasUV) && atlasUV[0]==2.0 && atlasUV[1]==3.0);
+check(ModelUVLayout.project(cutAtlas,0,1,localFrame) &&
+      ModelUVLayout.project(cutAtlas,0,2,localFrame) &&
+      ModelUVLayout.project(cutAtlas,0,3,localFrame) &&
+      cutAtlas.exportUV(0,atlasUV) && atlasUV[0]>=0.0 && atlasUV[0]<=1.0);
+check(!cutAtlas.uvSeamsFrom(atlas,0,[1,3]) && cutAtlas.meshVertices(0)==6 &&
+      !ModelUVLayout.pack(cutAtlas,0,0.5));
+check(ModelUVLayout.unwrap(cutAtlas,atlas,0,[0,2],pi/2.0,0,localFrame,0.1) &&
+      cutAtlas.meshVertices(0)==6 && cutAtlas.exportUV(0,atlasUV) && atlasUV[6]>0.5);
+""", 11, path)
+        run_chugl_probes(path, {
+            "chugl_model_polygon_test.ck": 10,
+            "chugl_model_texture_maps_test.ck": 4,
+            "chugl_model_scene_optics_test.ck": 6,
+        })
 
 
 if __name__ == "__main__":
