@@ -527,7 +527,8 @@ bool triangleBuffers(const aiMesh &mesh,t_CKINT count,std::vector<unsigned> &tri
     }
     return true;
 }
-std::unique_ptr<aiVector3D[]> smoothMeshNormals(const aiMesh *mesh,bool allowWarpedQuads=false) {
+std::unique_ptr<aiVector3D[]> smoothMeshNormals(const aiMesh *mesh,bool allowWarpedQuads=false,
+                                             int weighting=0) {
     const auto count=triangulatedFaceCount(mesh);
     if(count<0) return {};
     std::vector<unsigned> triangles;
@@ -540,7 +541,17 @@ std::unique_ptr<aiVector3D[]> smoothMeshNormals(const aiMesh *mesh,bool allowWar
         const Vector u(double(y.x)-x.x,double(y.y)-x.y,double(y.z)-x.z);
         const Vector v(double(z.x)-x.x,double(z.y)-x.y,double(z.z)-x.z);
         const auto normal=u^v;
-        for(unsigned index:{a,b,c}) sums[index]+=normal;
+        if(weighting==0) {
+            for(unsigned index:{a,b,c}) sums[index]+=normal;
+        } else {
+            const auto magnitude=normal.Length();
+            if(magnitude==0) continue;
+            const double dots[]{u*v,(-u)*(v-u),(-v)*(u-v)};
+            const unsigned indices[]{a,b,c};
+            const auto basis=weighting==1 ? normal/magnitude : normal;
+            for(unsigned corner=0;corner<3;++corner)
+                sums[indices[corner]]+=basis*std::atan2(magnitude,dots[corner]);
+        }
     }
     auto result=std::make_unique<aiVector3D[]>(mesh->mNumVertices);
     for(unsigned i=0;i<mesh->mNumVertices;++i) {
@@ -4363,14 +4374,23 @@ CK_DLL_MFUN(model3d_export_transformed_vertices) {
         RETURN->v_int=1;
     } catch(...) {}
 }
-CK_DLL_MFUN(model3d_compute_normals) {
+template<bool Weighted>
+void computeModelNormals(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=0;
     try {
         auto *m=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
-        auto next=smoothMeshNormals(m);
+        const auto weighting=Weighted ? GET_NEXT_INT(ARGS) : 0;
+        if(weighting<0 || weighting>2) return;
+        auto next=smoothMeshNormals(m,false,static_cast<int>(weighting));
         if(!next) return;
         invalidateNormals(m); m->mNormals=next.release(); RETURN->v_int=1;
     } catch(...) {}
+}
+CK_DLL_MFUN(model3d_compute_normals) {
+    computeModelNormals<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_compute_weighted_normals) {
+    computeModelNormals<true>(SELF,ARGS,RETURN,API);
 }
 template<bool readOption>
 void exportComputedNormals(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
@@ -4416,6 +4436,16 @@ CK_DLL_MFUN(model3d_export_normals) {
     }
     RETURN->v_int=1;
 }
+void invalidateTangents(aiMesh *mesh) {
+    delete[] mesh->mTangents; mesh->mTangents=nullptr;
+    delete[] mesh->mBitangents; mesh->mBitangents=nullptr;
+}
+void replaceUV(aiMesh *mesh,std::unique_ptr<aiVector3D[]> next) {
+    replaceVertexData(mesh->mTextureCoords[0],std::move(next));
+    mesh->mNumUVComponents[0]=2;
+    invalidateTangents(mesh);
+}
+
 CK_DLL_MFUN(model3d_set_uv) {
     RETURN->v_int=0;
     try {
@@ -4429,9 +4459,128 @@ CK_DLL_MFUN(model3d_set_uv) {
             if(!coordinate(u)||!coordinate(v)) return;
             next[i]=aiVector3D(u,v,0);
         }
-        delete[] m->mTextureCoords[0]; m->mTextureCoords[0]=next.release(); m->mNumUVComponents[0]=2;
-        delete[] m->mTangents; m->mTangents=nullptr;
-        delete[] m->mBitangents; m->mBitangents=nullptr;
+        replaceUV(m,std::move(next));
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_transform_uv) {
+    RETURN->v_int=0;
+    try {
+        auto *mesh=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!mesh || !mesh->HasTextureCoords(0) || mesh->mNumUVComponents[0]!=2 ||
+           !input || API->object->array_float_size(input)!=6) return;
+        double matrix[6];
+        for(unsigned i=0;i<6;++i) {
+            matrix[i]=API->object->array_float_get_idx(input,i);
+            if(!coordinate(matrix[i])) return;
+        }
+        auto next=std::make_unique<aiVector3D[]>(mesh->mNumVertices);
+        for(unsigned i=0;i<mesh->mNumVertices;++i) {
+            const auto uv=mesh->mTextureCoords[0][i];
+            const auto u=matrix[0]*uv.x+matrix[1]*uv.y+matrix[2];
+            const auto v=matrix[3]*uv.x+matrix[4]*uv.y+matrix[5];
+            if(!coordinate(u) || !coordinate(v)) return;
+            next[i]=aiVector3D(u,v,0);
+        }
+        replaceUV(mesh,std::move(next));
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(model3d_transfer_attributes) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        const auto *sourceState=modelState(GET_NEXT_OBJECT(ARGS),API);
+        const auto *source=meshAt(sourceState,GET_NEXT_INT(ARGS));
+        const auto channels=GET_NEXT_INT(ARGS);
+        const auto maxDistance=GET_NEXT_FLOAT(ARGS);
+        if(!destination || !source || !destination->mVertices ||
+           channels<1 || channels>7 || !coordinate(maxDistance) || maxDistance<0 ||
+           ((channels&1) && (!source->HasTextureCoords(0) || source->mNumUVComponents[0]!=2)) ||
+           ((channels&2) && !source->HasVertexColors(0)) ||
+           ((channels&4) && !source->HasNormals())) return;
+        const auto count=triangulatedFaceCount(source);
+        if(count<1 || static_cast<uint64_t>(count)*destination->mNumVertices>8000000) return;
+        std::vector<unsigned> indices;
+        if(!triangleBuffers(*source,count,indices,true)) return;
+        struct Triangle {
+            ProjectionTriangle geometry;
+            std::array<unsigned,3> vertices;
+        };
+        std::vector<Triangle> triangles;
+        triangles.reserve(count);
+        for(size_t i=0;i<indices.size();i+=3) {
+            const auto a=projectionPoint(source->mVertices[indices[i]]);
+            const auto b=projectionPoint(source->mVertices[indices[i+1]]);
+            const auto c=projectionPoint(source->mVertices[indices[i+2]]);
+            const auto normal=(b-a)^(c-a);
+            const auto area=normal.SquareLength();
+            if(std::isfinite(area) && area>0)
+                triangles.push_back({{a,b,c,normal,area},{indices[i],indices[i+1],indices[i+2]}});
+        }
+        if(triangles.empty()) return;
+        std::unique_ptr<aiVector3D[]> uv,normals;
+        std::unique_ptr<aiColor4D[]> colors;
+        const auto vertices=destination->mNumVertices;
+        if(channels&1) uv=std::make_unique<aiVector3D[]>(vertices);
+        if(channels&2) colors=std::make_unique<aiColor4D[]>(vertices);
+        if(channels&4) normals=std::make_unique<aiVector3D[]>(vertices);
+        for(unsigned i=0;i<vertices;++i) {
+            const auto vertex=projectionPoint(destination->mVertices[i]);
+            double distance=std::numeric_limits<double>::infinity();
+            const Triangle *best=nullptr;
+            ProjectionPoint point;
+            for(const auto &tri:triangles) {
+                const auto projected=tri.geometry.closest(vertex);
+                const auto next=(projected-vertex).SquareLength();
+                if(next<distance) {
+                    distance=next;
+                    best=&tri;
+                    point=projected;
+                }
+            }
+            if(!best || distance>maxDistance*maxDistance) return;
+            const auto &g=best->geometry;
+            const auto v=std::clamp((((point-g.a)^(g.c-g.a))*g.normal)/g.normalSquared,0.0,1.0);
+            const auto w=std::clamp((((g.b-g.a)^(point-g.a))*g.normal)/g.normalSquared,0.0,1.0-v);
+            const double weights[]{1-v-w,v,w};
+            const auto sampleVector=[&](const aiVector3D *data) {
+                ProjectionPoint value;
+                for(unsigned j=0;j<3;++j) value+=projectionPoint(data[best->vertices[j]])*weights[j];
+                return value;
+            };
+            if(uv) {
+                const auto value=sampleVector(source->mTextureCoords[0]);
+                if(!coordinate(value.x) || !coordinate(value.y)) return;
+                uv[i]=aiVector3D(value.x,value.y,0);
+            }
+            if(colors) {
+                double values[4]{};
+                for(unsigned j=0;j<3;++j) {
+                    const auto color=source->mColors[0][best->vertices[j]];
+                    const double parts[]{color.r,color.g,color.b,color.a};
+                    for(unsigned k=0;k<4;++k) {
+                        if(!unit(parts[k])) return;
+                        values[k]+=parts[k]*weights[j];
+                    }
+                }
+                colors[i]=aiColor4D(values[0],values[1],values[2],values[3]);
+            }
+            if(normals) {
+                const auto value=sampleVector(source->mNormals);
+                const auto length=value.Length();
+                if(!std::isfinite(length) || length==0) return;
+                normals[i]=aiVector3D(value.x/length,value.y/length,value.z/length);
+            }
+        }
+        if(uv) replaceUV(destination,std::move(uv));
+        if(colors) replaceVertexData(destination->mColors[0],std::move(colors));
+        if(normals) {
+            replaceVertexData(destination->mNormals,std::move(normals));
+            invalidateTangents(destination);
+        }
         RETURN->v_int=1;
     } catch(...) {}
 }
@@ -4687,29 +4836,39 @@ CK_DLL_MFUN(model3d_export_colors) {
     }
     RETURN->v_int=1;
 }
+bool readSkinWeights(const aiMesh &mesh,t_CKINT count,Chuck_DL_Api::ArrayFloat input,
+                     CK_DL_API API,std::vector<std::vector<aiVertexWeight>> &weights) {
+    if(count<1 || count>64 || !input ||
+       static_cast<uint64_t>(mesh.mNumVertices)*count>16000000 ||
+       API->object->array_float_size(input)!=static_cast<int64_t>(mesh.mNumVertices)*count)
+        return false;
+    weights.resize(count);
+    for(unsigned i=0;i<mesh.mNumVertices;++i) {
+        double sum=0,values[64];
+        int nonzero=0;
+        for(int j=0;j<count;++j) {
+            const auto value=API->object->array_float_get_idx(input,static_cast<int64_t>(i)*count+j);
+            if(!unit(value)) return false;
+            values[j]=value;
+            sum+=value;
+            if(value>0) ++nonzero;
+        }
+        if(sum<=0 || nonzero>4) return false;
+        for(int j=0;j<count;++j)
+            if(values[j]>0) weights[j].emplace_back(i,static_cast<ai_real>(values[j]/sum));
+    }
+    return true;
+}
+
 // Minimal flat bind-pose skeleton: identity child nodes, identity inverse bind matrices.
-// One assignment per mesh, dense vertex-major input, at most four nonzero influences.
 CK_DLL_MFUN(model3d_set_skin) {
     RETURN->v_int=0;
     try {
         auto *p=modelState(SELF,API); auto mesh=GET_NEXT_INT(ARGS),count=GET_NEXT_INT(ARGS);
-        auto a=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
         auto *m=editableMesh(p,mesh);
-        if(!m||m->HasBones()||count<1||count>64||!a||
-           static_cast<uint64_t>(m->mNumVertices)*count>16000000||
-           API->object->array_float_size(a)!=static_cast<int64_t>(m->mNumVertices)*count) return;
-        std::vector<std::vector<aiVertexWeight>> weights(count);
-        for(unsigned i=0;i<m->mNumVertices;++i) {
-            double sum=0,values[64]; int nonzero=0;
-            for(int j=0;j<count;++j) {
-                double v=API->object->array_float_get_idx(a,static_cast<int64_t>(i)*count+j);
-                if(!unit(v)) return;
-                values[j]=v; sum+=v; if(v>0) ++nonzero;
-            }
-            if(sum<=0||nonzero>4) return;
-            for(int j=0;j<count;++j) if(values[j]>0)
-                weights[j].emplace_back(i,static_cast<ai_real>(values[j]/sum));
-        }
+        std::vector<std::vector<aiVertexWeight>> weights;
+        if(!m || m->HasBones() || !readSkinWeights(*m,count,input,API,weights)) return;
         auto *root=p->generated->mRootNode;
         std::vector<std::unique_ptr<aiBone>> bones;
         std::vector<std::unique_ptr<aiNode>> nodes;
@@ -4732,6 +4891,28 @@ CK_DLL_MFUN(model3d_set_skin) {
         }
         delete[] root->mChildren; root->mChildren=childList.release(); root->mNumChildren+=count;
         m->mBones=boneList.release(); m->mNumBones=count;
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(model3d_set_skin_weights) {
+    RETURN->v_int=0;
+    try {
+        auto *mesh=editableMesh(modelState(SELF,API),GET_NEXT_INT(ARGS));
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        std::vector<std::vector<aiVertexWeight>> weights;
+        if(!mesh || !mesh->HasBones() || !readSkinWeights(*mesh,mesh->mNumBones,input,API,weights)) return;
+        std::vector<std::unique_ptr<aiVertexWeight[]>> next(weights.size());
+        for(size_t i=0;i<weights.size();++i) {
+            if(!mesh->mBones[i]) return;
+            if(weights[i].empty()) continue;
+            next[i]=std::make_unique<aiVertexWeight[]>(weights[i].size());
+            std::copy(weights[i].begin(),weights[i].end(),next[i].get());
+        }
+        for(size_t i=0;i<weights.size();++i) {
+            auto *bone=mesh->mBones[i];
+            replaceVertexData(bone->mWeights,std::move(next[i]));
+            bone->mNumWeights=weights[i].size();
+        }
         RETURN->v_int=1;
     } catch(...) {}
 }
@@ -6418,6 +6599,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"float[]","vertices");
     QUERY->add_mfun(QUERY,model3d_compute_normals,"int","computeNormals");
     QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_mfun(QUERY,model3d_compute_weighted_normals,"int","computeWeightedNormals");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","weighting");
     QUERY->add_mfun(QUERY,model3d_export_computed_normals,"int","exportComputedNormals");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","normals");
@@ -6436,6 +6620,15 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_export_uv,"int","exportUV");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","uv");
+    QUERY->add_mfun(QUERY,model3d_transform_uv,"int","transformUV");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float[]","matrix");
+    QUERY->add_mfun(QUERY,model3d_transfer_attributes,"int","transferAttributes");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"Model3D","source");
+    QUERY->add_arg(QUERY,"int","sourceMesh");
+    QUERY->add_arg(QUERY,"int","channels");
+    QUERY->add_arg(QUERY,"float","maximumDistance");
     QUERY->add_mfun(QUERY,model3d_material,"int","addMaterial");
     QUERY->add_arg(QUERY,"string","name");
     QUERY->add_arg(QUERY,"float","red");
@@ -6479,6 +6672,9 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_mfun(QUERY,model3d_bones,"int","bones");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_mfun(QUERY,model3d_export_weights,"int","exportWeights");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"float[]","weights");
+    QUERY->add_mfun(QUERY,model3d_set_skin_weights,"int","setSkinWeights");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","weights");
     QUERY->add_mfun(QUERY,model3d_node_count,"int","nodes");

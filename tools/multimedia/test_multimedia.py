@@ -19349,7 +19349,52 @@ check(detail.multiresFrom(repeatSource,0,2) &&
       detail.meshVertices(0)==15 && detail.faces(0)==16 && repeatSource.faces(0)==1);
 check(!detail.multiresFrom(repeatSource,0,9) && detail.faces(0)==16 &&
       detail.multiresFrom(repeatSource,0,0) && detail.meshVertices(0)==3 && detail.hasNormals(0));
-""", 61, path)
+Model3D weightedMesh;
+float weightedNormals[12];
+check(weightedMesh.createMesh([0.0,0.0,0.0,2.0,0.0,0.0,0.0,2.0,0.0,0.0,0.0,0.5],
+                              [0,1,2,1,0,3]) &&
+      weightedMesh.computeWeightedNormals(0,0) && weightedMesh.exportNormals(0,weightedNormals) &&
+      Math.fabs(weightedNormals[2]-4.0*weightedNormals[1])<0.0001);
+check(weightedMesh.computeWeightedNormals(0,1) && weightedMesh.exportNormals(0,weightedNormals) &&
+      Math.fabs(weightedNormals[1]-weightedNormals[2])<0.0001);
+check(weightedMesh.computeWeightedNormals(0,2) && !weightedMesh.computeWeightedNormals(0,3) &&
+      weightedMesh.exportNormals(0,weightedNormals) &&
+      Math.fabs(weightedNormals[2]-4.0*weightedNormals[1])<0.0001);
+
+Model3D attributeSource, attributeTarget;
+check(attributeSource.createMesh([0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0],[0,1,2]) &&
+      attributeSource.setUV(0,[0.0,0.0,1.0,0.0,0.0,1.0]) &&
+      attributeSource.setColors(0,[1.0,0.0,0.0,1.0,0.0,1.0,0.0,1.0,0.0,0.0,1.0,1.0]) &&
+      attributeSource.computeNormals(0));
+check(attributeTarget.createMesh([0.25,0.25,0.5,0.5,0.25,0.5,0.25,0.5,0.5],[0,1,2]) &&
+      attributeTarget.transferAttributes(0,attributeSource,0,7,0.5));
+float copiedUV[6], copiedRGB[12], copiedNormals[9];
+check(attributeTarget.exportUV(0,copiedUV) && copiedUV[0]==0.25 && copiedUV[1]==0.25 &&
+      attributeTarget.exportColors(0,copiedRGB) && copiedRGB[0]==0.5 &&
+      copiedRGB[1]==0.25 && copiedRGB[2]==0.25 &&
+      attributeTarget.exportNormals(0,copiedNormals) && copiedNormals[2]==1.0 &&
+      attributeTarget.vertexAt(0,0,2)==0.5);
+check(!attributeTarget.transferAttributes(0,attributeSource,0,7,0.49) &&
+      !attributeTarget.transferAttributes(0,weightedMesh,0,1,2.0) &&
+      attributeTarget.exportUV(0,copiedUV) && copiedUV[0]==0.25);
+check(attributeTarget.transformUV(0,[2.0,0.0,0.125,0.0,-1.0,0.75]) &&
+      attributeTarget.exportUV(0,copiedUV) && copiedUV[0]==0.625 && copiedUV[1]==0.5 &&
+      attributeTarget.hasNormals(0));
+check(!attributeTarget.transformUV(0,[1.0,0.0]) &&
+      attributeTarget.exportUV(0,copiedUV) && copiedUV[0]==0.625);
+
+check(attributeSource.setSkin(0,2,[1.0,0.0,0.0,1.0,0.5,0.5]) &&
+      attributeSource.setBonePose(0,1,0.0,2.0,0.0,0.0,0.0,0.0));
+float editedWeights[6], editedPose[9];
+check(attributeSource.setSkinWeights(0,[0.25,0.75,0.0,1.0,0.5,0.5]) &&
+      attributeSource.exportWeights(0,editedWeights) && editedWeights[1]==0.75 &&
+      attributeSource.exportPosedVertices(0,editedPose) && editedPose[1]==1.5);
+check(!attributeSource.setSkinWeights(0,[0.0,0.0,0.0,1.0,0.5,0.5]) &&
+      attributeSource.exportWeights(0,editedWeights) && editedWeights[1]==0.75 &&
+      attributeSource.setSkinWeights(0,[1.0,0.0,1.0,0.0,1.0,0.0]) &&
+      attributeSource.bones(0)==2 && attributeSource.exportPosedVertices(0,editedPose) &&
+      editedPose[1]==0.0);
+""", 73, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 
