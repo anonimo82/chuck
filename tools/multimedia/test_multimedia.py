@@ -18844,7 +18844,27 @@ check(bisected.exportUV(0,bisectUV) && bisectUV[8]==0.5 &&
       bisectUV[10]==0.5 && bisectUV[12]==0.5 && bisected.exportTriangulatedIndices(0,cutIndices));
 check(bisected.bisectPlane(0,planeOrigin,planeNormal)==0 &&
       bisected.sectionPlane(0,planeOrigin,planeNormal,countOnly)==2 && bisected.faces(0)==4);
-""", 119, path)
+Model3D geometryCut, largeCutter, smallCutter;
+check(geometryCut.createPolygonMesh(square,[3,3],[0,1,2,0,2,3]) &&
+      largeCutter.createPolygonMesh([1.0,-1.0,-1.0,1.0,3.0,-1.0,1.0,3.0,1.0,1.0,-1.0,1.0],
+        [4],[0,1,2,3]) &&
+      smallCutter.createPolygonMesh([1.0,0.5,-1.0,1.0,1.5,-1.0,1.0,1.5,1.0,1.0,0.5,1.0],
+        [4],[0,1,2,3]));
+check(geometryCut.intersectCutter(0,smallCutter,0,0,countOnly)==2 &&
+      geometryCut.intersectCutter(0,smallCutter,0,0,cutSegments)==2 &&
+      geometryCut.faces(0)==2);
+check(Math.min(cutSegments[1],cutSegments[4])==0.5 &&
+      Math.max(cutSegments[7],cutSegments[10])==1.5 &&
+      cutSegments[0]==1.0 && cutSegments[9]==1.0);
+check(geometryCut.cutWithGeometry(0,smallCutter,0,0)==-1 &&
+      geometryCut.cutWithGeometry(0,largeCutter,0,1)==-1 &&
+      geometryCut.cutWithGeometry(0,geometryCut,0,0)==-1 &&
+      geometryCut.faces(0)==2 && geometryCut.meshVertices(0)==4);
+check(geometryCut.cutWithGeometry(0,largeCutter,0,0)==2 &&
+      geometryCut.meshVertices(0)==7 && geometryCut.faces(0)==4 &&
+      geometryCut.intersectCutter(0,largeCutter,0,0,countOnly)==2 &&
+      largeCutter.faces(0)==1 && largeCutter.meshVertices(0)==4);
+""", 124, path)
         run_chugl_probes(path, {"chugl_model_polygon_test.ck": 10})
 
 

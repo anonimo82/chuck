@@ -2125,23 +2125,80 @@ struct PlaneCut {
         return aiVector3D(p.x,p.y,p.z);
     }
 };
-bool preparePlaneCut(PlaneCut &cut,const t_CKVEC3 &origin,const t_CKVEC3 &normal,
+bool preparePlaneCut(PlaneCut &cut,const ProjectionPoint &origin,const ProjectionPoint &normal,
                      std::vector<unsigned> &triangles) {
     if(!coordinate(origin.x) || !coordinate(origin.y) || !coordinate(origin.z) ||
        !coordinate(normal.x) || !coordinate(normal.y) || !coordinate(normal.z)) return false;
     const auto length=std::hypot(normal.x,normal.y,normal.z);
     if(length==0) return false;
     const ProjectionPoint unit(normal.x/length,normal.y/length,normal.z/length);
-    const ProjectionPoint point(origin.x,origin.y,origin.z);
     const auto count=triangulatedFaceCount(&cut.mesh);
     if(count<0 || !triangleBuffers(cut.mesh,count,triangles,true)) return false;
     cut.distances.reserve(cut.mesh.mNumVertices);
     for(unsigned i=0;i<cut.mesh.mNumVertices;++i) {
-        const auto distance=(projectionPoint(cut.mesh.mVertices[i])-point)*unit;
+        const auto distance=(projectionPoint(cut.mesh.mVertices[i])-origin)*unit;
         if(!std::isfinite(distance)) return false;
         cut.distances.push_back(std::abs(distance)<=1e-6 ? 0 : distance);
     }
     return true;
+}
+struct PlanarCutter {
+    ProjectionPoint origin,normal;
+    std::vector<ProjectionPoint> boundary,inward;
+
+    bool load(const aiMesh *mesh,t_CKINT index) {
+        if(!mesh || index<0 || static_cast<uint64_t>(index)>=mesh->mNumFaces) return false;
+        const auto &face=mesh->mFaces[index];
+        if(face.mNumIndices<3 || face.mNumIndices>64) return false;
+        for(unsigned i=0;i<face.mNumIndices;++i) {
+            if(face.mIndices[i]>=mesh->mNumVertices) return false;
+            boundary.push_back(projectionPoint(mesh->mVertices[face.mIndices[i]]));
+        }
+        size_t budget=20000000;
+        std::vector<unsigned> triangles;
+        if(!triangulatePolygon(*mesh,face,triangles,budget)) return false;
+        origin=projectionPoint(mesh->mVertices[triangles[0]]);
+        normal=(projectionPoint(mesh->mVertices[triangles[1]])-origin)^
+               (projectionPoint(mesh->mVertices[triangles[2]])-origin);
+        normal/=std::hypot(normal.x,normal.y,normal.z);
+        for(size_t i=0;i<boundary.size();++i) {
+            auto edge=boundary[(i+1)%boundary.size()]-boundary[i];
+            edge/=std::hypot(edge.x,edge.y,edge.z);
+            inward.push_back(normal^edge);
+            for(const auto &point:boundary)
+                if((point-boundary[i])*inward.back()<-1e-6) return false;
+        }
+        return true;
+    }
+
+    bool contains(const ProjectionPoint &point) const {
+        for(size_t i=0;i<boundary.size();++i)
+            if((point-boundary[i])*inward[i]<-1e-6) return false;
+        return true;
+    }
+
+    bool clip(ProjectionPoint &a,ProjectionPoint &b) const {
+        double begin=0,end=1;
+        for(size_t i=0;i<boundary.size();++i) {
+            const auto first=(a-boundary[i])*inward[i];
+            const auto last=(b-boundary[i])*inward[i];
+            if(first<0 && last<0) return false;
+            if(first<0) begin=std::max(begin,first/(first-last));
+            if(last<0) end=std::min(end,first/(first-last));
+            if(begin>=end) return false;
+        }
+        const auto direction=b-a;
+        b=a+direction*end;
+        a+=direction*begin;
+        return (b-a).SquareLength()>0;
+    }
+};
+bool readPlanarCutter(PlanarCutter &cutter,const aiMesh *target,void *&ARGS,CK_DL_API API) {
+    auto *object=GET_NEXT_OBJECT(ARGS);
+    const auto mesh=GET_NEXT_INT(ARGS);
+    const auto face=GET_NEXT_INT(ARGS);
+    const auto *surface=object ? meshAt(modelState(object,API),mesh) : nullptr;
+    return surface!=target && cutter.load(surface,face);
 }
 bool crossesPlane(double a,double b) {
     return (a<0 && b>0) || (b<0 && a>0);
@@ -2160,18 +2217,27 @@ std::unique_ptr<T[]> cutVertexData(const T *data,unsigned count,
     return next;
 }
 }
-CK_DLL_MFUN(model3d_section_plane) {
+template<bool useCutter>
+void sectionGeometry(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=-1;
     try {
         const auto *m=meshAt(modelState(SELF,API),GET_NEXT_INT(ARGS));
-        const auto origin=GET_NEXT_VEC3(ARGS);
-        const auto normal=GET_NEXT_VEC3(ARGS);
+        if(!m) return;
+        PlanarCutter cutter;
+        if constexpr(useCutter) {
+            if(!readPlanarCutter(cutter,m,ARGS,API)) return;
+        } else {
+            const auto origin=GET_NEXT_VEC3(ARGS);
+            const auto normal=GET_NEXT_VEC3(ARGS);
+            cutter.origin={origin.x,origin.y,origin.z};
+            cutter.normal={normal.x,normal.y,normal.z};
+        }
         auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
-        if(!m || !output) return;
+        if(!output) return;
         PlaneCut cut{*m};
         std::vector<unsigned> triangles;
-        if(!preparePlaneCut(cut,origin,normal,triangles)) return;
-        std::vector<MeshEdge> segments;
+        if(!preparePlaneCut(cut,cutter.origin,cutter.normal,triangles)) return;
+        std::vector<std::array<ProjectionPoint,2>> segments;
         std::unordered_set<uint64_t> seen;
         for(size_t i=0;i<triangles.size();i+=3) {
             if(cut.distances[triangles[i]]==0 && cut.distances[triangles[i+1]]==0 &&
@@ -2186,17 +2252,17 @@ CK_DLL_MFUN(model3d_section_plane) {
             }
             if(count!=2 || points[0]==points[1]) continue;
             const auto lo=std::min(points[0],points[1]),hi=std::max(points[0],points[1]);
-            if(seen.emplace((uint64_t(lo)<<32)|hi).second &&
-               (cut.point(lo)-cut.point(hi)).SquareLength()>0)
-                segments.push_back({lo,hi});
+            if(!seen.emplace((uint64_t(lo)<<32)|hi).second) continue;
+            auto a=projectionPoint(cut.point(lo)),b=projectionPoint(cut.point(hi));
+            if(!cutter.clip(a,b)) continue;
+            segments.push_back({a,b});
         }
         const auto length=API->object->array_float_size(output);
         if(length!=0 && static_cast<uint64_t>(length)!=6*segments.size()) return;
         if(length) {
             size_t offset=0;
             for(const auto &segment:segments) {
-                for(auto index:segment) {
-                    const auto point=cut.point(index);
+                for(const auto &point:segment) {
                     API->object->array_float_set_idx(output,offset++,point.x);
                     API->object->array_float_set_idx(output,offset++,point.y);
                     API->object->array_float_set_idx(output,offset++,point.z);
@@ -2206,18 +2272,32 @@ CK_DLL_MFUN(model3d_section_plane) {
         RETURN->v_int=static_cast<t_CKINT>(segments.size());
     } catch(...) {}
 }
-CK_DLL_MFUN(model3d_bisect_plane) {
+CK_DLL_MFUN(model3d_section_plane) {
+    sectionGeometry<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_intersect_cutter) {
+    sectionGeometry<true>(SELF,ARGS,RETURN,API);
+}
+template<bool useCutter>
+void bisectGeometry(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API) {
     RETURN->v_int=-1;
     try {
         auto *p=modelState(SELF,API);
         const auto mesh=GET_NEXT_INT(ARGS);
-        const auto origin=GET_NEXT_VEC3(ARGS);
-        const auto normal=GET_NEXT_VEC3(ARGS);
         auto *m=editableMesh(p,mesh);
         if(!m || m->mNumBones || m->mNumAnimMeshes) return;
+        PlanarCutter cutter;
+        if constexpr(useCutter) {
+            if(!readPlanarCutter(cutter,m,ARGS,API)) return;
+        } else {
+            const auto origin=GET_NEXT_VEC3(ARGS);
+            const auto normal=GET_NEXT_VEC3(ARGS);
+            cutter.origin={origin.x,origin.y,origin.z};
+            cutter.normal={normal.x,normal.y,normal.z};
+        }
         PlaneCut cut{*m};
         std::vector<unsigned> triangles;
-        if(!preparePlaneCut(cut,origin,normal,triangles)) return;
+        if(!preparePlaneCut(cut,cutter.origin,cutter.normal,triangles)) return;
         std::vector<PlanePiece> pieces;
         pieces.reserve(triangles.size()/3);
         unsigned split=0;
@@ -2239,6 +2319,13 @@ CK_DLL_MFUN(model3d_bisect_plane) {
                 }
             }
             if(above && below) {
+                if constexpr(useCutter) {
+                    for(unsigned j=0;j<positive.count;++j) {
+                        const auto vertex=positive.indices[j];
+                        if((vertex>=m->mNumVertices || cut.distances[vertex]==0) &&
+                           !cutter.contains(projectionPoint(cut.point(vertex)))) return;
+                    }
+                }
                 pieces.push_back(positive);
                 pieces.push_back(negative);
                 corners+=positive.count+negative.count;
@@ -2293,6 +2380,12 @@ CK_DLL_MFUN(model3d_bisect_plane) {
         invalidateNormals(m);
         RETURN->v_int=split;
     } catch(...) {}
+}
+CK_DLL_MFUN(model3d_bisect_plane) {
+    bisectGeometry<false>(SELF,ARGS,RETURN,API);
+}
+CK_DLL_MFUN(model3d_cut_with_geometry) {
+    bisectGeometry<true>(SELF,ARGS,RETURN,API);
 }
 CK_DLL_MFUN(model3d_transform_mesh) {
     RETURN->v_int=0;
@@ -4174,6 +4267,17 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"vec3","origin");
     QUERY->add_arg(QUERY,"vec3","normal");
+    QUERY->add_mfun(QUERY,model3d_intersect_cutter,"int","intersectCutter");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"Model3D","cutter");
+    QUERY->add_arg(QUERY,"int","cutterMesh");
+    QUERY->add_arg(QUERY,"int","cutterFace");
+    QUERY->add_arg(QUERY,"float[]","segments");
+    QUERY->add_mfun(QUERY,model3d_cut_with_geometry,"int","cutWithGeometry");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"Model3D","cutter");
+    QUERY->add_arg(QUERY,"int","cutterMesh");
+    QUERY->add_arg(QUERY,"int","cutterFace");
     QUERY->add_mfun(QUERY,model3d_set_vertex,"int","setVertex");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"float","x");
