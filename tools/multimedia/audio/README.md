@@ -42,6 +42,26 @@ or stereo at 48 kHz with at least 400 ms of audio. Other sample rates
 can be resampled before measurement. Loudness normalization rejects
 gain that would clip.
 
+`AudioWaveDynamics` provides linked-channel compression, sample-peak
+limiting, gating and ducking. Thresholds, knee, makeup and attenuation use
+dB. Attack and release use seconds. The limiter enforces a sample-peak
+ceiling with immediate attack, and the ducking buffer must match the
+source rate and frame count.
+
+`AudioWaveEqualizer` builds magnitude responses for Butterworth and
+Chebyshev I/II filters, graphic and parametric EQ, and shelving.
+`curveResponse` and `importResponse` accept reusable `KeyframeCurve`
+responses in Hz and dB. `AudioBuffer.applyFrequencyResponse` takes
+linear gains from DC to Nyquist. It uses windowed overlap-add FFT
+processing for offline edits. `exportNoiseProfile` measures average
+bin power over a noise-only interval, and `reduceNoise` applies
+spectral subtraction with configurable sensitivity, attenuation and
+bin smoothing. Reuse profiles at the same sample rate and FFT size.
+
+`AudioWaveRepair.declick` interpolates short excursions bracketed by
+similar neighbors. `interpolate` repairs an explicitly selected
+interior range using its surrounding samples.
+
 ```chuck
 @import "AudioIO";
 AudioBuffer audio;
