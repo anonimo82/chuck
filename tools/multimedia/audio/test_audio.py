@@ -30,18 +30,18 @@ check(AudioIO.channels("missing.wav") == -1);
         raise SystemExit("AudioIO smoke test failed")
     if (p / "output.flac").read_bytes()[:4] != b"fLaC":
         raise SystemExit("Invalid FLAC signature")
-    expected = 14
-    print(f"SMOKE_EXPECTED {expected}", flush=True)
-    r = subprocess.run(
-        [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",
-         "--chugin-path:" + os.environ.get("CHUGIN_DIR", str(HERE)),
-         (HERE / "wave_block_test.ck").as_posix()],
-        cwd=p, capture_output=True, text=True, timeout=30,
-    )
-    log = r.stdout + r.stderr
-    print(log)
-    passed = sum(line.startswith("PASS ") for line in log.splitlines())
-    failed = sum(line.startswith("FAIL ") for line in log.splitlines())
-    print(f"SMOKE_COUNTS {expected} {passed} {failed}", flush=True)
-    if r.returncode or failed or passed != expected:
-        raise SystemExit("Audio Wave workflow smoke test failed")
+    for script, expected in (("wave_block_test.ck", 14), ("wave_block_02_test.ck", 18)):
+        print(f"SMOKE_EXPECTED {expected}", flush=True)
+        r = subprocess.run(
+            [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",
+             "--chugin-path:" + os.environ.get("CHUGIN_DIR", str(HERE)),
+             (HERE / script).as_posix()],
+            cwd=p, capture_output=True, text=True, timeout=30,
+        )
+        log = r.stdout + r.stderr
+        print(log)
+        passed = sum(line.startswith("PASS ") for line in log.splitlines())
+        failed = sum(line.startswith("FAIL ") for line in log.splitlines())
+        print(f"SMOKE_COUNTS {expected} {passed} {failed}", flush=True)
+        if r.returncode or failed or passed != expected:
+            raise SystemExit(f"{script} failed")
