@@ -94,11 +94,14 @@ bool nodeStats(const Node &n,NodeStats &out,int depth=1) {
 bool nodeChildOK(const Node *n,t_CKINT i) {
     return n&&i>=0&&static_cast<uint64_t>(i)<n->children.size();
 }
+struct CellSpan { int row,col,rows,cols; };
 struct Table {
     int rows=0,cols=0;
     std::vector<Paragraph> cells;
     std::vector<double> weights;
     size_t bytes=0;
+    std::vector<int> rowMinimums;
+    std::vector<CellSpan> spans;
     int columnGap=0,rowGap=0;
     bool grid=false;
 };
@@ -674,7 +677,7 @@ CK_DLL_MFUN(text_table_set_cell) {
         if(!cellOK(t,r,c)||!st||!validText(text,65536)) return;
         auto &p=t->cells[r*t->cols+c]; size_t next=t->bytes-p.text.size()+text.size();
         if(next>1048576) return;
-        Paragraph copy=p; copy.text=std::move(text); copy.baseBytes=copy.text.size(); copy.style=*st;
+        Paragraph copy=p; copy.text=std::move(text); copy.baseBytes=copy.text.size(); copy.runs.clear(); copy.style=*st;
         p=std::move(copy); t->bytes=next; RETURN->v_int=1;
     } catch(...) {}
 }
@@ -700,6 +703,122 @@ CK_DLL_MFUN(text_table_weight_set) {
     auto *t=tableState(SELF,API); auto c=GET_NEXT_INT(ARGS); double w=GET_NEXT_FLOAT(ARGS);
     RETURN->v_float=-1;
     if(t&&c>=0&&c<t->cols&&std::isfinite(w)&&w>=0.01&&w<=100) RETURN->v_float=t->weights[c]=w;
+}
+namespace {
+bool addCellSpan(Table &table,CellSpan span) {
+    if(span.rows==1&&span.cols==1) return false;
+    for(const auto &other:table.spans) {
+        if(span.row<other.row+other.rows&&other.row<span.row+span.rows&&
+           span.col<other.col+other.cols&&other.col<span.col+span.cols) return false;
+    }
+    table.spans.push_back(span);
+    return true;
+}
+bool editTableAxis(Table &table,int axis,t_CKINT position,bool insert) {
+    int length=axis==0?table.rows:table.cols;
+    if(position<0||position>=length+(insert?1:0)||(!insert&&length==1)) return false;
+    int rows=table.rows+(axis==0?(insert?1:-1):0);
+    int cols=table.cols+(axis==1?(insert?1:-1):0);
+    if(rows>256||cols>32||rows*cols>1024) return false;
+    Table next=table;
+    next.rows=rows; next.cols=cols; next.bytes=0;
+    next.cells.clear(); next.cells.resize(rows*cols);
+    for(int r=0;r<rows;++r) for(int c=0;c<cols;++c) {
+        auto &cell=next.cells[r*cols+c];
+        int index=axis==0?r:c;
+        if(insert&&index==position) {
+            cell.box.borderWidth=1;
+            cell.box.paddingLeft=cell.box.paddingRight=cell.box.paddingTop=cell.box.paddingBottom=4;
+        } else {
+            int offset=index>=position?(insert?-1:1):0;
+            int oldRow=r+(axis==0?offset:0),oldCol=c+(axis==1?offset:0);
+            cell=table.cells[oldRow*table.cols+oldCol];
+            next.bytes+=cell.text.size();
+        }
+    }
+    if(axis==0&&!next.rowMinimums.empty()) {
+        auto at=next.rowMinimums.begin()+position;
+        if(insert) next.rowMinimums.insert(at,0); else next.rowMinimums.erase(at);
+    }
+    if(axis==1) {
+        auto at=next.weights.begin()+position;
+        if(insert) next.weights.insert(at,1); else next.weights.erase(at);
+    }
+    for(auto &span:next.spans) {
+        auto &start=axis==0?span.row:span.col;
+        auto &count=axis==0?span.rows:span.cols;
+        if(insert) {
+            if(position<=start) ++start;
+            else if(position<start+count) ++count;
+        } else if(position<start) --start;
+        else if(position<start+count) --count;
+    }
+    next.spans.erase(std::remove_if(next.spans.begin(),next.spans.end(),
+        [](const CellSpan &span) { return !span.rows||!span.cols||(span.rows==1&&span.cols==1); }),
+        next.spans.end());
+    table=std::move(next);
+    return true;
+}
+}
+CK_DLL_MFUN(text_table_edit_axis) {
+    auto *table=tableState(SELF,API);
+    auto axis=GET_NEXT_INT(ARGS),position=GET_NEXT_INT(ARGS),insert=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!table||table->cells.empty()||(axis!=0&&axis!=1)||(insert!=0&&insert!=1)) return;
+    try { RETURN->v_int=editTableAxis(*table,static_cast<int>(axis),position,insert!=0); } catch(...) {}
+}
+CK_DLL_MFUN(text_table_row_minimum) {
+    auto *table=tableState(SELF,API);
+    auto row=GET_NEXT_INT(ARGS),height=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!cellOK(table,row,0)||height<0||height>4096) return;
+    try {
+        if(table->rowMinimums.empty()) table->rowMinimums.resize(table->rows);
+        table->rowMinimums[row]=static_cast<int>(height);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(text_table_merge) {
+    auto *table=tableState(SELF,API);
+    auto r=GET_NEXT_INT(ARGS),c=GET_NEXT_INT(ARGS),rows=GET_NEXT_INT(ARGS),cols=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!cellOK(table,r,c)||rows<1||cols<1||rows>table->rows-r||cols>table->cols-c) return;
+    try { RETURN->v_int=addCellSpan(*table,{int(r),int(c),int(rows),int(cols)}); } catch(...) {}
+}
+CK_DLL_MFUN(text_table_split) {
+    auto *table=tableState(SELF,API);
+    auto r=GET_NEXT_INT(ARGS),c=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!cellOK(table,r,c)) return;
+    auto span=std::find_if(table->spans.begin(),table->spans.end(),
+        [&](const CellSpan &v) { return v.row==r&&v.col==c; });
+    if(span==table->spans.end()) return;
+    table->spans.erase(span);
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(text_table_copy) {
+    auto *table=tableState(SELF,API);
+    auto *source=tableState(GET_NEXT_OBJECT(ARGS),API);
+    RETURN->v_int=0;
+    if(!table||!source) return;
+    try { Table snapshot=*source; *table=std::move(snapshot); RETURN->v_int=1; } catch(...) {}
+}
+CK_DLL_MFUN(text_table_cell_flow) {
+    auto *flow=flowState(SELF,API);
+    auto *table=tableState(GET_NEXT_OBJECT(ARGS),API);
+    auto row=GET_NEXT_INT(ARGS),col=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!cellOK(table,row,col)||!flow) return;
+    auto &cell=table->cells[row*table->cols+col];
+    auto bytes=table->bytes-cell.text.size()+flow->source.text.size();
+    size_t runs=flow->source.runs.size();
+    for(const auto &entry:table->cells) if(&entry!=&cell) runs+=entry.runs.size();
+    if(bytes>1048576||runs>16384) return;
+    try {
+        Paragraph next=flow->source;
+        next.box=cell.box; next.layout=cell.layout;
+        cell=std::move(next); table->bytes=bytes; RETURN->v_int=1;
+    } catch(...) {}
 }
 CK_DLL_CTOR(text_grid_ctor) {
     OBJ_MEMBER_UINT(SELF,gridOffset)=0;
@@ -1908,35 +2027,67 @@ bool planFrameFlow(FrameFlow &flow) {
     flow.slices.swap(slices); flow.consumed=consumed; flow.planned=true; return true;
 }
 
-bool tableGeometry(cairo_t *cr,const Table &t,int width,std::vector<int> &xs,std::vector<int> &heights,int &height) {
-    xs.assign(t.cols+1,0); heights.assign(t.rows,0); height=0;
+std::vector<CellSpan> tableCells(const Table &t) {
+    std::vector<CellSpan> cells(t.cells.size(),{0,0,1,1});
+    for(const auto &span:t.spans) {
+        for(int r=span.row;r<span.row+span.rows;++r)
+            for(int c=span.col;c<span.col+span.cols;++c) cells[r*t.cols+c].rows=0;
+        cells[span.row*t.cols+span.col]=span;
+    }
+    return cells;
+}
+bool tableGeometry(cairo_t *cr,const Table &t,int width,std::vector<int> &xs,
+                   std::vector<int> &heights,int &height) {
+    xs.assign(t.cols+1,0); heights=t.rowMinimums; heights.resize(t.rows); height=0;
     int available=width-(t.cols-1)*t.columnGap;
     if(available<t.cols) return false;
     double sum=0,partial=0; for(double w:t.weights) sum+=w;
-    for(int c=0;c<t.cols;c++) { partial+=t.weights[c]; xs[c+1]=c+1==t.cols?available:static_cast<int>(std::lround(available*partial/sum)); }
-    for(int r=0;r<t.rows;r++) {
-        for(int c=0;c<t.cols;c++) {
-            int w=0,h=0,cw=xs[c+1]-xs[c];
-            if(cw<1||!paragraphDimensions(cr,t.cells[r*t.cols+c],cw,w,h)) return false;
-            heights[r]=std::max(heights[r],h);
-        }
-        if(heights[r]>100000000-height) return false;
-        height+=heights[r];
-        if(r+1<t.rows) { if(t.rowGap>100000000-height) return false; height+=t.rowGap; }
+    for(int c=0;c<t.cols;c++) {
+        partial+=t.weights[c];
+        xs[c+1]=c+1==t.cols?available:static_cast<int>(std::lround(available*partial/sum));
     }
+    auto cells=tableCells(t);
+    std::vector<std::pair<CellSpan,int>> tallCells;
+    for(int r=0;r<t.rows;++r) for(int c=0;c<t.cols;++c) {
+        const auto &span=cells[r*t.cols+c];
+        if(!span.rows) continue;
+        int w=0,h=0,cw=xs[c+span.cols]-xs[c]+(span.cols-1)*t.columnGap;
+        if(cw<1||!paragraphDimensions(cr,t.cells[r*t.cols+c],cw,w,h)) return false;
+        if(span.rows==1) heights[r]=std::max(heights[r],h);
+        else tallCells.emplace_back(span,h);
+    }
+    for(const auto &entry:tallCells) {
+        const auto &span=entry.first;
+        int64_t actual=(span.rows-1)*t.rowGap;
+        for(int r=span.row;r<span.row+span.rows;++r) actual+=heights[r];
+        if(actual<entry.second) {
+            int deficit=static_cast<int>(entry.second-actual);
+            for(int i=0;i<span.rows;++i)
+                heights[span.row+i]+=deficit/span.rows+(i<deficit%span.rows);
+        }
+    }
+    for(int rowHeight:heights) {
+        if(rowHeight+t.rowGap>100000000-height) return false;
+        height+=rowHeight+t.rowGap;
+    }
+    height-=t.rowGap;
     return true;
 }
 bool drawTable(cairo_t *cr,const Table &t,int width,int canvasHeight,int64_t &y,bool draw) {
     std::vector<int> xs,heights; int height=0;
     if(!tableGeometry(cr,t,width,xs,heights,height)||height>100000000-y) return false;
+    auto cells=draw?tableCells(t):std::vector<CellSpan>{};
     for(int r=0;r<t.rows;r++) {
         if(draw&&y<canvasHeight) for(int c=0;c<t.cols;c++) {
             const auto &p=t.cells[r*t.cols+c]; const auto &b=p.box;
-            if(b.opacity==0) continue;
-            int cw=xs[c+1]-xs[c];
+            const auto &span=cells[r*t.cols+c];
+            if(b.opacity==0||!span.rows) continue;
+            int cw=xs[c+span.cols]-xs[c]+(span.cols-1)*t.columnGap;
+            int cellHeight=(span.rows-1)*t.rowGap;
+            for(int i=0;i<span.rows;++i) cellHeight+=heights[r+i];
             auto l=makeLayout(cr,p,cw); if(!l) return false;
             double x=xs[c]+c*t.columnGap+p.layout.marginLeft,top=y+p.layout.marginTop;
-            double bw=cw-p.layout.marginLeft-p.layout.marginRight,bh=heights[r]-p.layout.marginTop-p.layout.marginBottom;
+            double bw=cw-p.layout.marginLeft-p.layout.marginRight,bh=cellHeight-p.layout.marginTop-p.layout.marginBottom;
             auto color=[&](t_CKINT rgb){cairo_set_source_rgb(cr,((rgb>>16)&255)/255.0,((rgb>>8)&255)/255.0,(rgb&255)/255.0);};
             cairo_save(cr); cairo_rectangle(cr,x,top,bw,bh); cairo_clip(cr);
             if(b.opacity<1) cairo_push_group(cr);
@@ -2312,7 +2463,7 @@ bool planPages(const Document &d,const PageStyle &p,std::vector<PageEntry> &entr
             if(table&&(!tree||d.tables[block].order<d.nodes[node].order)) {
                 std::vector<int> xs,hs; int h=0;
                 if(!tableGeometry(cr.get(),d.tables[block].table,width,xs,hs,h)) return false;
-                if(p.splitTables&&!d.tables[block].table.grid&&h>height-used) {
+                if(p.splitTables&&!d.tables[block].table.grid&&d.tables[block].table.spans.empty()&&h>height-used) {
                     if(!splitTable(block,hs)) return false;
                 } else if(!place(1,block,h)) return false;
                 ++block;
@@ -2377,6 +2528,10 @@ bool drawPageContent(cairo_t *cr,const Document &source,const std::vector<PageEn
                 auto begin=original.cells.begin()+e.firstRow*original.cols;
                 table.cells.assign(begin,begin+e.rowCount*original.cols);
                 table.rows=e.rowCount;
+                if(!original.rowMinimums.empty()) {
+                    auto first=original.rowMinimums.begin()+e.firstRow;
+                    table.rowMinimums.assign(first,first+e.rowCount);
+                }
             }
             selected.tables.push_back({0,std::move(table),0});
         }
@@ -2698,6 +2853,12 @@ struct NativeWriter {
         u32(v.grid?1:0); u32(v.rows); u32(v.cols); u32(v.columnGap); u32(v.rowGap);
         for(double w:v.weights) real(w);
         for(const auto &cell:v.cells) paragraph(cell);
+        u32(static_cast<uint32_t>(v.rowMinimums.size()));
+        for(auto height:v.rowMinimums) u32(height);
+        u32(static_cast<uint32_t>(v.spans.size()));
+        for(const auto &span:v.spans) {
+            u32(span.row); u32(span.col); u32(span.rows); u32(span.cols);
+        }
     }
     void node(const Node &v) {
         u32(v.kind); paragraph(v.paragraph); real(v.gap); u32(v.columnGap); u32(v.rowGap); u32(v.rows); u32(v.cols);
@@ -2707,7 +2868,7 @@ struct NativeWriter {
 };
 bool encodeNative(const Document &d,NativeWriter &w) {
     const unsigned char magic[]={'C','K','T','X','T','D','O','C'};
-    w.data.insert(w.data.end(),magic,magic+8); w.u32(3);
+    w.data.insert(w.data.end(),magic,magic+8); w.u32(4);
     w.u32(static_cast<uint32_t>(d.paragraphs.size())); w.u32(static_cast<uint32_t>(d.tables.size())); w.u32(static_cast<uint32_t>(d.nodes.size()));
     for(const auto &p:d.paragraphs) w.paragraph(p);
     // Canonical ranks replace internal insertion counters, which may contain gaps after deletion.
@@ -2746,6 +2907,7 @@ struct NativeReader {
     bool ok=true;
     bool typography=false;
     bool paragraphSettings=false;
+    bool tableSettings=false;
     uint32_t u32() {
         if(!ok||data.size()-pos<4) { ok=false; return 0; }
         uint32_t v=0; for(int i=0;i<4;i++) v|=static_cast<uint32_t>(data[pos++])<<(8*i);
@@ -2828,7 +2990,18 @@ struct NativeReader {
         cells+=count;
         for(int i=0;i<v.cols;i++) v.weights.push_back(real(0.01,100));
         size_t unused=0,previous=bytes;
-        for(size_t i=0;i<count;i++) { Paragraph p; if(!paragraph(p,bytes,unused,false)) return false; v.cells.push_back(std::move(p)); }
+        for(size_t i=0;i<count;i++) { Paragraph p; if(!paragraph(p,bytes,unused,tableSettings&&!v.grid)) return false; v.cells.push_back(std::move(p)); }
+        if(tableSettings) {
+            auto minimums=bounded(0,v.rows);
+            if(minimums&&(v.grid||minimums!=static_cast<uint32_t>(v.rows))) return false;
+            for(uint32_t i=0;i<minimums;++i) v.rowMinimums.push_back(bounded(0,4096));
+            auto spans=bounded(0,v.grid?0:count);
+            for(uint32_t i=0;i<spans;++i) {
+                int row=bounded(0,v.rows-1),col=bounded(0,v.cols-1);
+                int rows=bounded(1,v.rows-row),cols=bounded(1,v.cols-col);
+                if(!ok||!addCellSpan(v,{row,col,rows,cols})) return false;
+            }
+        }
         v.bytes=bytes-previous; return ok;
     }
     bool node(Node &v,size_t &nodes,size_t &bytes,int depth) {
@@ -2855,9 +3028,10 @@ bool decodeNative(const std::vector<unsigned char> &data,Document &d) {
     if(data.size()<24||data.size()>nativeLimit||std::memcmp(data.data(),"CKTXTDOC",8)!=0) return false;
     NativeReader rd{data}; rd.pos=8;
     auto version=rd.u32();
-    if(version<1||version>3) return false;
+    if(version<1||version>4) return false;
     rd.typography=version>=2;
     rd.paragraphSettings=version>=3;
+    rd.tableSettings=version>=4;
     auto np=rd.bounded(0,4096),nt=rd.bounded(0,256),nn=rd.bounded(0,256);
     if(!rd.ok) return false;
     for(uint32_t i=0;i<np;i++) { Paragraph p; if(!rd.paragraph(p,d.bytes,d.runs,true)) return false; d.paragraphs.push_back(std::move(p)); }
@@ -3014,9 +3188,10 @@ std::string plainNode(const Node &n) {
 }
 std::string plainTable(const Table &t) {
     std::string out;
+    auto spans=tableCells(t);
     for(size_t i=0;i<t.cells.size();++i) {
         if(i) out+=i%static_cast<size_t>(t.cols)?"\t":"\n";
-        out+=plainParagraph(t.cells[i]);
+        if(spans[i].rows) out+=plainParagraph(t.cells[i]);
     }
     return out;
 }
@@ -3692,6 +3867,23 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_arg(QUERY,"int","columns");
     QUERY->add_mfun(QUERY,text_table_rows,"int","rows");
     QUERY->add_mfun(QUERY,text_table_cols,"int","columns");
+    QUERY->add_mfun(QUERY,text_table_edit_axis,"int","editAxis");
+    QUERY->add_arg(QUERY,"int","axis");
+    QUERY->add_arg(QUERY,"int","position");
+    QUERY->add_arg(QUERY,"int","insert");
+    QUERY->add_mfun(QUERY,text_table_row_minimum,"int","setRowMinimum");
+    QUERY->add_arg(QUERY,"int","row");
+    QUERY->add_arg(QUERY,"int","pixels");
+    QUERY->add_mfun(QUERY,text_table_merge,"int","mergeCells");
+    QUERY->add_arg(QUERY,"int","row");
+    QUERY->add_arg(QUERY,"int","column");
+    QUERY->add_arg(QUERY,"int","rows");
+    QUERY->add_arg(QUERY,"int","columns");
+    QUERY->add_mfun(QUERY,text_table_split,"int","splitCell");
+    QUERY->add_arg(QUERY,"int","row");
+    QUERY->add_arg(QUERY,"int","column");
+    QUERY->add_mfun(QUERY,text_table_copy,"int","copyFrom");
+    QUERY->add_arg(QUERY,"TextTable","source");
     QUERY->add_mfun(QUERY,text_table_set_cell,"int","setCell");
     QUERY->add_arg(QUERY,"int","row");
     QUERY->add_arg(QUERY,"int","column");
@@ -3805,6 +3997,10 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_arg(QUERY,"float[]","vertices");
     QUERY->add_arg(QUERY,"int","bandHeight");
     QUERY->add_arg(QUERY,"int","gap");
+    QUERY->add_mfun(QUERY,text_table_cell_flow,"int","copyToCell");
+    QUERY->add_arg(QUERY,"TextTable","table");
+    QUERY->add_arg(QUERY,"int","row");
+    QUERY->add_arg(QUERY,"int","column");
     QUERY->add_mfun(QUERY,text_flow_append_columns,"int","appendColumns");
     QUERY->add_arg(QUERY,"TextFrame","frame");
     QUERY->add_arg(QUERY,"int","count");
