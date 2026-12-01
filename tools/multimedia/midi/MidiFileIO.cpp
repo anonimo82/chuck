@@ -738,6 +738,115 @@ CK_DLL_MFUN(midi_sequence_set_event) { editEvent(SELF,ARGS,RETURN,API,EventEdit:
 CK_DLL_MFUN(midi_sequence_remove_event) { editEvent(SELF,ARGS,RETURN,API,EventEdit::Remove); }
 CK_DLL_MFUN(midi_sequence_copy_event) { editEvent(SELF,ARGS,RETURN,API,EventEdit::Copy); }
 
+CK_DLL_MFUN(midi_sequence_note_data) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto track=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!editableTrack(p,track)||index<0||!output||API->object->array_int_size(output)!=5) return;
+        std::vector<NotePair> pairs;
+        if(!notePairs(*p->file,track,pairs)||static_cast<uint64_t>(index)>=pairs.size()) return;
+        auto pair=pairs[index];
+        auto &events=(*p->file)[track];
+        auto &on=events[pair.on];
+        t_CKINT values[]={on.tick,events[pair.off].tick-on.tick,on[0]&15,on[1],on[2]};
+        for(int i=0;i<5;++i) API->object->array_int_set_idx(output,i,values[i]);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(midi_sequence_set_notes) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto track=GET_NEXT_INT(ARGS);
+        auto rows=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!editableTrack(p,track)||!rows) return;
+        auto size=API->object->array_int_size(rows);
+        if(size<6||size%6!=0||size>3000000) return;
+        RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &pairs){
+            if(static_cast<uint64_t>(size/6)>pairs.size()) return false;
+            std::vector<bool> used(pairs.size());
+            auto &events=m[track];
+            for(t_CKINT i=0;i<size;i+=6) {
+                auto index=API->object->array_int_get_idx(rows,i);
+                auto tick=API->object->array_int_get_idx(rows,i+1);
+                auto length=API->object->array_int_get_idx(rows,i+2);
+                auto channel=API->object->array_int_get_idx(rows,i+3);
+                auto pitch=API->object->array_int_get_idx(rows,i+4);
+                auto velocity=API->object->array_int_get_idx(rows,i+5);
+                if(index<0||static_cast<uint64_t>(index)>=pairs.size()||used[index]||
+                   !midiTick(tick)||length<1||length>0x0fffffff-tick||
+                   !midiChannel(channel)||!midiByte(pitch)||velocity<1||velocity>127) return false;
+                used[index]=true;
+                auto pair=pairs[index];
+                auto &on=events[pair.on], &off=events[pair.off];
+                on.tick=tick; off.tick=tick+length;
+                on[0]=(on[0]&0xf0)|channel; off[0]=(off[0]&0xf0)|channel;
+                on[1]=off[1]=pitch; on[2]=velocity;
+            }
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(midi_sequence_copy_channel) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto *object=GET_NEXT_OBJECT(ARGS);
+        auto *source=object?midiState(object,API):nullptr;
+        auto channel=GET_NEXT_INT(ARGS);
+        if(!p||!editableTrack(source,0)||!midiChannel(channel)) return;
+        auto next=std::make_unique<smf::MidiFile>(*source->file);
+        for(int track=0;track<next->getTrackCount();++track) {
+            smf::MidiEventList replacement;
+            auto &events=(*next)[track];
+            int end=events.size()?events.back().tick:0;
+            for(int i=0;i<events.size();++i) {
+                auto &event=events[i];
+                if(event.empty()||event[0]>=0xf0||(event[0]&15)==channel)
+                    replacement.push_back(event);
+            }
+            if(end>0&&(!replacement.size()||replacement.back().tick<end)) {
+                smf::MidiEvent marker;
+                marker.setMessage(std::vector<unsigned char>{0xff,0x2f,0});
+                marker.tick=end;
+                marker.track=track;
+                replacement.push_back(marker);
+            }
+            events=replacement;
+        }
+        p->file=std::move(next);
+        p->generated=source->generated;
+        p->velocity=source->velocity;
+        p->transpose=source->transpose;
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(midi_sequence_tempo_ramp) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto first=GET_NEXT_INT(ARGS),last=GET_NEXT_INT(ARGS);
+        auto from=GET_NEXT_FLOAT(ARGS),to=GET_NEXT_FLOAT(ARGS);
+        auto steps=GET_NEXT_INT(ARGS);
+        if(!midiTrack(p,0)||!midiTick(first)||!midiTick(last)||first>=last||
+           !(from>=4&&from<=1000&&to>=4&&to<=1000)||steps<1||steps>4096||steps>last-first) return;
+        auto &events=(*p->file)[0];
+        for(int i=0;i<events.size();++i) {
+            auto &event=events[i];
+            if(event.tick>=first&&event.tick<=last&&event.isTempo()) return;
+        }
+        RETURN->v_int=midiEdit(p,steps+1,[&](smf::MidiFile &m){
+            for(t_CKINT i=0;i<=steps;++i)
+                m.addTempo(0,first+(last-first)*i/steps,from+(to-from)*i/steps);
+        });
+    } catch(...) {}
+}
+
 namespace {
 struct RenderNote { size_t begin,end; double hz,gain; int pitch; };
 struct RenderTempo { int tick; double seconds,us; };
@@ -1359,6 +1468,22 @@ CK_DLL_QUERY(MidiFileIO) {
     QUERY->add_arg(QUERY,"int","track");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","tick");
+    QUERY->add_mfun(QUERY,midi_sequence_note_data,"int","noteData");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int[]","fields");
+    QUERY->add_mfun(QUERY,midi_sequence_set_notes,"int","setNotes");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int[]","rows");
+    QUERY->add_mfun(QUERY,midi_sequence_copy_channel,"int","copyChannelFrom");
+    QUERY->add_arg(QUERY,"MidiSequence","source");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_mfun(QUERY,midi_sequence_tempo_ramp,"int","addTempoRamp");
+    QUERY->add_arg(QUERY,"int","firstTick");
+    QUERY->add_arg(QUERY,"int","lastTick");
+    QUERY->add_arg(QUERY,"float","fromBpm");
+    QUERY->add_arg(QUERY,"float","toBpm");
+    QUERY->add_arg(QUERY,"int","steps");
     QUERY->add_mfun(QUERY,midi_sequence_boxes,"int","exportNoteBoxes");
     QUERY->add_arg(QUERY,"float","timeSpan");
     QUERY->add_arg(QUERY,"float","pitchStep");

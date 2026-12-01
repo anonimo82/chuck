@@ -172,3 +172,42 @@ tick-sorted event list. Channel messages include the status and required
 data bytes. Meta messages include the status, type and variable-length
 payload size. SysEx messages include the status and payload. Paired note
 edits use the note API. End-of-track is maintained by the sequence.
+
+### Chord editing and musical time
+
+`noteData(track, index, fields)` reads five integers in the order tick,
+length, channel, pitch and velocity. `setNotes(track, rows)` takes a flat
+array of six-integer rows containing the note index followed by these
+fields. Compute replacement rows with ChucK expressions and submit
+them together. All indices refer to the original note order and the
+whole edit rolls back on invalid values or ambiguous note pairing.
+
+`MediaMidiScale.configure(tonic, pitchClasses)` uses a 12-bit mask relative
+to the tonic. `nearest(pitch)` snaps to the nearest enabled pitch, choosing
+the lower pitch on ties. `addChord` expands zero-based upward scale degrees
+and reuses the sequence chord writer. `frequency(cents, a4)` and
+`centsAt(frequency, a4)` convert fractional pitches for synthesis with a
+caller-selected tuning reference and optional per-pitch offsets.
+
+Use CC 0 and 32 before Program Change for bank selection.
+`duplicateMidiRegion(track, region, start, independent, channel)` retains
+the original non-destructive region range. Linked copies share the asset.
+Independent copies own a new asset and can retain all channels (`-1`)
+or one channel. Non-channel events remain available in the filtered asset.
+
+`addTempoRamp(firstTick, lastTick, fromBpm, toBpm, steps)` adds a linear BPM
+ramp approximated by discrete tempo events, including its endpoint.
+The tick interval must be free of existing tempo events.
+`MediaMusicalTime.load(sequence)` snapshots track-zero tempo and time
+signature events from a PPQ sequence. The defaults are 120 BPM and 4/4.
+Bars are zero-based. A meter change within a bar truncates it and starts
+the next bar at the change. Quarter-note beat coordinates and fractional
+beats within a bar are both supported. Use `unitsAt` and `tickAtUnits`
+with an audio sample rate or a video frame rate, and round as needed.
+
+`MediaTimeAnchor.set(value, useTicks)` stores either seconds or ticks.
+Resolve its other coordinate through the current musical-time map.
+`MediaMetronome.configure` sets the number of subdivisions and the levels
+of downbeats, beats and subdivisions. `clicks` produces a schedule of
+time and level pairs, while `play` sends impulses to a ChucK UGen over
+the requested bar range.
