@@ -22,6 +22,9 @@ struct Style {
     double size=16;
     int weight=400,italic=0,underline=0,strikethrough=0,script=0;
     t_CKINT rgb=0,background=-1;
+    std::string features;
+    double wordSpacing=0, outlineWidth=0, shadowX=0, shadowY=0;
+    t_CKINT outlineColor=0, shadowColor=-1;
     double spacing=0,rise=0,opacity=1;
 };
 struct Run { std::string text; Style style; };
@@ -113,7 +116,7 @@ struct PageStyle {
     t_CKINT numbering=0,firstNumber=1,splitParagraphs=0,splitTables=0;
     std::string numberPrefix;
 };
-struct FrameStyle { t_CKINT x=0,y=0,width=320,height=240,page=0; Container box; };
+struct FrameStyle { t_CKINT x=0,y=0,width=320,height=240,page=0; Container box; double baselineStep=0,baselineOrigin=0; };
 struct FlowSlice { size_t start=0,end=0; int bottom=0; };
 struct FrameFlow { std::vector<FrameStyle> frames; Paragraph source; std::vector<FlowSlice> slices; size_t consumed=0,selectionAnchor=0,selectionFocus=0; bool planned=false; };
 struct Document { std::vector<Paragraph> paragraphs; size_t bytes=0,runs=0; std::vector<TableBlock> tables; size_t tableCells=0,tableBytes=0; std::vector<NodeBlock> nodes; size_t nextOrder=0; };
@@ -888,6 +891,64 @@ CK_DLL_MFUN(text_flow_append_frame) {
         p->frames.push_back(*f); p->planned=false; RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(text_frame_baseline_grid) {
+    auto *frame=frameState(SELF,API);
+    auto step=GET_NEXT_FLOAT(ARGS),origin=GET_NEXT_FLOAT(ARGS);
+    RETURN->v_int=0;
+#if PANGO_VERSION_CHECK(1,50,0)
+    if(!frame||!(step==0||(step>=1&&step<=512))||!(origin>=-4096&&origin<=4096)) return;
+    frame->baselineStep=step; frame->baselineOrigin=origin; RETURN->v_int=1;
+#endif
+}
+namespace {
+bool appendColumns(FrameFlow &flow,const FrameStyle &frame,
+                   const std::vector<t_CKINT> &widths,t_CKINT gap) {
+    if(widths.empty()||widths.size()>256-flow.frames.size()||gap<0||gap>4096) return false;
+    t_CKINT extent=gap*static_cast<t_CKINT>(widths.size()-1);
+    for(auto width:widths) {
+        if(width<1||width>4096||
+           width-frame.box.paddingLeft-frame.box.paddingRight-2*frame.box.borderWidth<1) return false;
+        extent+=width;
+    }
+    if(extent>frame.width||frame.x+extent>4096||
+       frame.height-frame.box.paddingTop-frame.box.paddingBottom-2*frame.box.borderWidth<1) return false;
+    flow.frames.reserve(flow.frames.size()+widths.size());
+    auto column=frame;
+    for(auto width:widths) {
+        column.width=width;
+        flow.frames.push_back(column);
+        column.x+=width+gap;
+    }
+    flow.planned=false;
+    return true;
+}
+}
+CK_DLL_MFUN(text_flow_append_columns) {
+    auto *flow=flowState(SELF,API);
+    auto *frame=frameState(GET_NEXT_OBJECT(ARGS),API);
+    auto count=GET_NEXT_INT(ARGS),width=GET_NEXT_INT(ARGS),gap=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!flow||!frame||count<1||count>256) return;
+    try {
+        RETURN->v_int=appendColumns(*flow,*frame,std::vector<t_CKINT>(count,width),gap);
+    } catch(...) {}
+}
+CK_DLL_MFUN(text_flow_append_column_widths) {
+    auto *flow=flowState(SELF,API);
+    auto *frame=frameState(GET_NEXT_OBJECT(ARGS),API);
+    auto widths=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    auto gap=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!flow||!frame||!widths) return;
+    auto count=API->object->array_int_size(widths);
+    if(count<1||count>256) return;
+    try {
+        std::vector<t_CKINT> sizes;
+        sizes.reserve(count);
+        for(t_CKINT i=0;i<count;++i) sizes.push_back(API->object->array_int_get_idx(widths,i));
+        RETURN->v_int=appendColumns(*flow,*frame,sizes,gap);
+    } catch(...) {}
+}
 CK_DLL_MFUN(text_flow_frame_count) {
     auto *p=flowState(SELF,API); RETURN->v_int=p?static_cast<t_CKINT>(p->frames.size()):0;
 }
@@ -1549,6 +1610,7 @@ LayoutPtr makeLayout(cairo_t *cr,const Paragraph &p,int width) {
                 add(pango_attr_background_new(rgb16(style.background,16),rgb16(style.background,8),rgb16(style.background,0)));
                 add(pango_attr_background_alpha_new(static_cast<guint16>(std::lround(style.opacity*65535))));
             }
+            if(!style.features.empty()) add(pango_attr_font_features_new(style.features.c_str()));
             if(style.underline) add(pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
             if(style.strikethrough) add(pango_attr_strikethrough_new(TRUE));
             if(style.spacing!=0) add(pango_attr_letter_spacing_new(static_cast<int>(std::lround(style.spacing*PANGO_SCALE))));
@@ -1562,9 +1624,75 @@ LayoutPtr makeLayout(cairo_t *cr,const Paragraph &p,int width) {
         if(p.baseBytes>0||p.runs.empty()) apply(p.style,0,p.baseBytes?static_cast<guint>(p.baseBytes):G_MAXUINT);
         guint offset=static_cast<guint>(p.baseBytes);
         for(const auto &run:p.runs) { guint next=offset+static_cast<guint>(run.text.size()); apply(run.style,offset,next); offset=next; }
+        // Replace tracking at word separators with tracking plus word spacing.
+        auto space=[&](const Style &style,size_t begin,size_t end) {
+            if(style.wordSpacing==0) return;
+            for(size_t i=begin;i<end;++i) if(p.text[i]==' ') {
+                auto *attr=pango_attr_letter_spacing_new(
+                    static_cast<int>(std::lround((style.spacing+style.wordSpacing)*PANGO_SCALE)));
+                attr->start_index=static_cast<guint>(i);
+                attr->end_index=static_cast<guint>(i+1);
+                pango_attr_list_change(attrs.get(),attr);
+            }
+        };
+        space(p.style,0,p.baseBytes);
+        size_t start=p.baseBytes;
+        for(const auto &run:p.runs) {
+            size_t end=start+run.text.size();
+            space(run.style,start,end);
+            start=end;
+        }
         pango_layout_set_attributes(layout.get(),attrs.get());
 
     return layout;
+}
+void paintTextLayout(cairo_t *cr,PangoLayout *layout,const Paragraph &p) {
+    auto hasEffects=[](const Style &s) { return s.outlineWidth>0||s.shadowColor>=0; };
+    if(hasEffects(p.style)||std::any_of(p.runs.begin(),p.runs.end(),
+            [&](const Run &run) { return hasEffects(run.style); })) {
+        double x=0,y=0;
+        cairo_get_current_point(cr,&x,&y);
+        std::vector<std::pair<size_t,const Style *>> styles;
+        if(p.baseBytes) styles.emplace_back(0,&p.style);
+        size_t offset=p.baseBytes;
+        for(const auto &run:p.runs) {
+            styles.emplace_back(offset,&run.style);
+            offset+=run.text.size();
+        }
+        auto select=[&](size_t index) -> const Style & {
+            auto match=std::upper_bound(styles.begin(),styles.end(),index,
+                [](size_t i,const auto &entry) { return i<entry.first; });
+            return match==styles.begin()?p.style:*std::prev(match)->second;
+        };
+        for(bool shadow:{true,false}) {
+            std::unique_ptr<PangoLayoutIter,decltype(&pango_layout_iter_free)>
+                it(pango_layout_get_iter(layout),pango_layout_iter_free);
+            do {
+                auto *run=pango_layout_iter_get_run_readonly(it.get());
+                if(!run) continue;
+                const auto &style=select(run->item->offset);
+                if(shadow?style.shadowColor<0:style.outlineWidth<=0) continue;
+                PangoRectangle logical;
+                pango_layout_iter_get_run_extents(it.get(),nullptr,&logical);
+                double baseline=pango_layout_iter_get_baseline(it.get())/double(PANGO_SCALE);
+#if PANGO_VERSION_CHECK(1,50,0)
+                baseline=pango_layout_iter_get_run_baseline(it.get())/double(PANGO_SCALE);
+#endif
+                cairo_save(cr);
+                cairo_move_to(cr,x+logical.x/double(PANGO_SCALE)+(shadow?style.shadowX:0),
+                    y+baseline+(shadow?style.shadowY:0));
+                pango_cairo_glyph_string_path(cr,run->item->analysis.font,run->glyphs);
+                auto color=shadow?style.shadowColor:style.outlineColor;
+                cairo_set_source_rgba(cr,((color>>16)&255)/255.0,((color>>8)&255)/255.0,
+                    (color&255)/255.0,style.opacity);
+                if(shadow) cairo_fill(cr);
+                else { cairo_set_line_width(cr,style.outlineWidth); cairo_stroke(cr); }
+                cairo_restore(cr);
+            } while(pango_layout_iter_next_run(it.get()));
+        }
+        cairo_move_to(cr,x,y);
+    }
+    pango_cairo_show_layout(cr,layout);
 }
 LayoutPtr makeMarker(cairo_t *cr,const Paragraph &p) {
     Paragraph marker;
@@ -1603,6 +1731,21 @@ Paragraph flowRemainder(const Paragraph &source,size_t consumed) {
     if(!rest.baseBytes&&!rest.runs.empty()) rest.style=rest.runs.front().style;
     return rest;
 }
+double applyFrameBaseline(PangoLayout *layout,const FrameStyle &frame,double top) {
+#if PANGO_VERSION_CHECK(1,50,0)
+    if(frame.baselineStep>0) {
+        auto *attrs=pango_attr_list_copy(pango_layout_get_attributes(layout));
+        pango_attr_list_insert(attrs,pango_attr_line_height_new_absolute(
+            static_cast<int>(std::lround(frame.baselineStep*PANGO_SCALE))));
+        pango_layout_set_attributes(layout,attrs);
+        pango_attr_list_unref(attrs);
+        double baseline=top+pango_layout_get_baseline(layout)/double(PANGO_SCALE);
+        return frame.baselineOrigin+std::ceil((baseline-frame.baselineOrigin)/frame.baselineStep)*
+            frame.baselineStep-baseline;
+    }
+#endif
+    return 0;
+}
 bool planFrameFlow(FrameFlow &flow) {
     std::vector<FlowSlice> slices;
     slices.reserve(flow.frames.size());
@@ -1620,12 +1763,13 @@ bool planFrameFlow(FrameFlow &flow) {
         Paragraph rest=flowRemainder(flow.source,consumed);
         auto layout=makeLayout(cr.get(),rest,w);
         if(!layout) return false;
+        double shift=applyFrameBaseline(layout.get(),f,f.y+f.box.paddingTop+f.box.borderWidth);
         std::unique_ptr<PangoLayoutIter,decltype(&pango_layout_iter_free)> it(pango_layout_get_iter(layout.get()),pango_layout_iter_free);
         if(!it) return false;
         size_t end=0; int bottom=0;
         for(;;) {
             int y0=0,y1=0; pango_layout_iter_get_line_yrange(it.get(),&y0,&y1);
-            if(y1>h*PANGO_SCALE) break;
+            if(y1+shift*PANGO_SCALE>h*PANGO_SCALE) break;
             bottom=y1;
             if(!pango_layout_iter_next_line(it.get())) { end=rest.text.size(); break; }
             auto *line=pango_layout_iter_get_line_readonly(it.get());
@@ -1677,7 +1821,7 @@ bool drawTable(cairo_t *cr,const Table &t,int width,int canvasHeight,int64_t &y,
             }
             double tx=x+b.borderWidth+b.paddingLeft,ty=top+b.borderWidth+b.paddingTop;
             cairo_save(cr); cairo_rectangle(cr,tx,ty,bw-2*b.borderWidth-b.paddingLeft-b.paddingRight,bh-2*b.borderWidth-b.paddingTop-b.paddingBottom); cairo_clip(cr);
-            cairo_set_source_rgb(cr,0,0,0); cairo_move_to(cr,tx,ty); pango_cairo_show_layout(cr,l.get()); cairo_restore(cr);
+            cairo_set_source_rgb(cr,0,0,0); cairo_move_to(cr,tx,ty); paintTextLayout(cr,l.get(),p); cairo_restore(cr);
             if(b.opacity<1) { cairo_pop_group_to_source(cr); cairo_paint_with_alpha(cr,b.opacity); }
             cairo_restore(cr);
         }
@@ -1780,7 +1924,7 @@ bool drawNode(cairo_t *cr,const Node &n,const NodeGeometry &g,double x,double y)
                 }
             }
             cairo_rectangle(cr,tx+listSpace(p.list),ty,g.bodyWidth-listSpace(p.list),ch); cairo_clip(cr);
-            cairo_move_to(cr,tx+listSpace(p.list),ty); pango_cairo_show_layout(cr,l.get());
+            cairo_move_to(cr,tx+listSpace(p.list),ty); paintTextLayout(cr,l.get(),p);
         }
     } else for(size_t i=0;i<n.children.size()&&ok;i++) {
         if(n.kind==5) {
@@ -1820,6 +1964,27 @@ CK_DLL_MFUN(text_doc_measure) {
         API->object->array_int_set_idx(a,0,w); API->object->array_int_set_idx(a,1,h); RETURN->v_int=1;
     } catch(...) {}
 }
+namespace {
+bool measureDocument(cairo_t *cr,const Document &d,int width,int &w,int &h) {
+    if(width<1||width>4096||cairo_status(cr)!=CAIRO_STATUS_SUCCESS) return false;
+    int maxW=0; int64_t totalH=0;
+    for(const auto &p:d.paragraphs) {
+        int pw=0,ph=0; if(!paragraphDimensions(cr,p,width,pw,ph)) return false;
+        if(pw>maxW) maxW=pw;
+        totalH+=ph; if(totalH>100000000) return false;
+    }
+    for(const auto &b:d.tables) {
+        if(!drawTable(cr,b.table,width,0,totalH,false)) return false;
+        maxW=std::max(maxW,static_cast<int>(width));
+    }
+    for(const auto &b:d.nodes) {
+        if(!visitNode(cr,b.node,width,0,totalH,false)) return false;
+        maxW=std::max(maxW,static_cast<int>(width));
+    }
+    w=maxW; h=static_cast<int>(totalH);
+    return true;
+}
+}
 CK_DLL_MFUN(text_doc_measure_document) {
     RETURN->v_int=0;
     try {
@@ -1830,20 +1995,8 @@ CK_DLL_MFUN(text_doc_measure_document) {
         if(cairo_surface_status(surface.get())!=CAIRO_STATUS_SUCCESS) return;
         std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
         if(cairo_status(cr.get())!=CAIRO_STATUS_SUCCESS) return;
-        int maxW=0; int64_t totalH=0;
-        for(const auto &p:d->paragraphs) {
-            int w=0,h=0; if(!paragraphDimensions(cr.get(),p,width,w,h)) return;
-            if(w>maxW) maxW=w;
-            totalH+=h; if(totalH>100000000) return;
-        }
-        for(const auto &b:d->tables) {
-            if(!drawTable(cr.get(),b.table,width,0,totalH,false)) return;
-            maxW=std::max(maxW,static_cast<int>(width));
-        }
-        for(const auto &b:d->nodes) {
-            if(!visitNode(cr.get(),b.node,width,0,totalH,false)) return;
-            maxW=std::max(maxW,static_cast<int>(width));
-        }
+        int maxW=0,totalH=0;
+        if(!measureDocument(cr.get(),*d,width,maxW,totalH)) return;
         API->object->array_int_set_idx(a,0,maxW); API->object->array_int_set_idx(a,1,totalH); RETURN->v_int=1;
     } catch(...) {}
 }
@@ -1880,7 +2033,7 @@ bool drawDocument(cairo_t *cr,const Document &d,int w,int h) {
             cairo_clip(cr);
             cairo_move_to(cr,p.layout.marginLeft,y+p.layout.marginTop);
             cairo_set_source_rgb(cr,0,0,0);
-            pango_cairo_show_layout(cr,layout.get());
+            paintTextLayout(cr,layout.get(),p);
             cairo_restore(cr);
         } else if(y<h&&p.box.opacity>0) {
             const auto &box=p.box;
@@ -1917,7 +2070,7 @@ bool drawDocument(cairo_t *cr,const Document &d,int w,int h) {
             cairo_rectangle(cr,tx+listSpace(p.list),ty,bw-2*box.borderWidth-box.paddingLeft-box.paddingRight-listSpace(p.list),contentH);
             cairo_clip(cr);
             cairo_move_to(cr,tx+listSpace(p.list),ty);
-            pango_cairo_show_layout(cr,layout.get());
+            paintTextLayout(cr,layout.get(),p);
             cairo_restore(cr);
             if(box.opacity<1) { cairo_pop_group_to_source(cr); cairo_paint_with_alpha(cr,box.opacity); }
             cairo_restore(cr);
@@ -2163,10 +2316,11 @@ SurfacePtr renderFlowPage(const FrameFlow &flow,int w,int h,t_CKINT bg,t_CKINT p
             auto rest=flowRemainder(flow.source,slice.start);
             auto layout=makeLayout(ctx,rest,iw);
             if(!layout) return fail();
+            ty+=applyFrameBaseline(layout.get(),f,ty);
             cairo_save(ctx);
             cairo_rectangle(ctx,tx,ty,iw,slice.bottom/static_cast<double>(PANGO_SCALE)); cairo_clip(ctx);
             cairo_set_source_rgb(ctx,0,0,0); cairo_move_to(ctx,tx,ty);
-            pango_cairo_show_layout(ctx,layout.get()); cairo_restore(ctx);
+            paintTextLayout(ctx,layout.get(),rest); cairo_restore(ctx);
         }
         if(b.opacity<1) { cairo_pop_group_to_source(ctx); cairo_paint_with_alpha(ctx,b.opacity); }
         cairo_restore(ctx);
@@ -2393,6 +2547,9 @@ struct NativeWriter {
         str(v.font); real(v.size); u32(v.weight); u32(v.italic); u32(v.underline); u32(v.strikethrough); u32(v.script);
         u32(static_cast<uint32_t>(v.rgb)); u32(static_cast<uint32_t>(v.background));
         real(v.spacing); real(v.rise); real(v.opacity);
+        str(v.features); real(v.wordSpacing);
+        real(v.outlineWidth); u32(v.outlineColor);
+        real(v.shadowX); real(v.shadowY); u32(v.shadowColor);
     }
     void paragraph(const Paragraph &v) {
         str(v.text); u32(static_cast<uint32_t>(v.baseBytes)); style(v.style);
@@ -2420,7 +2577,7 @@ struct NativeWriter {
 };
 bool encodeNative(const Document &d,NativeWriter &w) {
     const unsigned char magic[]={'C','K','T','X','T','D','O','C'};
-    w.data.insert(w.data.end(),magic,magic+8); w.u32(1);
+    w.data.insert(w.data.end(),magic,magic+8); w.u32(2);
     w.u32(static_cast<uint32_t>(d.paragraphs.size())); w.u32(static_cast<uint32_t>(d.tables.size())); w.u32(static_cast<uint32_t>(d.nodes.size()));
     for(const auto &p:d.paragraphs) w.paragraph(p);
     // Canonical ranks replace internal insertion counters, which may contain gaps after deletion.
@@ -2457,6 +2614,7 @@ struct NativeReader {
     const std::vector<unsigned char> &data;
     size_t pos=0;
     bool ok=true;
+    bool typography=false;
     uint32_t u32() {
         if(!ok||data.size()-pos<4) { ok=false; return 0; }
         uint32_t v=0; for(int i=0;i<4;i++) v|=static_cast<uint32_t>(data[pos++])<<(8*i);
@@ -2486,7 +2644,13 @@ struct NativeReader {
         v.font=str(256); if(v.font.empty()) ok=false;
         v.size=real(1,512); v.weight=bounded(100,1000); v.italic=bounded(0,1); v.underline=bounded(0,1);
         v.strikethrough=bounded(0,1); v.script=bounded(0,2); v.rgb=color(false); v.background=color(true);
-        v.spacing=real(-32,128); v.rise=real(-512,512); v.opacity=real(0,1); return ok;
+        v.spacing=real(-32,128); v.rise=real(-512,512); v.opacity=real(0,1);
+        if(typography) {
+            v.features=str(512); v.wordSpacing=real(-32,128);
+            v.outlineWidth=real(0,32); v.outlineColor=color(false);
+            v.shadowX=real(-128,128); v.shadowY=real(-128,128); v.shadowColor=color(true);
+        }
+        return ok;
     }
     bool paragraph(Paragraph &v,size_t &bytes,size_t &runs,bool allowRuns) {
         v.text=str(65536); if(!ok||v.text.size()>1048576-bytes) return false;
@@ -2547,7 +2711,9 @@ struct NativeReader {
 bool decodeNative(const std::vector<unsigned char> &data,Document &d) {
     if(data.size()<24||data.size()>nativeLimit||std::memcmp(data.data(),"CKTXTDOC",8)!=0) return false;
     NativeReader rd{data}; rd.pos=8;
-    if(rd.u32()!=1) return false;
+    auto version=rd.u32();
+    if(version!=1&&version!=2) return false;
+    rd.typography=version==2;
     auto np=rd.bounded(0,4096),nt=rd.bounded(0,256),nn=rd.bounded(0,256);
     if(!rd.ok) return false;
     for(uint32_t i=0;i<np;i++) { Paragraph p; if(!rd.paragraph(p,d.bytes,d.runs,true)) return false; d.paragraphs.push_back(std::move(p)); }
@@ -2598,7 +2764,7 @@ bool flowNativePath(const std::string &p) {
 }
 bool encodeFlow(const FrameFlow &flow,NativeWriter &w) {
     const unsigned char magic[]={'C','K','T','X','F','L','O','W'};
-    w.data.insert(w.data.end(),magic,magic+8); w.u32(1);
+    w.data.insert(w.data.end(),magic,magic+8); w.u32(2);
     w.str(flow.source.text); w.u32(static_cast<uint32_t>(flow.source.baseBytes)); w.style(flow.source.style);
     w.u32(static_cast<uint32_t>(flow.source.runs.size()));
     for(const auto &run:flow.source.runs) { w.str(run.text); w.style(run.style); }
@@ -2608,13 +2774,16 @@ bool encodeFlow(const FrameFlow &flow,NativeWriter &w) {
         const auto &b=f.box;
         w.real(b.paddingLeft); w.real(b.paddingRight); w.real(b.paddingTop); w.real(b.paddingBottom);
         w.real(b.borderWidth); w.u32(static_cast<uint32_t>(b.borderColor)); w.u32(static_cast<uint32_t>(b.backgroundColor)); w.real(b.opacity);
+        w.real(f.baselineStep); w.real(f.baselineOrigin);
     }
     return w.data.size()<=flowNativeLimit;
 }
 bool decodeFlow(const std::vector<unsigned char> &data,FrameFlow &flow) {
     if(data.size()<12||data.size()>flowNativeLimit||std::memcmp(data.data(),"CKTXFLOW",8)!=0) return false;
     NativeReader rd{data}; rd.pos=8;
-    if(rd.u32()!=1) return false;
+    auto version=rd.u32();
+    if(version!=1&&version!=2) return false;
+    rd.typography=version==2;
     auto &p=flow.source;
     p.text=rd.str(65536); p.baseBytes=rd.bounded(0,static_cast<uint32_t>(p.text.size()));
     if(!rd.ok||!validText(p.text.substr(0,p.baseBytes),65536)||!rd.style(p.style)) return false;
@@ -2634,6 +2803,11 @@ bool decodeFlow(const std::vector<unsigned char> &data,FrameFlow &flow) {
         b.paddingLeft=rd.real(0,512); b.paddingRight=rd.real(0,512);
         b.paddingTop=rd.real(0,512); b.paddingBottom=rd.real(0,512);
         b.borderWidth=rd.real(0,128); b.borderColor=rd.color(false); b.backgroundColor=rd.color(true); b.opacity=rd.real(0,1);
+        if(rd.typography) {
+            f.baselineStep=rd.real(0,512);
+            f.baselineOrigin=rd.real(-4096,4096);
+            if(f.baselineStep>0&&f.baselineStep<1) return false;
+        }
         flow.frames.push_back(std::move(f));
     }
     return rd.ok&&rd.pos==data.size();
@@ -2855,7 +3029,7 @@ CK_DLL_MFUN(text_flow_hit_test) {
         double tx=b.paddingLeft+b.borderWidth,ty=b.paddingTop+b.borderWidth;
         int w=static_cast<int>(std::floor(f.width-tx-b.paddingRight-b.borderWidth));
         double h=s.bottom/static_cast<double>(PANGO_SCALE);
-        if(s.start==s.end||x<tx||y<ty||x>=tx+w||y>=ty+h) return;
+        if(s.start==s.end||x<tx||x>=tx+w) return;
         SurfacePtr surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1),cairo_surface_destroy);
         if(cairo_surface_status(surface.get())!=CAIRO_STATUS_SUCCESS) return;
         std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
@@ -2863,6 +3037,8 @@ CK_DLL_MFUN(text_flow_hit_test) {
         auto rest=flowRemainder(p->source,s.start);
         auto layout=makeLayout(cr.get(),rest,w);
         if(!layout) return;
+        ty+=applyFrameBaseline(layout.get(),f,f.y+ty);
+        if(y<ty||y>=ty+h) return;
         int index=0,trailing=0;
         pango_layout_xy_to_index(layout.get(),static_cast<int>((x-tx)*PANGO_SCALE),static_cast<int>((y-ty)*PANGO_SCALE),&index,&trailing);
         if(index<0||static_cast<size_t>(index)>rest.text.size()||trailing<0) return;
@@ -3053,6 +3229,110 @@ CK_DLL_SFUN(text_font_family){
     }catch(...){}
     RETURN->v_string=API->object->create_string(VM,result.c_str(),FALSE);
 }
+CK_DLL_SFUN(text_font_load) {
+    auto *path=GET_NEXT_STRING(ARGS);
+    RETURN->v_int=0;
+#if PANGO_VERSION_CHECK(1,56,0)
+    if(path) RETURN->v_int=pango_font_map_add_font_file(
+        pango_cairo_font_map_get_default(),API->object->str(path),nullptr);
+#endif
+}
+CK_DLL_SFUN(text_font_face) {
+    auto *family=GET_NEXT_STRING(ARGS);
+    auto index=GET_NEXT_INT(ARGS);
+    const char *name="";
+    if(family&&index>=0) {
+        PangoFontFamily **families=nullptr;
+        int count=0;
+        pango_font_map_list_families(pango_cairo_font_map_get_default(),&families,&count);
+        for(int i=0;i<count;++i) {
+            if(g_strcmp0(pango_font_family_get_name(families[i]),API->object->str(family))!=0) continue;
+            PangoFontFace **faces=nullptr;
+            int faceCount=0;
+            pango_font_family_list_faces(families[i],&faces,&faceCount);
+            if(index<faceCount) name=pango_font_face_get_face_name(faces[index]);
+            g_free(faces);
+            break;
+        }
+        g_free(families);
+    }
+    RETURN->v_string=API->object->create_string(VM,name,FALSE);
+}
+CK_DLL_MFUN(text_style_features) {
+    auto *style=styleState(SELF,API);
+    auto *value=GET_NEXT_STRING(ARGS);
+    RETURN->v_int=0;
+    if(!style||!value) return;
+    const char *features=API->object->str(value);
+    if(!g_utf8_validate(features,-1,nullptr)||std::strlen(features)>512) return;
+    try { style->features=features; RETURN->v_int=1; } catch(...) {}
+}
+CK_DLL_MFUN(text_style_word_spacing) {
+    auto *style=styleState(SELF,API);
+    auto value=GET_NEXT_FLOAT(ARGS);
+    RETURN->v_int=0;
+    if(style&&value>=-32&&value<=128) { style->wordSpacing=value; RETURN->v_int=1; }
+}
+CK_DLL_MFUN(text_style_outline) {
+    auto *style=styleState(SELF,API);
+    auto width=GET_NEXT_FLOAT(ARGS);
+    auto color=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!style||!(width>=0&&width<=32)||color<0||color>0xffffff) return;
+    style->outlineWidth=width; style->outlineColor=color; RETURN->v_int=1;
+}
+CK_DLL_MFUN(text_style_shadow) {
+    auto *style=styleState(SELF,API);
+    auto x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);
+    auto color=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!style||!(x>=-128&&x<=128&&y>=-128&&y<=128)||color< -1||color>0xffffff) return;
+    style->shadowX=x; style->shadowY=y; style->shadowColor=color; RETURN->v_int=1;
+}
+CK_DLL_MFUN(text_style_metrics) {
+    auto *style=styleState(SELF,API);
+    auto *value=GET_NEXT_STRING(ARGS);
+    RETURN->v_vec4={-1,-1,-1,-1};
+    if(!style||!value) return;
+    try {
+        Paragraph paragraph;
+        paragraph.style=*style;
+        paragraph.text=API->object->str(value);
+        if(paragraph.text.size()>65536||!g_utf8_validate(paragraph.text.c_str(),-1,nullptr)) return;
+        paragraph.baseBytes=paragraph.text.size();
+        SurfacePtr surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1),cairo_surface_destroy);
+        std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
+        auto layout=makeLayout(cr.get(),paragraph,4096);
+        if(!layout) return;
+        pango_layout_set_width(layout.get(),-1);
+        int width=0,height=0;
+        pango_layout_get_size(layout.get(),&width,&height);
+        double baseline=pango_layout_get_baseline(layout.get())/double(PANGO_SCALE);
+        auto *metrics=pango_context_get_metrics(pango_layout_get_context(layout.get()),
+            pango_layout_get_font_description(layout.get()),nullptr);
+        double descent=pango_font_metrics_get_descent(metrics)/double(PANGO_SCALE);
+        pango_font_metrics_unref(metrics);
+        RETURN->v_vec4={width/double(PANGO_SCALE),height/double(PANGO_SCALE),baseline,descent};
+    } catch(...) {}
+}
+CK_DLL_MFUN(text_style_font_metrics) {
+    auto *style=styleState(SELF,API);
+    RETURN->v_vec2={-1,-1};
+    if(!style) return;
+    try {
+        Paragraph paragraph;
+        paragraph.style=*style;
+        SurfacePtr surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1),cairo_surface_destroy);
+        std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
+        auto layout=makeLayout(cr.get(),paragraph,4096);
+        if(!layout) return;
+        auto *metrics=pango_context_get_metrics(pango_layout_get_context(layout.get()),
+            pango_layout_get_font_description(layout.get()),nullptr);
+        RETURN->v_vec2={pango_font_metrics_get_ascent(metrics)/double(PANGO_SCALE),
+            pango_font_metrics_get_descent(metrics)/double(PANGO_SCALE)};
+        pango_font_metrics_unref(metrics);
+    } catch(...) {}
+}
 #include "TextFolio.inc"
 
 CK_DLL_QUERY(TextIO) {
@@ -3083,6 +3363,11 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_mfun(QUERY,text_capture_clear,"void","clear");
     if(!QUERY->end_class(QUERY)) return FALSE;
     QUERY->begin_class(QUERY,"MediaFonts","Object");
+    QUERY->add_sfun(QUERY,text_font_load,"int","loadFile");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_sfun(QUERY,text_font_face,"string","faceAt");
+    QUERY->add_arg(QUERY,"string","family");
+    QUERY->add_arg(QUERY,"int","index");
     QUERY->add_sfun(QUERY,text_font_count,"int","familyCount");
     QUERY->add_sfun(QUERY,text_font_family,"string","familyAt");
     QUERY->add_arg(QUERY,"int","familyIndex");
@@ -3091,6 +3376,20 @@ CK_DLL_QUERY(TextIO) {
     styleOffset=QUERY->add_mvar(QUERY,"int","@textStyleNative",FALSE);
     if(styleOffset==CK_INVALID_OFFSET) return FALSE;
     QUERY->add_ctor(QUERY,text_style_ctor); QUERY->add_dtor(QUERY,text_style_dtor);
+    QUERY->add_mfun(QUERY,text_style_features,"int","openTypeFeatures");
+    QUERY->add_arg(QUERY,"string","features");
+    QUERY->add_mfun(QUERY,text_style_word_spacing,"int","wordSpacing");
+    QUERY->add_arg(QUERY,"float","pixels");
+    QUERY->add_mfun(QUERY,text_style_outline,"int","outline");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"int","color");
+    QUERY->add_mfun(QUERY,text_style_shadow,"int","shadow");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"int","color");
+    QUERY->add_mfun(QUERY,text_style_font_metrics,"vec2","fontMetrics");
+    QUERY->add_mfun(QUERY,text_style_metrics,"vec4","metrics");
+    QUERY->add_arg(QUERY,"string","text");
     QUERY->add_mfun(QUERY,text_style_font_get,"string","font");
     QUERY->add_mfun(QUERY,text_style_font_set,"string","font");
     QUERY->add_arg(QUERY,"string","value");
@@ -3306,6 +3605,9 @@ CK_DLL_QUERY(TextIO) {
     frameOffset=QUERY->add_mvar(QUERY,"int","@textFrameNative",FALSE);
     if(frameOffset==CK_INVALID_OFFSET) return FALSE;
     QUERY->add_ctor(QUERY,text_frame_ctor); QUERY->add_dtor(QUERY,text_frame_dtor);
+    QUERY->add_mfun(QUERY,text_frame_baseline_grid,"int","baselineGrid");
+    QUERY->add_arg(QUERY,"float","step");
+    QUERY->add_arg(QUERY,"float","origin");
     QUERY->add_mfun(QUERY,text_frame_x_get,"int","x");
     QUERY->add_mfun(QUERY,text_frame_x_set,"int","x");
     QUERY->add_arg(QUERY,"int","value");
@@ -3348,6 +3650,15 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_arg(QUERY,"TextRun","run");
     QUERY->add_mfun(QUERY,text_flow_overflow_bytes,"int","overflowBytes");
     QUERY->add_mfun(QUERY,text_flow_overflow_text,"string","overflowText");
+    QUERY->add_mfun(QUERY,text_flow_append_columns,"int","appendColumns");
+    QUERY->add_arg(QUERY,"TextFrame","frame");
+    QUERY->add_arg(QUERY,"int","count");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","gap");
+    QUERY->add_mfun(QUERY,text_flow_append_column_widths,"int","appendColumns");
+    QUERY->add_arg(QUERY,"TextFrame","frame");
+    QUERY->add_arg(QUERY,"int[]","widths");
+    QUERY->add_arg(QUERY,"int","gap");
     QUERY->add_mfun(QUERY,text_flow_append_frame,"int","appendFrame");
     QUERY->add_arg(QUERY,"TextFrame","frame");
     QUERY->add_mfun(QUERY,text_flow_frame_count,"int","frameCount");

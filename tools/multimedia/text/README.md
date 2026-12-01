@@ -60,11 +60,11 @@ TextDocument.appendNode(TextNode), nodeCount(), getNode(index,destination), setN
 
 ## Native document persistence (version 1)
 
-TextDocument.saveNative(path) saves a new lowercase .cktxt file, returns 1 on success, 0 on failure, never overwrites. The format uses magic CKTXTDOC, little-endian uint32 version 1, fixed-width little-endian integer fields, IEEE-754 binary64 and length-prefixed UTF-8. Paragraphs include base byte count, text runs, typography, layout, decoration and list settings. Tables, grids and recursive nodes preserve their complete properties and canonical relative insertion order. No pointers, native struct dumps, derived counters or external font files are serialized. Maximum encoded size 32 MiB. Separate TextPage and KeyframeCurve objects are not part of TextDocument and are not stored. Loading is deferred to the next stage. See native-format.md for the field order.
+TextDocument.saveNative(path) saves a new lowercase .cktxt file, returns 1 on success, 0 on failure, never overwrites. The format uses magic CKTXTDOC, little-endian uint32 version 2, fixed-width little-endian integer fields, IEEE-754 binary64 and length-prefixed UTF-8. Paragraphs include base byte count, text runs, typography, layout, decoration and list settings. Tables, grids and recursive nodes preserve their complete properties and canonical relative insertion order. No pointers, native struct dumps, derived counters or external font files are serialized. Maximum encoded size 32 MiB. Separate TextPage and KeyframeCurve objects are not part of TextDocument and are not stored. Loading is deferred to the next stage. See native-format.md for the field order.
 
 ### Native loading
 
-TextDocument.loadNative(path) reads version 1 .cktxt into a temporary document and commits only after all validation succeeds. Invalid extension, magic/version, UTF-8, out-of-range or nonfinite fields, inconsistent run text, geometry, depth, aggregate budgets, block ordering, truncation or trailing bytes are rejected. Existing content is preserved on failure. Round-trip serialization is canonical; external page/keyframe objects remain outside this format. No checksum means structurally valid content changes cannot always be detected. Native validation pending.
+TextDocument.loadNative(path) reads versions 1 and 2 .cktxt into a temporary document and commits only after all validation succeeds. Invalid extension, magic/version, UTF-8, out-of-range or nonfinite fields, inconsistent run text, geometry, depth, aggregate budgets, block ordering, truncation or trailing bytes are rejected. Existing content is preserved on failure. Round-trip serialization is canonical; external page/keyframe objects remain outside this format. No checksum means structurally valid content changes cannot always be detected. Native validation pending.
 
 ## Plain text (TXT)
 
@@ -118,7 +118,7 @@ After layout(), TextFlow.pageCount() returns the highest frame page index plus o
 
 ## Native TextFlow persistence (version 1)
 
-TextFlow.saveNative(path) and loadNative(path) use independent lowercase .ckflow files, with magic CKTXFLOW and little-endian uint32 version 1. The serialized fields are: source UTF-8 string, base byte count, base style, run count and each run string/style, frame count and each ordered frame (x, y, width, height, page; padding left/right/top/bottom, border width, border RGB, background RGB, opacity). Strings, styles, colors and binary64 values use the same encoding as .cktxt (see native-format.md). No pointers, derived layout, fragments or pixel data are saved. Maximum file size 2 MiB. Save never overwrites; load validates limits, UTF-8, run consistency, finite numeric values, geometry fields, version and exact end of file before replacing the original. Successful load invalidates layout; call layout() explicitly. Frame geometry may be stored even when the interior is unusable, as with the existing setters; layout detects that condition. .cktxt version 1 is unchanged. Native validation pending.
+TextFlow.saveNative(path) and loadNative(path) use independent lowercase .ckflow files, with magic CKTXFLOW and little-endian uint32 version 2. The serialized fields are: source UTF-8 string, base byte count, base style, run count and each run string/style, frame count and each ordered frame (x, y, width, height, page; padding left/right/top/bottom, border width, border RGB, background RGB, opacity). Strings, styles, colors and binary64 values use the same encoding as .cktxt (see native-format.md). No pointers, derived layout, fragments or pixel data are saved. Maximum file size 2 MiB. Save never overwrites; load validates limits, UTF-8, run consistency, finite numeric values, geometry fields, version and exact end of file before replacing the original. Successful load invalidates layout; call layout() explicitly. Frame geometry may be stored even when the interior is unusable, as with the existing setters; layout detects that condition. Both readers accept version 1 files. Native validation pending.
 
 ## Logical reading order and text ranges
 
@@ -223,3 +223,34 @@ page; existing TextDocument pagination remains available.
 .cktxt snapshots, page styles, section labels and layer content.
 Loading is atomic and saves create new files exclusively.
 `savePDF` writes all pages via Cairo at their individual dimensions.
+
+## Columns, numeric grids and typography
+
+`TextFlow.appendColumns(frame,count,width,gap)` and
+`appendColumns(frame,widths,gap)` append equal-width or individually sized
+frame snapshots in left-to-right sequence. Call `layout()` to reflow the
+source. `TextFrame.baselineGrid(step,origin)` sets a page-relative first
+baseline and absolute line height for the frame. Use a step that
+accommodates the glyph sizes. A step of zero disables the grid. This
+setting uses Pango 1.50 or later. `TextFolioLayout.typeGrid` configures
+an em subdivision and line-height-plus-leading grid on `MediaGeometry`,
+whose guides, snapping and alignment can be sampled before updating frames.
+
+`TextFolio.fitFrame(page,layer)` sizes an image layer to the source pixel
+dimensions, or a text layer to its logical content size at the current
+wrapping width, plus insets. `fitImage(page,layer,mode)` selects stretch
+(0), centered contain (1) or centered cover (2) inside the image insets.
+
+`MediaFonts.loadFile(path)` registers a local font in the current Pango font
+map (Pango 1.56 or later, backend support required). Use `familyAt` and
+`faceAt(family,index)` to inspect names. `TextStyle.metrics(text)` returns
+logical width, height, first baseline and font descent in pixels.
+`fontMetrics()` returns the font ascent and descent. `wordSpacing(pixels)`
+adjusts U+0020 spacing in addition to tracking. `openTypeFeatures(settings)`
+accepts Pango feature settings such as `kern=0,liga=1,smcp=1`; results depend
+on the selected font. An empty string restores default features.
+
+`outline(width,color)` and `shadow(x,y,color)` paint glyph paths inside the
+existing container clipping. Zero width disables the outline and color -1
+disables the shadow. Numeric properties accept sampled keyframe values.
+The native writers store these settings in version 2.

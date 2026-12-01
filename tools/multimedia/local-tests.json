@@ -7,6 +7,7 @@
     "model-topology",
     "music-symbolic",
     "music-exchange",
-    "text-folio"
+    "text-folio",
+    "text-layout-typography"
   ]
 }
