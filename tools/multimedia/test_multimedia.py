@@ -19784,7 +19784,17 @@ check(!rig.solveIK(0,0,2,@(4.0,0.0,0.0),16,0.0001) &&
       !rig.solveIK(0,2,0,@(0.0,0.0,0.0),16,0.0001) &&
       rig.exportNodeWorldMatrix(tip,matrix) &&
       (@(matrix[3],matrix[7],matrix[11])-@(0.7,0.8,0.6)).magnitude()<0.00011);
-""", 6, path)
+check(!rig.solveIK(0,0,2,@(1.0,0.0,1.0),128,0.0001,[0.0,30.0]) &&
+      !rig.solveIK(0,0,2,@(1.0,0.0,1.0),128,0.0001,[180.0]) &&
+      rig.exportNodeWorldMatrix(tip,matrix) &&
+      (@(matrix[3],matrix[7],matrix[11])-@(0.7,0.8,0.6)).magnitude()<0.00011);
+check(rig.solveIK(0,0,2,@(1.0,0.0,1.0),128,0.0001,[0.0,95.0]) &&
+      rig.exportNodeWorldMatrix(tip,matrix) &&
+      (@(matrix[3],matrix[7],matrix[11])-@(1.0,0.0,1.0)).magnitude()<0.00011);
+check(rig.exportNodeLocalMatrix(rig.boneNodeIndex(0,0),matrix) &&
+      Math.fabs(matrix[0]-1.0)<0.00001 && Math.fabs(matrix[5]-1.0)<0.00001 &&
+      Math.fabs(matrix[10]-1.0)<0.00001);
+""", 9, path)
         shapes_source = HERE / "model" / "ModelShapeKeys.ck"
         (path / shapes_source.name).write_bytes(shapes_source.read_bytes())
         run("model", """

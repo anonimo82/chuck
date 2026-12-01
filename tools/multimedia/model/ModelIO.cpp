@@ -5897,7 +5897,8 @@ CK_DLL_MFUN(model3d_reset_pose) {
     for(unsigned b=0;b<m->mNumBones;++b) skinNode(p,mesh,b)->mTransformation=aiMatrix4x4();
     RETURN->v_int=1;
 }
-CK_DLL_MFUN(model3d_solve_ik) {
+static void solveIk(Chuck_Object *SELF,void *ARGS,Chuck_DL_Return *RETURN,CK_DL_API API,
+                    bool bounded) {
     RETURN->v_int=0;
     try {
         auto *state=modelState(SELF,API);
@@ -5905,6 +5906,8 @@ CK_DLL_MFUN(model3d_solve_ik) {
         const auto goal=GET_NEXT_VEC3(ARGS);
         const auto iterations=GET_NEXT_INT(ARGS);
         const auto tolerance=GET_NEXT_FLOAT(ARGS);
+        const auto limits=bounded ?
+            reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS)) : nullptr;
         if(!state || !state->generated || root==tip || iterations<1 || iterations>256 ||
            !coordinate(goal.x) || !coordinate(goal.y) || !coordinate(goal.z) ||
            !(tolerance>=1e-6 && tolerance<=1.0)) return;
@@ -5920,6 +5923,16 @@ CK_DLL_MFUN(model3d_solve_ik) {
         }
         if(chain.back().node!=first) return;
         std::reverse(chain.begin(),chain.end());
+        std::vector<double> maxAngles;
+        if(bounded) {
+            if(!limits || API->object->array_float_size(limits)!=chain.size()-1) return;
+            constexpr double radians=3.14159265358979323846/180.0;
+            for(size_t i=0;i+1<chain.size();++i) {
+                const auto angle=API->object->array_float_get_idx(limits,i);
+                if(!(angle>=0.0 && angle<=180.0)) return;
+                maxAngles.push_back(angle*radians);
+            }
+        }
         aiMatrix4x4 parent;
         if(!skinWorld(state,first->mParent,parent)) return;
         auto update=[&](size_t start) {
@@ -5929,6 +5942,22 @@ CK_DLL_MFUN(model3d_solve_ik) {
         update(0);
         const aiVector3D target(goal.x,goal.y,goal.z);
         const auto position=[](const aiMatrix4x4 &m) { return aiVector3D(m.a4,m.b4,m.c4); };
+        const auto constrain=[&](size_t i) {
+            if(!bounded) return;
+            auto &local=chain[i].local;
+            aiQuaternion rotation{aiMatrix3x3(local)};
+            rotation.Normalize();
+            const aiVector3D vector(rotation.x,rotation.y,rotation.z);
+            const auto sine=vector.Length();
+            if(2.0*std::atan2(sine,std::abs(rotation.w))<=maxAngles[i]) return;
+            const auto offset=position(local);
+            aiMatrix4x4::Rotation(maxAngles[i],vector*(rotation.w<0 ? -1/sine : 1/sine),local);
+            local.a4=offset.x; local.b4=offset.y; local.c4=offset.z;
+        };
+        if(bounded) {
+            for(size_t i=0;i+1<chain.size();++i) constrain(i);
+            update(0);
+        }
         const auto reached=[&] {
             return (position(chain.back().world)-target).SquareLength()<=tolerance*tolerance;
         };
@@ -5952,6 +5981,7 @@ CK_DLL_MFUN(model3d_solve_ik) {
                 aiMatrix4x4::Rotation(std::atan2(sine,cosine),axis.Normalize(),turn);
                 chain[i].local=chain[i].local*turn;
                 if(!finiteMatrix(chain[i].local)) return;
+                constrain(i);
                 update(i);
             }
         }
@@ -5960,6 +5990,8 @@ CK_DLL_MFUN(model3d_solve_ik) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(model3d_solve_ik) { solveIk(SELF,ARGS,RETURN,API,false); }
+CK_DLL_MFUN(model3d_solve_ik_limited) { solveIk(SELF,ARGS,RETURN,API,true); }
 namespace {
 // One traversal of the skin weights and joint transforms, for either or both
 // output streams. All validation precedes writes into ChucK arrays.
@@ -7583,6 +7615,14 @@ CK_DLL_QUERY(ModelIO) {
     QUERY->add_arg(QUERY,"vec3","target");
     QUERY->add_arg(QUERY,"int","iterations");
     QUERY->add_arg(QUERY,"float","tolerance");
+    QUERY->add_mfun(QUERY,model3d_solve_ik_limited,"int","solveIK");
+    QUERY->add_arg(QUERY,"int","mesh");
+    QUERY->add_arg(QUERY,"int","rootBone");
+    QUERY->add_arg(QUERY,"int","tipBone");
+    QUERY->add_arg(QUERY,"vec3","target");
+    QUERY->add_arg(QUERY,"int","iterations");
+    QUERY->add_arg(QUERY,"float","tolerance");
+    QUERY->add_arg(QUERY,"float[]","maxLocalDegrees");
     QUERY->add_mfun(QUERY,model3d_export_posed,"int","exportPosedVertices");
     QUERY->add_arg(QUERY,"int","mesh");
     QUERY->add_arg(QUERY,"float[]","xyz");

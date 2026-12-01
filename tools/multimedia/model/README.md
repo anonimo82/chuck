@@ -322,6 +322,11 @@ solves a generated bone chain in 3D. The target is in model space.
 The solver changes joint rotations, retains local translations and
 publishes the pose only if the tip reaches the requested tolerance.
 Use `ModelPlanarIK` when independent local Z-angle limits are required.
+The `solveIK` overload with `float[] maxLocalDegrees` takes one angle
+from 0 to 180 per rotating joint, ordered from the root to the tip's
+parent. Each angle bounds the local rotation from the generated bind
+orientation in any direction. A zero limit locks that orientation.
+If the limits prevent convergence, the original pose is preserved.
 
 ## Skeletal animation clips
 
