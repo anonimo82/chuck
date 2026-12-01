@@ -1,7 +1,7 @@
 namespace {
 struct FolioLayer {
     int x=0,y=0,w=1,h=1,contentWidth=0,contentHeight=0;
-    int visible=1,printable=1,blend=0,shape=0;
+    int visible=1,printable=1,blend=0,shape=0,fit=0;
     double opacity=1,rotation=0,left=0,right=0,top=0,bottom=0;
     Document text;
     std::vector<unsigned char> rgba;
@@ -73,7 +73,14 @@ bool drawLayer(cairo_t *cr,const FolioLayer &v) {
                 std::memcpy(data+static_cast<size_t>(y)*stride+x*4,&color,4);
             }
             cairo_surface_mark_dirty(source.get());
-            cairo_scale(cr,double(w)/v.contentWidth,double(h)/v.contentHeight);
+            cairo_rectangle(cr,0,0,w,h);
+            cairo_clip(cr);
+            double sx=double(w)/v.contentWidth,sy=double(h)/v.contentHeight;
+            if(v.fit) {
+                sx=sy=v.fit==1?std::min(sx,sy):std::max(sx,sy);
+                cairo_translate(cr,(w-v.contentWidth*sx)/2,(h-v.contentHeight*sy)/2);
+            }
+            cairo_scale(cr,sx,sy);
             cairo_set_source_surface(cr,source.get(),0,0);
             cairo_pattern_set_filter(cairo_get_source(cr),CAIRO_FILTER_NEAREST);
             cairo_paint(cr);
@@ -132,7 +139,7 @@ bool folioDoc(NativeReader &r,Document &d) {
 }
 bool encodeFolio(const Folio &f,NativeWriter &w) {
     w.data={'C','K','F','O','L','I','O',0};
-    w.u32(1);
+    w.u32(2);
     w.u32(f.pages.size());
     for(const auto &p:f.pages) {
         if(!folioDoc(w,p.body)) return false;
@@ -148,6 +155,7 @@ bool encodeFolio(const Folio &f,NativeWriter &w) {
         for(const auto &v:p.layers) {
             for(auto n:{v.x,v.y,v.w,v.h,v.contentWidth,v.contentHeight,v.visible,v.printable,v.blend,v.shape})
                 w.u32(n);
+            w.u32(v.fit);
             w.real(v.opacity); w.real(v.rotation);
             for(auto padding:{v.left,v.right,v.top,v.bottom}) w.real(padding);
             if(w.data.size()>nativeLimit||v.rgba.size()>nativeLimit-w.data.size()) return false;
@@ -162,7 +170,9 @@ bool encodeFolio(const Folio &f,NativeWriter &w) {
 bool decodeFolio(const std::vector<unsigned char> &data,Folio &f) {
     if(data.size()<16||std::memcmp(data.data(),"CKFOLIO",8)!=0) return false;
     NativeReader r{data,8};
-    if(r.u32()!=1) return false;
+    auto version=r.u32();
+    if(version!=1&&version!=2) return false;
+    r.typography=version==2;
     auto pages=r.bounded(0,128);
     for(uint32_t i=0;i<pages;++i) {
         FolioPage p;
@@ -191,6 +201,7 @@ bool decodeFolio(const std::vector<unsigned char> &data,Folio &f) {
             v.contentWidth=r.bounded(0,4096); v.contentHeight=r.bounded(0,4096);
             v.visible=r.bounded(0,1); v.printable=r.bounded(0,1);
             v.blend=r.bounded(0,3); v.shape=r.bounded(0,1);
+            if(version==2) v.fit=r.bounded(0,2);
             v.opacity=r.real(0,1); v.rotation=r.real(-360,360);
             v.left=r.real(0,512); v.right=r.real(0,512);
             v.top=r.real(0,512); v.bottom=r.real(0,512);
@@ -365,6 +376,35 @@ CK_DLL_MFUN(folio_effects) {
     v->opacity=opacity; v->rotation=rotation; v->left=v->right=v->top=v->bottom=inset;
     RETURN->v_int=1;
 }
+CK_DLL_MFUN(folio_fit_image) {
+    auto *f=folio(SELF,API);
+    auto page=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS),mode=GET_NEXT_INT(ARGS);
+    auto *v=layer(f?f->at(page):nullptr,index);
+    RETURN->v_int=0;
+    if(!v||v->rgba.empty()||mode<0||mode>2) return;
+    v->fit=static_cast<int>(mode); RETURN->v_int=1;
+}
+CK_DLL_MFUN(folio_fit_frame) {
+    auto *f=folio(SELF,API);
+    auto page=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS);
+    auto *v=layer(f?f->at(page):nullptr,index);
+    RETURN->v_int=0;
+    if(!v) return;
+    try {
+        double horizontal=v->left+v->right,vertical=v->top+v->bottom;
+        int w=v->contentWidth,h=v->contentHeight;
+        if(v->rgba.empty()) {
+            SurfacePtr surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,1,1),cairo_surface_destroy);
+            std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
+            int inner=static_cast<int>(v->w-horizontal);
+            if(!measureDocument(cr.get(),v->text,inner,w,h)) return;
+        }
+        w=std::max(1,w)+static_cast<int>(std::ceil(horizontal));
+        h=std::max(1,h)+static_cast<int>(std::ceil(vertical));
+        if(!folioGeometry(v->x,v->y,w,h)) return;
+        v->w=w; v->h=h; RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(folio_layer_frame) {
     RETURN->v_int=0;
     auto *f=folio(SELF,API); auto page=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS);
@@ -537,6 +577,13 @@ static bool registerFolio(Chuck_DL_Query *QUERY) {
     QUERY->add_arg(QUERY,"float","opacity");
     QUERY->add_arg(QUERY,"float","rotation");
     QUERY->add_arg(QUERY,"float","inset");
+    QUERY->add_mfun(QUERY,folio_fit_image,"int","fitImage");
+    QUERY->add_arg(QUERY,"int","page");
+    QUERY->add_arg(QUERY,"int","layer");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_mfun(QUERY,folio_fit_frame,"int","fitFrame");
+    QUERY->add_arg(QUERY,"int","page");
+    QUERY->add_arg(QUERY,"int","layer");
     QUERY->add_mfun(QUERY,folio_layer_frame,"int","setLayerFrame");
     QUERY->add_arg(QUERY,"int","page");
     QUERY->add_arg(QUERY,"int","index");

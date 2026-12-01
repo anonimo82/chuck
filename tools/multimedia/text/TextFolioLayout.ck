@@ -1,6 +1,7 @@
 @import "TextIO";
 @import "RasterIO";
 @import "VectorIO";
+@import "MediaGeometry";
 
 public class TextFolioLayout {
     // Unit 0 pixels, 1 points, 2 millimetres, 3 inches.
@@ -29,6 +30,15 @@ public class TextFolioLayout {
         if(format=="Letter") return setPaper(page,8.5,11.0,3,landscape);
         if(format=="Legal") return setPaper(page,8.5,14.0,3,landscape);
         return 0;
+    }
+
+    // Horizontal em subdivisions and vertical baseline increments, in pixels.
+    fun static int typeGrid(MediaGeometry geometry, TextStyle style, int subdivisions,
+                           float leading, float x, float y) {
+        if(geometry==null || style==null || subdivisions<1 || subdivisions>64) return 0;
+        style.metrics("M")=>vec4 metrics;
+        if(metrics.y<=0 || !(leading>=0 && leading<=512)) return 0;
+        return geometry.grid(style.fontSize()/subdivisions,metrics.y+leading,x,y);
     }
 
     fun static int raster(TextFolio folio, int page, TextFrame frame, RasterImage image) {
