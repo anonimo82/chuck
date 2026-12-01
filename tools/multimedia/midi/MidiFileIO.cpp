@@ -919,23 +919,45 @@ CK_DLL_MFUN(midi_capture_duration) {
     RETURN->v_float=-1;
     if(p&&p->mode!=0&&sessionClock(p,clock,elapsed)) RETURN->v_float=elapsed;
 }
+static void fillCaptureFile(const MidiCaptureState &capture,smf::MidiFile &file) {
+    file.setTicksPerQuarterNote(capture.tpq);
+    file.addTempo(0,0,capture.bpm);
+    for(const auto &event:capture.events) {
+        std::vector<unsigned char> bytes{static_cast<unsigned char>(event.status),
+            static_cast<unsigned char>(event.data1)};
+        if(event.length==3) bytes.push_back(static_cast<unsigned char>(event.data2));
+        file.addEvent(0,event.tick,bytes);
+    }
+}
+
 CK_DLL_MFUN(midi_capture_save) {
     RETURN->v_int=0;
     try {
         auto *p=captureState(SELF,API); auto path=GET_NEXT_STRING_SAFE(ARGS);
         if(!p||!p->tpq) return;
         smf::MidiFile file;
-        file.setTicksPerQuarterNote(p->tpq);
-        file.addTempo(0,0,p->bpm);
-        for(const auto &e:p->events) {
-            std::vector<unsigned char> bytes{static_cast<unsigned char>(e.status),
-                static_cast<unsigned char>(e.data1)};
-            if(e.length==3) bytes.push_back(static_cast<unsigned char>(e.data2));
-            file.addEvent(0,e.tick,bytes);
-        }
+        fillCaptureFile(*p,file);
         // Events are already in absolute tick and arrival order. Do not sort
         // simultaneous note-off/on or controller messages by message type.
         RETURN->v_int=saveNew(file,path);
+    } catch(...) {}
+}
+CK_DLL_MFUN(midi_capture_export) {
+    RETURN->v_int=0;
+    try {
+        const auto *capture=captureState(SELF,API);
+        auto *destination=midiState(GET_NEXT_OBJECT(ARGS),API);
+        const auto end=GET_NEXT_INT(ARGS);
+        if(!capture || !capture->tpq || !destination || end<1 || end>0x0fffffff ||
+           (!capture->events.empty() && capture->events.back().tick>end)) return;
+        auto file=std::make_unique<smf::MidiFile>();
+        fillCaptureFile(*capture,*file);
+        std::vector<unsigned char> marker{0xff,0x2f,0};
+        file->addEvent(0,end,marker);
+        destination->file=std::move(file);
+        destination->generated=false;
+        destination->reset();
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(midi_capture_count) {
@@ -1132,6 +1154,9 @@ CK_DLL_QUERY(MidiFileIO) {
     QUERY->add_arg(QUERY,"int","data3");
     QUERY->add_mfun(QUERY,midi_capture_save,"int","save");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,midi_capture_export,"int","exportTo");
+    QUERY->add_arg(QUERY,"MidiSequence","destination");
+    QUERY->add_arg(QUERY,"int","endTick");
     QUERY->add_mfun(QUERY,midi_capture_start,"int","start");
     QUERY->add_arg(QUERY,"float","clockSeconds");
     QUERY->add_mfun(QUERY,midi_capture_pause,"int","pause");
