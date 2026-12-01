@@ -1,6 +1,7 @@
 {
   "version": 1,
   "groups": [
+    "audio",
     "model-scene-copy",
     "model-primitives",
     "model-topology"
