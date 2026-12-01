@@ -339,6 +339,18 @@ CK_DLL_MFUN(folio_text) {
         p->layers.push_back(std::move(v)); RETURN->v_int=p->layers.size()-1;
     } catch(...) {}
 }
+bool readLayerPixels(Chuck_DL_Api::ArrayInt pixels,t_CKINT w,t_CKINT h,
+                     std::vector<unsigned char> &output,CK_DL_API API) {
+    if(!pixels||!validCanvas(w,h,-1)||API->object->array_int_size(pixels)!=w*h*4) return false;
+    std::vector<unsigned char> rgba(static_cast<size_t>(w*h*4));
+    for(size_t i=0;i<rgba.size();++i) {
+        auto value=API->object->array_int_get_idx(pixels,i);
+        if(value<0||value>255) return false;
+        rgba[i]=static_cast<unsigned char>(value);
+    }
+    output.swap(rgba);
+    return true;
+}
 CK_DLL_MFUN(folio_pixels) {
     RETURN->v_int=-1;
     try {
@@ -355,13 +367,22 @@ CK_DLL_MFUN(folio_pixels) {
         v.left=frame->box.paddingLeft; v.right=frame->box.paddingRight;
         v.top=frame->box.paddingTop; v.bottom=frame->box.paddingBottom;
         if(!folioEffects(v)) return;
-        v.rgba.resize(w*h*4);
-        for(size_t i=0;i<v.rgba.size();++i) {
-            auto q=API->object->array_int_get_idx(pixels,i);
-            if(q<0||q>255) return;
-            v.rgba[i]=static_cast<unsigned char>(q);
-        }
+        if(!readLayerPixels(pixels,w,h,v.rgba,API)) return;
         p->layers.push_back(std::move(v)); RETURN->v_int=p->layers.size()-1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(folio_replace_image) {
+    auto *f=folio(SELF,API);
+    auto page=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS);
+    auto w=GET_NEXT_INT(ARGS),h=GET_NEXT_INT(ARGS);
+    auto pixels=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    auto *v=layer(f?f->at(page):nullptr,index);
+    RETURN->v_int=0;
+    if(!v||v->rgba.empty()) return;
+    try {
+        if(!readLayerPixels(pixels,w,h,v->rgba,API)) return;
+        v->contentWidth=static_cast<int>(w); v->contentHeight=static_cast<int>(h);
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(folio_effects) {
@@ -568,6 +589,12 @@ static bool registerFolio(Chuck_DL_Query *QUERY) {
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_mfun(QUERY,folio_replace_image,"int","replaceImage");
+    QUERY->add_arg(QUERY,"int","page");
+    QUERY->add_arg(QUERY,"int","layer");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int[]","rgba");
     QUERY->add_mfun(QUERY,folio_effects,"int","layerStyle");
     QUERY->add_arg(QUERY,"int","page");
     QUERY->add_arg(QUERY,"int","index");

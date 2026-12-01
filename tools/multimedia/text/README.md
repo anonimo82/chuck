@@ -60,11 +60,11 @@ TextDocument.appendNode(TextNode), nodeCount(), getNode(index,destination), setN
 
 ## Native document persistence (version 1)
 
-TextDocument.saveNative(path) saves a new lowercase .cktxt file, returns 1 on success, 0 on failure, never overwrites. The format uses magic CKTXTDOC, little-endian uint32 version 3, fixed-width little-endian integer fields, IEEE-754 binary64 and length-prefixed UTF-8. Paragraphs include base byte count, text runs, typography, layout, decoration and list settings. Tables, grids and recursive nodes preserve their complete properties and canonical relative insertion order. No pointers, native struct dumps, derived counters or external font files are serialized. Maximum encoded size 32 MiB. Separate TextPage and KeyframeCurve objects are not part of TextDocument and are not stored. Loading is deferred to the next stage. See native-format.md for the field order.
+TextDocument.saveNative(path) saves a new lowercase .cktxt file, returns 1 on success, 0 on failure, never overwrites. The format uses magic CKTXTDOC, little-endian uint32 version 4, fixed-width little-endian integer fields, IEEE-754 binary64 and length-prefixed UTF-8. Paragraphs include base byte count, text runs, typography, layout, decoration and list settings. Tables, grids and recursive nodes preserve their complete properties and canonical relative insertion order. No pointers, native struct dumps, derived counters or external font files are serialized. Maximum encoded size 32 MiB. Separate TextPage and KeyframeCurve objects are not part of TextDocument and are not stored. Loading is deferred to the next stage. See native-format.md for the field order.
 
 ### Native loading
 
-TextDocument.loadNative(path) reads versions 1 through 3 .cktxt into a temporary document and commits only after all validation succeeds. Invalid extension, magic/version, UTF-8, out-of-range or nonfinite fields, inconsistent run text, geometry, depth, aggregate budgets, block ordering, truncation or trailing bytes are rejected. Existing content is preserved on failure. Round-trip serialization is canonical; external page/keyframe objects remain outside this format. No checksum means structurally valid content changes cannot always be detected. Native validation pending.
+TextDocument.loadNative(path) reads versions 1 through 4 .cktxt into a temporary document and commits only after all validation succeeds. Invalid extension, magic/version, UTF-8, out-of-range or nonfinite fields, inconsistent run text, geometry, depth, aggregate budgets, block ordering, truncation or trailing bytes are rejected. Existing content is preserved on failure. Round-trip serialization is canonical; external page/keyframe objects remain outside this format. No checksum means structurally valid content changes cannot always be detected. Native validation pending.
 
 ## Plain text (TXT)
 
@@ -281,3 +281,34 @@ again when building the source reference. `footnotes(pageIndex,page,style,height
 builds the footer band for a page style, and `endnotes(style)` returns a
 document for pagination. Page assignment and republishing text references
 are caller-controlled.
+
+## Editable tables and image layers
+
+`TextTable.editAxis(axis,index,insert)` inserts (1) or removes (0) a row
+(axis 0) or column (axis 1). Existing cells move with the axis edit.
+`setRowMinimum(row,pixels)` sets a lower bound on the measured row height,
+with zero restoring content-driven sizing. Column weights control available
+width. `mergeCells(row,column,rows,columns)` displays the top-left cell
+across a rectangular span. Covered cell contents remain in the table for
+`splitCell(row,column)`. Spans adjust when inserting or deleting rows and
+columns. Page layout keeps a table with spans together. Existing recursive
+table operations remain available.
+
+`copyFrom(source)` snapshots a table. Reuse `TextContainer`,
+`TextParagraphStyle` and `TextStyle` for cell styling. Text flow's
+`copyToCell(table,row,column)` copies the source and inline runs and keeps the
+destination cell's layout and container. The contents then wrap within the
+table. Document native format v4 stores the spans, row minimums and inline
+table runs.
+
+`TextFolioImage.ck` supplies file-linked image previews. Use `link(path)`
+and `attach(folio,page,frame)` to load a preview, and `refresh(folio,page,layer)`
+to reload into an existing image layer with its geometry and effects.
+Failed loads preserve the preview. The path lives in the adapter instance.
+Folio native and rendered outputs use the decoded embedded snapshot.
+
+`cropped` attaches a cropped raster snapshot. `masked` multiplies image
+alpha by caller-supplied byte coverage, and `clipped` uses coverage rendered
+by a `VectorImage` at the raster dimensions. Use existing layer fit and
+shape settings for positioning and clipping. `rgb` converts through
+`MediaColor` and returns a packed RGB color or -1 on failure.
