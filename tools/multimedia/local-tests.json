@@ -4,6 +4,7 @@
     "audio",
     "model-scene-copy",
     "model-primitives",
-    "model-topology"
+    "model-topology",
+    "music-symbolic"
   ]
 }
