@@ -176,3 +176,25 @@ The overload exportWaveform(channel,firstFrame,frameCount,width,height,int[] pix
 ## Audio-to-3D heightmaps
 
 exportSpectralHeightmap(channel,width,fftSize,floorDb,float[] heights) shares the Hann-window FFT analysis of exportSpectrogram and outputs unquantized normalized dB levels, highest frequency at top, DC at bottom, time left to right. Width 2–512, FFT power of two 32–512, height fftSize/2+1, floor -160 to -10 dB, exact array length width*height. exportWaveformHeightmap(channel,width,float[] heights) exports two rows: normalized maximum and minimum per time bin, (sample+1)/2, width 2–512, array length 2*width. Both honor processed samples and preserve output on invalid input. Pass to Model3D.createHeightmap for triangulated surfaces. These are signal visualizations, not physical acoustic geometry. Example spectral_surface.ck. No new dependencies. Native validation pending.
+
+### Path alignment and programme metering
+
+`AudioPathAlignment.connect(sources, sinks, latencies)` adds delays in
+samples to align the paths to the largest supplied latency. Use
+`AudioWaveRecording.latency` and `overdub` to measure a recorded trigger
+and compensate the take's offset.
+
+`AudioWaveMeter.update(level, elapsed, holdSeconds)` tracks peak hold
+and amplitude ballistics for VU and PPM-style displays.
+`truePeak(audio)` estimates the maximum amplitude of processed 48 kHz
+PCM with the four-phase ITU-R BS.1770-5 Annex 2 FIR. Convert the result
+with 20 log10 for dBTP. The offline implementation accepts up to two
+million frames. `compare(a, b)` reports peak error, RMS error and the
+normalized dot product of equally sized, aligned audio.
+
+`AudioWaveLevels.loudnessWindows(audio, hops)` returns ungated LUFS at
+100 ms intervals. Use 4 hops for momentary and 30 for short-term.
+`lufs` returns the gated integrated measure. `loudnessRange` applies
+EBU Tech 3342 gating and percentile calculation. These loudness methods
+use 48 kHz mono or stereo input. The tests exercise reference waveforms
+and ballistics in software.
