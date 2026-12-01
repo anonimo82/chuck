@@ -21,6 +21,22 @@ at the session PPQ. Regions reference a source and an interval and can
 be inserted, trimmed, split, joined or positioned end to end.
 `duplicate` and `restore` make independent snapshots.
 
+`MediaTimelinePlaylist.rippleDelete` trims regions intersecting a cut
+and shifts the later regions. Groups can be assigned, moved together
+and separated. `MediaTimelineRender.audioTrack` paints regions in
+priority order with opacity, gain, envelopes and fades. Reverse and
+tempo/pitch processing create new sources for the selected audio region.
+
+`MediaTimelineTakes.punch` records a shared clock into multiple audio
+tracks, with an optional event and sound threshold. `punchMidi`
+collects events from a caller-opened MIDI input on the same VM clock.
+Schedule the audio and MIDI calls in separate shreds for concurrent
+takes. MIDI timestamps reflect when the shred received each message.
+`cycle` creates alternative audio playlists and `comp` assembles
+selected excerpts into a new playlist. `MediaTimelineMonitor` switches
+between a dry input and a caller-supplied processed route, and plays
+recorded audio through a selected sink.
+
 `media_assets.py pack ARCHIVE.zip ASSET ...` consolidates source files
 into a compressed transfer archive. `restore ARCHIVE.zip DIRECTORY`
 extracts to a new directory. The archive contains source files.

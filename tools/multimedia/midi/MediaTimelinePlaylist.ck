@@ -57,8 +57,11 @@ public class MediaTimelinePlaylist {
     fun int split(int index, int point) {
         at(index) @=> MediaTimelineRegion region;
         if(region==null || point<1 || point>=region.length) return 0;
-        if(add(region.source,region.offset+point,region.start+point,region.length-point)<0) return 0;
-        regions[regions.size()-1] @=> MediaTimelineRegion tail;
+        if(regions.size()>=4096) return 0;
+        region.duplicate() @=> MediaTimelineRegion tail;
+        if(tail==null || !tail.set(region.source,region.offset+point,region.start+point,region.length-point))
+            return 0;
+        regions << tail;
         for(regions.size()-1=>int i; i>index+1; i--) regions[i-1] @=> regions[i];
         tail @=> regions[index+1];
         point=>region.length;
@@ -76,9 +79,61 @@ public class MediaTimelinePlaylist {
 
     fun MediaTimelinePlaylist duplicate() {
         MediaTimelinePlaylist copy;
-        for(auto region : regions)
-            if(region==null || copy.add(region.source,region.offset,region.start,region.length)<0)
-                return null;
+        for(auto region : regions) {
+            if(region==null) return null;
+            region.duplicate() @=> MediaTimelineRegion item;
+            if(item==null) return null;
+            copy.regions << item;
+        }
         return copy;
+    }
+
+    fun int groupRegions(int indices[], int groupId) {
+        if(indices==null || indices.size()<1 || indices.size()>regions.size() || groupId<0) return 0;
+        for(auto index : indices)
+            if(at(index)==null) return 0;
+        for(auto index : indices) groupId=>regions[index].group;
+        return 1;
+    }
+
+    fun int moveGroup(int groupId, int delta) {
+        if(groupId<1 || delta< -1000000000 || delta>1000000000) return 0;
+        0=>int count;
+        for(auto region : regions) {
+            if(region==null) return 0;
+            if(region.group!=groupId) continue;
+            if(region.start+delta<0 || region.start+delta>1000000000-region.length) return 0;
+            count++;
+        }
+        for(auto region : regions)
+            if(region.group==groupId) delta +=> region.start;
+        return count>0;
+    }
+
+    fun int rippleDelete(int first, int length) {
+        if(first<0 || length<1 || first>1000000000-length) return 0;
+        first+length=>int end;
+        MediaTimelineRegion @ staged[0];
+        for(auto region : regions) {
+            if(region==null) return 0;
+            region.start+region.length=>int last;
+            if(region.start<first) {
+                region.duplicate() @=> MediaTimelineRegion left;
+                if(left==null) return 0;
+                (Math.min(last,first) $ int)-left.start=>left.length;
+                staged<<left;
+            }
+            if(last>end) {
+                region.duplicate() @=> MediaTimelineRegion right;
+                if(right==null) return 0;
+                Math.max(region.start,end) $ int=>int limit;
+                if(!right.set(region.source,region.offset+limit-region.start,
+                              limit-length,last-limit)) return 0;
+                staged<<right;
+            }
+            if(staged.size()>4096) return 0;
+        }
+        staged @=> regions;
+        return 1;
     }
 }
