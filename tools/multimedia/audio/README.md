@@ -26,6 +26,22 @@ result. `AudioWaveChannels` separates and merges mono channels and
 reorders existing channels by index. `AudioWaveSamples` interpolates raw
 samples and selects FFT bin indices by frequency.
 
+`AudioWaveMix.render` sums clips at their timeline offsets into a mono
+or stereo buffer that can be saved with `AudioBuffer.save`.
+`AudioWaveMix.envelope` samples a `KeyframeCurve` at each frame.
+`AudioWaveGenerator` renders offline tones, amplitude and frequency
+sweeps, seeded noise, DTMF, rhythmic samples and clicks, plucked strings,
+and drums. Override `sample(frame, rate)` for a custom generator.
+The triangle, square and saw use direct waveforms.
+
+`AudioWaveLevels` applies linear or dB gain, polarity inversion,
+peak normalization, DC removal and independent channel normalization.
+Its RMS and integrated LUFS measurements use the processed samples.
+Integrated LUFS uses ITU-R BS.1770 K weighting and dual gating for mono
+or stereo at 48 kHz with at least 400 ms of audio. Other sample rates
+can be resampled before measurement. Loudness normalization rejects
+gain that would clip.
+
 ```chuck
 @import "AudioIO";
 AudioBuffer audio;
