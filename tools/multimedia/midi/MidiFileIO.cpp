@@ -400,13 +400,13 @@ bool editableTrack(MidiState *p,t_CKINT t) {
            p->file->getTicksPerQuarterNote()>0 && p->file->getTicksPerQuarterNote()<=32767;
 }
 template<class Edit>
-bool editNotes(MidiState *p,int track,Edit edit) {
+bool editNotes(MidiState *p,int track,Edit edit,size_t added=0,bool validateNotes=true) {
     size_t total=0;
     for(int t=0;t<p->file->getTrackCount();++t) total+=(*p->file)[t].size();
-    if(total>1000000) return false;
+    if(total>1000000 || added>1000000-total) return false;
     auto copy=std::make_unique<smf::MidiFile>(*p->file);
     std::vector<NotePair> pairs;
-    if(!notePairs(*copy,track,pairs) || !edit(*copy,pairs)) return false;
+    if((validateNotes&&!notePairs(*copy,track,pairs)) || !edit(*copy,pairs)) return false;
     // End-of-track must not precede a moved note. Keep trailing silence.
     int end=0;
     auto &events=(*copy)[track];
@@ -417,7 +417,7 @@ bool editNotes(MidiState *p,int track,Edit edit) {
     }
     copy->sortTracks();
     pairs.clear();
-    if(!notePairs(*copy,track,pairs)) return false;
+    if(validateNotes&&!notePairs(*copy,track,pairs)) return false;
     p->file=std::move(copy);
     return true;
 }
@@ -443,34 +443,52 @@ CK_DLL_MFUN(midi_sequence_note_length) {
         RETURN->v_int=events[pair.off].tick-events[pair.on].tick;
     } catch(...) {}
 }
-CK_DLL_MFUN(midi_sequence_set_note) {
+static void setNote(Chuck_Object * SELF, void * ARGS, Chuck_DL_Return * RETURN, CK_DL_API API, bool withChannel) {
     RETURN->v_int=0;
     try {
         auto *p=midiState(SELF,API);
         auto track=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS),tick=GET_NEXT_INT(ARGS);
         auto length=GET_NEXT_INT(ARGS),pitch=GET_NEXT_INT(ARGS),velocity=GET_NEXT_INT(ARGS);
-        if(!editableTrack(p,track)||index<0||!midiTick(tick)||length<1||
+        auto channel=withChannel?GET_NEXT_INT(ARGS):-1;
+        if((withChannel&&!midiChannel(channel))||!editableTrack(p,track)||index<0||!midiTick(tick)||length<1||
            length>0x0fffffff-tick||!midiByte(pitch)||velocity<1||velocity>127) return;
         RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &pairs){
             if(static_cast<uint64_t>(index)>=pairs.size()) return false;
             auto pair=pairs[index]; auto &on=m[track][pair.on]; auto &off=m[track][pair.off];
             on.tick=tick; off.tick=tick+length;
             on[1]=off[1]=static_cast<unsigned char>(pitch); on[2]=static_cast<unsigned char>(velocity);
+            if(withChannel) { on[0]=(on[0]&0xf0)|channel; off[0]=(off[0]&0xf0)|channel; }
             return true;
         });
     } catch(...) {}
 }
-CK_DLL_MFUN(midi_sequence_quantize) {
+CK_DLL_MFUN(midi_sequence_set_note) { setNote(SELF,ARGS,RETURN,API,false); }
+CK_DLL_MFUN(midi_sequence_set_note_channel) { setNote(SELF,ARGS,RETURN,API,true); }
+
+static void quantizeNotes(Chuck_Object * SELF, void * ARGS, Chuck_DL_Return * RETURN, CK_DL_API API, bool extended) {
     RETURN->v_int=0;
     try {
         auto *p=midiState(SELF,API); auto track=GET_NEXT_INT(ARGS),grid=GET_NEXT_INT(ARGS);
         auto strength=GET_NEXT_FLOAT(ARGS);
-        if(!editableTrack(p,track)||grid<1||grid>0x0fffffff||
+        auto threshold=extended?GET_NEXT_INT(ARGS):0x0fffffff;
+        auto swing=extended?GET_NEXT_FLOAT(ARGS):0.0;
+        if(!midiTick(threshold)||!std::isfinite(swing)||swing< -0.5||swing>0.5||
+           !editableTrack(p,track)||grid<1||grid>0x0fffffff||
            !std::isfinite(strength)||strength<0||strength>1) return;
         RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &pairs){
             for(auto pair:pairs) {
                 auto &on=m[track][pair.on]; auto &off=m[track][pair.off];
-                int64_t snapped=((static_cast<int64_t>(on.tick)+grid/2)/grid)*grid;
+                int64_t cell=on.tick/grid;
+                auto point=[&](int64_t index) {
+                    return index*grid+(index%2?std::llround(grid*swing):0);
+                };
+                int64_t snapped=point(cell);
+                for(auto candidate=std::max<int64_t>(0,cell-1);candidate<=cell+1;++candidate) {
+                    auto tick=point(candidate);
+                    if(std::abs(tick-on.tick)<std::abs(snapped-on.tick) ||
+                       (std::abs(tick-on.tick)==std::abs(snapped-on.tick)&&tick>snapped)) snapped=tick;
+                }
+                if(std::abs(snapped-on.tick)>threshold) continue;
                 int64_t start=on.tick+std::llround((snapped-on.tick)*strength);
                 int64_t stop=start+(off.tick-on.tick);
                 if(!midiTick(start)||!midiTick(stop)) return false;
@@ -480,6 +498,9 @@ CK_DLL_MFUN(midi_sequence_quantize) {
         });
     } catch(...) {}
 }
+CK_DLL_MFUN(midi_sequence_quantize) { quantizeNotes(SELF,ARGS,RETURN,API,false); }
+CK_DLL_MFUN(midi_sequence_quantize_swing) { quantizeNotes(SELF,ARGS,RETURN,API,true); }
+
 CK_DLL_MFUN(midi_sequence_shift) {
     RETURN->v_int=0;
     try {
@@ -530,6 +551,192 @@ CK_DLL_MFUN(midi_sequence_remove_note) {
         });
     } catch(...) {}
 }
+
+CK_DLL_MFUN(midi_sequence_transpose_notes) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto track=GET_NEXT_INT(ARGS);
+        auto indices=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto delta=GET_NEXT_INT(ARGS);
+        if(!editableTrack(p,track)||!indices||delta< -127||delta>127) return;
+        RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &pairs){
+            auto count=API->object->array_int_size(indices);
+            if(count<1||static_cast<uint64_t>(count)>pairs.size()) return false;
+            std::vector<bool> seen(pairs.size());
+            for(t_CKINT i=0;i<count;++i) {
+                auto index=API->object->array_int_get_idx(indices,i);
+                if(index<0||static_cast<uint64_t>(index)>=pairs.size()||seen[index]) return false;
+                seen[index]=true;
+                auto pair=pairs[index];
+                auto &events=m[track];
+                auto pitch=events[pair.on][1]+delta;
+                if(!midiByte(pitch)) return false;
+                events[pair.on][1]=events[pair.off][1]=pitch;
+            }
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(midi_sequence_split_note) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto track=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS),tick=GET_NEXT_INT(ARGS);
+        if(!editableTrack(p,track)||index<0||!midiTick(tick)) return;
+        RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &pairs){
+            if(static_cast<uint64_t>(index)>=pairs.size()) return false;
+            auto pair=pairs[index];
+            smf::MidiEvent on=m[track][pair.on], off=m[track][pair.off];
+            if(tick<=on.tick||tick>=off.tick) return false;
+            m[track][pair.off].tick=tick;
+            on.tick=tick;
+            m.addEvent(track,on);
+            m.addEvent(track,off);
+            return true;
+        },2);
+    } catch(...) {}
+}
+
+// Set the first note's end relative to the next onset. A positive offset
+// allows overlap between distinct channel/pitch keys.
+CK_DLL_MFUN(midi_sequence_articulate) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto track=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS),next=GET_NEXT_INT(ARGS),offset=GET_NEXT_INT(ARGS);
+        if(!editableTrack(p,track)||index<0||next<=index||offset< -0x0fffffff||offset>0x0fffffff) return;
+        RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &pairs){
+            if(static_cast<uint64_t>(next)>=pairs.size()) return false;
+            auto &events=m[track];
+            auto pair=pairs[index];
+            auto end=events[pairs[next].on].tick+offset;
+            if(!midiTick(end)||end<=events[pair.on].tick) return false;
+            events[pair.off].tick=end;
+            return true;
+        });
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(midi_sequence_join_notes) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto track=GET_NEXT_INT(ARGS),index=GET_NEXT_INT(ARGS),next=GET_NEXT_INT(ARGS);
+        if(!editableTrack(p,track)||index<0||next<=index) return;
+        RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &pairs){
+            if(static_cast<uint64_t>(next)>=pairs.size()) return false;
+            auto first=pairs[index], last=pairs[next];
+            auto &events=m[track];
+            if(events[first.on][0]!=events[last.on][0]||events[first.on][1]!=events[last.on][1]) return false;
+            for(auto i=index+1;i<next;++i) {
+                auto &on=events[pairs[i].on];
+                if(on[0]==events[first.on][0]&&on[1]==events[first.on][1]) return false;
+            }
+            smf::MidiEventList replacement;
+            for(int i=0;i<events.size();++i)
+                if(i!=first.off&&i!=last.on) replacement.push_back(events[i]);
+            events=replacement;
+            return true;
+        });
+    } catch(...) {}
+}
+
+namespace {
+bool editableEvent(const smf::MidiEvent &event) {
+    if(event.empty()) return false;
+    auto status=event[0];
+    if(status>=0xa0&&status<0xf0) return true;
+    if(status==0xf0||status==0xf7) return true;
+    return status==0xff&&event.size()>=3&&event[1]!=0x2f;
+}
+
+bool validEvent(const smf::MidiEvent &event) {
+    if(!editableEvent(event)) return false;
+    auto status=event[0];
+    if(status==0xf0||status==0xf7) return true;
+    if(status!=0xff) {
+        auto kind=status&0xf0;
+        return event.size()==(kind==0xc0||kind==0xd0?2:3)&&
+               std::all_of(event.begin()+1,event.end(),[](auto byte){return byte<128;});
+    }
+    if(event[1]>=128) return false;
+    size_t length=0;
+    for(size_t i=2;i<event.size()&&i<6;++i) {
+        length=(length<<7)|(event[i]&127);
+        if(event[i]&128) continue;
+        if(length!=event.size()-i-1) return false;
+        switch(event[1]) {
+        case 0x00: return length==2;
+        case 0x20:
+        case 0x21: return length==1;
+        case 0x51: return length==3&&(event[i+1]||event[i+2]||event[i+3]);
+        case 0x54: return length==5;
+        case 0x58: return length==4;
+        case 0x59: return length==2;
+        default: return true;
+        }
+    }
+    return false;
+}
+
+enum class EventEdit { Add, Set, Remove, Copy };
+void editEvent(Chuck_Object * SELF, void * ARGS, Chuck_DL_Return * RETURN, CK_DL_API API, EventEdit operation) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto track=GET_NEXT_INT(ARGS);
+        auto index=operation==EventEdit::Add?-1:GET_NEXT_INT(ARGS);
+        auto tick=operation==EventEdit::Remove?0:GET_NEXT_INT(ARGS);
+        if(!editableTrack(p,track)||!midiTick(tick)) return;
+        const auto &events=(*p->file)[track];
+        if(operation!=EventEdit::Add&&(index<0||index>=events.size()||!editableEvent(events[index]))) return;
+        smf::MidiEvent message;
+        if(operation==EventEdit::Copy) message=events[index];
+        if(operation==EventEdit::Add||operation==EventEdit::Set) {
+            auto bytes=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+            if(!bytes) return;
+            auto size=API->object->array_int_size(bytes);
+            if(size<1||size>1000000) return;
+            message.reserve(size);
+            for(t_CKINT i=0;i<size;++i) {
+                auto value=API->object->array_int_get_idx(bytes,i);
+                if(value<0||value>255) return;
+                message.push_back(value);
+            }
+            if(!validEvent(message)) return;
+        }
+        message.tick=tick;
+        RETURN->v_int=editNotes(p,track,[&](smf::MidiFile &m,const std::vector<NotePair> &){
+            auto &target=m[track];
+            switch(operation) {
+            case EventEdit::Add:
+            case EventEdit::Copy:
+                m.addEvent(track,tick,message);
+                break;
+            case EventEdit::Set:
+                message.track=target[index].track;
+                message.seq=target[index].seq;
+                target[index]=message;
+                break;
+            case EventEdit::Remove: {
+                smf::MidiEventList replacement;
+                for(int i=0;i<target.size();++i)
+                    if(i!=index) replacement.push_back(target[i]);
+                target=replacement;
+                break;
+            }
+            }
+            return true;
+        },operation==EventEdit::Add||operation==EventEdit::Copy?1:0,false);
+    } catch(...) {}
+}
+}
+CK_DLL_MFUN(midi_sequence_add_event) { editEvent(SELF,ARGS,RETURN,API,EventEdit::Add); }
+CK_DLL_MFUN(midi_sequence_set_event) { editEvent(SELF,ARGS,RETURN,API,EventEdit::Set); }
+CK_DLL_MFUN(midi_sequence_remove_event) { editEvent(SELF,ARGS,RETURN,API,EventEdit::Remove); }
+CK_DLL_MFUN(midi_sequence_copy_event) { editEvent(SELF,ARGS,RETURN,API,EventEdit::Copy); }
 
 namespace {
 struct RenderNote { size_t begin,end; double hz,gain; int pitch; };
@@ -1105,6 +1312,53 @@ CK_DLL_QUERY(MidiFileIO) {
     QUERY->add_mfun(QUERY,midi_sequence_remove_note,"int","removeNote");
     QUERY->add_arg(QUERY,"int","track");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,midi_sequence_set_note_channel,"int","setNote");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","tick");
+    QUERY->add_arg(QUERY,"int","length");
+    QUERY->add_arg(QUERY,"int","pitch");
+    QUERY->add_arg(QUERY,"int","velocity");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_mfun(QUERY,midi_sequence_quantize_swing,"int","quantize");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","grid");
+    QUERY->add_arg(QUERY,"float","strength");
+    QUERY->add_arg(QUERY,"int","threshold");
+    QUERY->add_arg(QUERY,"float","swing");
+    QUERY->add_mfun(QUERY,midi_sequence_transpose_notes,"int","transposeNotes");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"int","semitones");
+    QUERY->add_mfun(QUERY,midi_sequence_split_note,"int","splitNote");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","tick");
+    QUERY->add_mfun(QUERY,midi_sequence_articulate,"int","articulateNote");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","next");
+    QUERY->add_arg(QUERY,"int","offset");
+    QUERY->add_mfun(QUERY,midi_sequence_join_notes,"int","joinNotes");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","next");
+    QUERY->add_mfun(QUERY,midi_sequence_add_event,"int","addEvent");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","tick");
+    QUERY->add_arg(QUERY,"int[]","bytes");
+    QUERY->add_mfun(QUERY,midi_sequence_set_event,"int","setEvent");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","tick");
+    QUERY->add_arg(QUERY,"int[]","bytes");
+    QUERY->add_mfun(QUERY,midi_sequence_remove_event,"int","removeEvent");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,midi_sequence_copy_event,"int","duplicateEvent");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"int","tick");
     QUERY->add_mfun(QUERY,midi_sequence_boxes,"int","exportNoteBoxes");
     QUERY->add_arg(QUERY,"float","timeSpan");
     QUERY->add_arg(QUERY,"float","pitchStep");

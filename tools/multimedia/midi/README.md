@@ -135,3 +135,40 @@ Native validation pending; automated tests use constructed MidiMsg objects, not 
 ## MIDI recording sessions
 
 start(clockSeconds) starts a new recording and clears previous events; pause(clockSeconds), resume(clockSeconds), stop(clockSeconds) control its lifecycle. All clocks are caller-provided nonnegative monotonic seconds, e.g. (now-origin)/second. recordMessage(clockSeconds,data1,data2,data3) records only while active and excludes paused time. sessionState(): 0 manual, 1 recording, 2 paused, 3 stopped. durationAt(clockSeconds) reports active elapsed duration as of the supplied clock without changing state; invalid queries return -1. Invalid transitions and messages leave state unchanged. Manual append/appendMessage are available in mode 0 only; clear/create return to manual mode. save works on the current event snapshot, including while recording; SMF duration ends at the last event, not necessarily stop time. Pause does not synthesize note-offs or reconcile discarded events; callers must handle held notes and controllers across pauses. Hardware and native validation pending.
+
+### Mixer automation and MIDI editing
+
+Import `MediaAutomationLane.ck` to read, insert or update a `KeyframeCurve`
+in timeline coordinates. Set `origin`, `rate` and `offset` to map the
+timeline to curve time. `write(time, value, mode)` accepts the curve's
+interpolation names. Call `apply(time, strip, target)` with target 0
+(gain), 1 (pan) or 2 (mute), then call `mixer.refresh()` to update the
+signal path. `apply(time, route)` sets send gain. Call
+`emit(time, endpoint, status, selector)` for CC, pitch bend, channel or
+polyphonic pressure and program change. The caller schedules sampling
+and dispatch. Bend uses unsigned 14-bit values. The selector is the
+controller number for CC or the note number for polyphonic pressure.
+
+`MediaMixerScene.capture(mixer)` stores strip gain, VCA, pan, width,
+mono, mute, solo, arm and send gain in memory. `recall(mixer)` restores
+them on the same mixer and requires the captured strip and route layout.
+
+The optional final channel argument to `setNote` edits both messages.
+`quantize(track, grid, strength, threshold, swing)` preserves note length.
+Threshold is the maximum distance in ticks, and swing offsets odd grid
+points by a fraction of the grid in [-0.5, 0.5].
+`transposeNotes(track, indices, semitones)` uses zero-based note indices.
+`articulateNote(track, index, next, offset)` places the note end at the
+next onset plus a tick offset. Use zero for legato or a positive offset
+for overlap between different keys. `splitNote(track, index, tick)`
+takes an interior tick. `joinNotes(track, index, next)` combines two
+notes of the same pitch and channel, retaining the first onset and
+velocity and the final release. Note edits require unambiguous pairs.
+
+`addEvent(track, tick, bytes)`, `setEvent(track, index, tick, bytes)`,
+`duplicateEvent(track, index, tick)` and `removeEvent(track, index)`
+edit non-note events in PPQ sequences. Indices refer to the current
+tick-sorted event list. Channel messages include the status and required
+data bytes. Meta messages include the status, type and variable-length
+payload size. SysEx messages include the status and payload. Paired note
+edits use the note API. End-of-track is maintained by the sequence.
