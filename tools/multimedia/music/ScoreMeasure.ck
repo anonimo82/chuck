@@ -24,6 +24,10 @@ public class ScoreMeasure {
     int endingStopNumbers[0];
     string coda;
     string segno;
+    string dalSegno;
+    string toCoda;
+    int daCapo;
+    int fine;
 
     fun int setup(string label, int count) {
         if(label==null || !label.length() || label.length()>128 || count<1 || count>32 ||
@@ -81,29 +85,46 @@ public class ScoreMeasure {
         return 1;
     }
 
-    fun int add(ScoreNote note, int staff, int voice, vec2 onset, vec2 length, int isRest) {
-        if(note==null || staff<1 || staff>staves || voice<1 || voice>256 ||
-           (isRest!=0 && isRest!=1) || !ScoreTime.valid(onset) || !ScoreTime.valid(length) ||
-           length.x==0 || notes.size()>=4096 || note.staff!=0 || (!isRest && !note.pitched)) return -1;
+    fun int fits(int ignore, int staff, int voice, vec2 onset, vec2 length, int isRest) {
+        if(staff<1 || staff>staves || voice<1 || voice>256 || (isRest!=0 && isRest!=1) ||
+           !ScoreTime.valid(onset) || !ScoreTime.valid(length) || length.x==0) return 0;
         ScoreTime.add(onset,length)=>vec2 finish;
-        if(finish.x<0 || ScoreTime.compare(finish,span)>0) return -1;
-        int chordMember;
-        for(auto item : notes) {
+        if(finish.x<0 || ScoreTime.compare(finish,span)>0) return 0;
+        for(0=>int i; i<notes.size(); i++) {
+            if(i==ignore) continue;
+            notes[i] @=> ScoreNote item;
             if(item.staff!=staff || item.voice!=voice) continue;
-            if(ScoreTime.compare(onset,item.onset)==0 && !isRest && !item.rest) {
-                1=>chordMember;
-                continue;
-            }
+            if(ScoreTime.compare(onset,item.onset)==0 && !isRest && !item.rest) continue;
             if(ScoreTime.compare(onset,ScoreTime.add(item.onset,item.length))<0 &&
-               ScoreTime.compare(item.onset,finish)<0) return -1;
+               ScoreTime.compare(item.onset,finish)<0) return 0;
         }
+        return 1;
+    }
+
+    fun void place(ScoreNote note, int staff, int voice, vec2 onset, vec2 length, int isRest) {
         ScoreTime.fraction(onset.x $ int,onset.y $ int)=>note.onset;
         ScoreTime.fraction(length.x $ int,length.y $ int)=>note.length;
         staff=>note.staff;
         voice=>note.voice;
         isRest=>note.rest;
-        chordMember=>note.chord;
+    }
+
+    fun void refreshChords(int staff, int voice, vec2 onset) {
+        0=>int member;
+        for(auto note : notes) {
+            if(note.staff!=staff || note.voice!=voice || note.rest ||
+               ScoreTime.compare(note.onset,onset)!=0) continue;
+            (member>0)=>note.chord;
+            member++;
+        }
+    }
+
+    fun int add(ScoreNote note, int staff, int voice, vec2 onset, vec2 length, int isRest) {
+        if(note==null || note.staff!=0 || (!isRest && !note.pitched) || notes.size()>=4096 ||
+           !fits(-1,staff,voice,onset,length,isRest)) return -1;
+        place(note,staff,voice,onset,length,isRest);
         notes << note;
+        refreshChords(staff,voice,onset);
         return notes.size()-1;
     }
 
@@ -123,12 +144,14 @@ public class ScoreMeasure {
         return selected;
     }
 
-    // 0 tempo BPM, 1 agogic text, 2 harmony symbol, 3 general text, 4 dynamic.
+    // 0 BPM, 1 agogic text, 2 harmony, 3 words, 4 dynamics, 5 MIDI control.
     fun int direction(int kind, int staff, vec2 onset, string text, float value) {
-        if(kind<0 || kind>4 || staff<0 || staff>staves || !ScoreTime.valid(onset) ||
+        if(kind<0 || kind>5 || staff<0 || staff>staves || !ScoreTime.valid(onset) ||
            ScoreTime.compare(onset,span)>0 || directions.size()>=4096 || text==null ||
            text.length()>4096 || (kind==0 && !(value>=1 && value<=1000)) ||
-           (kind!=0 && (!text.length() || value!=0))) return 0;
+           (kind>=1 && kind<=4 && (!text.length() || value!=0)) ||
+           (kind==5 && (value<0 || value>127 || value!=Math.floor(value) ||
+            (text!="1" && text!="7" && text!="10" && text!="11" && text!="64")))) return 0;
         if(kind==0)
             for(auto mark : directions)
                 if(mark.kind==0 && ScoreTime.compare(mark.onset,onset)==0) return 0;
@@ -179,6 +202,15 @@ public class ScoreMeasure {
             return 0;
         codaLabel=>coda;
         segnoLabel=>segno;
+        return 1;
+    }
+    fun int jumps(string fromSegno, string towardCoda, int restart, int finish) {
+        if(fromSegno==null || towardCoda==null || fromSegno.length()>128 || towardCoda.length()>128 ||
+           (restart!=0 && restart!=1) || (finish!=0 && finish!=1) || (restart && fromSegno.length())) return 0;
+        fromSegno=>dalSegno;
+        towardCoda=>toCoda;
+        restart=>daCapo;
+        finish=>fine;
         return 1;
     }
 }

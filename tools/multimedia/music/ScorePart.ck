@@ -5,6 +5,7 @@ public class ScorePart {
     string id;
     string name;
     int staves;
+    -1=>int midiChannel;
     string instruments[0];
     int programs[0];
     ScoreMeasure @ measures[0];
@@ -84,6 +85,43 @@ public class ScorePart {
         barB=>item.toMeasure;
         noteB=>item.toNote;
         links << item;
+        return 1;
+    }
+
+    fun int replaceNote(int bar, int index, ScoreNote replacement, int staff, int voice,
+                        vec2 onset, vec2 length, int isRest) {
+        at(bar,index) @=> ScoreNote original;
+        if(original==null || replacement==null || replacement.staff!=0 ||
+           (!isRest && !replacement.pitched)) return 0;
+        for(auto link : links)
+            if((link.fromMeasure==bar && link.fromNote==index) ||
+               (link.toMeasure==bar && link.toNote==index)) return 0;
+        measures[bar] @=> ScoreMeasure measure;
+        if(!measure.fits(index,staff,voice,onset,length,isRest)) return 0;
+        measure.place(replacement,staff,voice,onset,length,isRest);
+        replacement @=> measure.notes[index];
+        measure.refreshChords(original.staff,original.voice,original.onset);
+        measure.refreshChords(staff,voice,onset);
+        0=>original.staff=>original.chord;
+        return 1;
+    }
+
+    fun int removeNote(int bar, int index) {
+        at(bar,index) @=> ScoreNote removed;
+        if(removed==null) return 0;
+        measures[bar] @=> ScoreMeasure measure;
+        measure.notes.erase(index);
+        measure.refreshChords(removed.staff,removed.voice,removed.onset);
+        0=>removed.staff=>removed.chord;
+        for(links.size()-1=>int i; i>=0; i--) {
+            links[i] @=> ScoreLink link;
+            if((link.fromMeasure==bar && link.fromNote==index) ||
+               (link.toMeasure==bar && link.toNote==index)) links.erase(i);
+            else {
+                if(link.fromMeasure==bar && link.fromNote>index) link.fromNote--;
+                if(link.toMeasure==bar && link.toNote>index) link.toNote--;
+            }
+        }
         return 1;
     }
 

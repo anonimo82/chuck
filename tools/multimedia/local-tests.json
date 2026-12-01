@@ -5,6 +5,7 @@
     "model-scene-copy",
     "model-primitives",
     "model-topology",
-    "music-symbolic"
+    "music-symbolic",
+    "music-exchange"
   ]
 }

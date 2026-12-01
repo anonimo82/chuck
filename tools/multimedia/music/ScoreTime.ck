@@ -19,10 +19,21 @@ public class ScoreTime {
         return (delta>0)-(delta<0);
     }
 
+    fun static vec2 subtract(vec2 a, vec2 b) {
+        if(!valid(a) || !valid(b) || compare(a,b)<0) return @(-1,1);
+        return reduce((a.x $ int)*(b.y $ int)-(b.x $ int)*(a.y $ int),
+                      (a.y $ int)*(b.y $ int));
+    }
+
     fun static vec2 add(vec2 a, vec2 b) {
         if(!valid(a) || !valid(b)) return @(-1,1);
         (a.x $ int)*(b.y $ int)+(b.x $ int)*(a.y $ int)=>int top;
         (a.y $ int)*(b.y $ int)=>int bottom;
+        return reduce(top,bottom);
+    }
+
+    fun static vec2 reduce(int top, int bottom) {
+        if(top<0 || bottom<1) return @(-1,1);
         top=>int x;
         bottom=>int y;
         while(y>0) { x%y=>int next; y=>x; next=>y; }

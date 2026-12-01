@@ -149,3 +149,7 @@ endif()
 chugin(MediaGeometry geometry/MediaGeometry.cpp)
 
 chugin(MediaAnalysis analysis/MediaAnalysis.cpp)
+
+pkg_check_modules(MUSICXML REQUIRED IMPORTED_TARGET libxml-2.0>=2.13 minizip)
+chugin(MusicXMLIO music/MusicXMLIO.cpp)
+target_link_libraries(MusicXMLIO PRIVATE PkgConfig::MUSICXML ZLIB::ZLIB)
