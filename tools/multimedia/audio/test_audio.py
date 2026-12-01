@@ -4,6 +4,7 @@ import pathlib
 import subprocess
 import tempfile
 import wave
+from audio_file import Export, export, probe
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 with tempfile.TemporaryDirectory() as d:
@@ -33,7 +34,8 @@ check(AudioIO.channels("missing.wav") == -1);
     (p / "audio-response.tsv").write_text("0 0 linear\n4096 0 linear\n")
     for script, expected in (("wave_block_test.ck", 14), ("wave_block_02_test.ck", 18),
                              ("wave_block_03_test.ck", 17), ("wave_block_04_test.ck", 11),
-                             ("wave_block_05_test.ck", 16), ("wave_block_06_test.ck", 15)):
+                             ("wave_block_05_test.ck", 16), ("wave_block_06_test.ck", 15),
+                             ("wave_block_07_test.ck", 6)):
         print(f"SMOKE_EXPECTED {expected}", flush=True)
         r = subprocess.run(
             [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",
@@ -56,3 +58,60 @@ check(AudioIO.channels("missing.wav") == -1);
     }.items():
         if (p / name).read_text() != contents:
             raise SystemExit(f"Numeric export mismatch: {name}")
+
+    expected = 12
+    print(f"SMOKE_EXPECTED {expected}", flush=True)
+    passed = 0
+    try:
+        source = p / "codec-source.wav"
+        with wave.open(str(source), "wb") as w:
+            w.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+            w.writeframes(b"\x00\x10\x00\xf0" * 12000)
+        codecs = {"flac": "flac", "mp3": "mp3", "ogg": "vorbis", "opus": "opus",
+                  "aac": "aac", "m4a": "aac", "wma": "wmav2"}
+        export(source, [Export(p / f"codec.{ext}") for ext in codecs])
+        for ext, codec in codecs.items():
+            path = p / f"codec.{ext}"
+            decoded = p / f"decoded-{ext}.wav"
+            assert probe(path)["streams"][0]["codec_name"] == codec
+            export(path, [Export(decoded, bits=16)])
+            with wave.open(str(decoded), "rb") as w:
+                assert w.getnframes() > 0 and w.getnchannels() == 1
+            passed += 1
+
+        tags = dict(title="First", artist="Writer", album="Collection",
+                    date="2026", genre="Test", comment="Note")
+        tagged = p / "tagged.m4a"
+        export(source, [Export(tagged, tags=tags, chapters=[(0.0, 0.2, "Intro")])])
+        metadata = probe(tagged)
+        assert all(metadata["format"]["tags"][key] == value for key, value in tags.items())
+        assert metadata["chapters"][0]["tags"]["title"] == "Intro"
+        passed += 1
+        edited = p / "edited.m4a"
+        export(tagged, [Export(edited, tags={"title": "Changed", "comment": ""}, chapters=[])])
+        metadata = probe(edited)
+        assert metadata["format"]["tags"]["title"] == "Changed"
+        assert metadata["format"]["tags"]["artist"] == "Writer"
+        assert "comment" not in metadata["format"]["tags"] and not metadata["chapters"]
+        passed += 1
+
+        interval = p / "interval.wav"
+        high_depth = p / "high-depth.wav"
+        export(source, [Export(interval, start=0.1, end=0.3, rate=8000, bits=16, dither=True),
+                        Export(high_depth, bits=24, dither=True)])
+        with wave.open(str(interval), "rb") as w:
+            assert (w.getframerate(), w.getsampwidth(), w.getnframes()) == (8000, 2, 1600)
+        passed += 1
+        assert probe(high_depth)["streams"][0]["bits_per_sample"] == 24
+        passed += 1
+
+        untouched = p / "untouched.wav"
+        try:
+            export(source, [Export(untouched), Export(interval)])
+        except FileExistsError:
+            assert not untouched.exists()
+        else:
+            raise AssertionError("Export replaced an existing file")
+        passed += 1
+    finally:
+        print(f"SMOKE_COUNTS {expected} {passed} {int(passed != expected)}", flush=True)

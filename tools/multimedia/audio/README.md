@@ -109,6 +109,27 @@ calibration pulse and `overdub` aligns the take by the measured offset.
 set at adjustable speed and repeat count. WAV, AIFF and AU use the
 existing AudioBuffer file APIs.
 
+`audio_file.py probe SOURCE` reports stream and file metadata as JSON.
+`audio_file.py export SOURCE DESTINATION [DESTINATION ...]` uses the
+installed FFmpeg tools for FLAC, MP3, Vorbis, Opus, AAC, M4A and WMA in
+addition to PCM formats. Use `--start`, `--end` and `--rate` for interval
+exports and resampling. PCM outputs accept `--bits 16|24|32` and
+`--dither` selects triangular dither for 16- or 24-bit exports. The
+Python `export` API also supports distinct settings per destination.
+Outputs are staged and published only to new paths.
+
+`--tag FIELD=VALUE` updates file metadata where the codec container
+supports it. Use an empty value to remove a tag. M4A supports named
+chapter intervals via `--chapters FILE`, which accepts JSON triples of
+start and end seconds plus a title. An empty chapter list removes them.
+
+`AudioWaveChain` holds ordered effect instances in memory, with bypass
+and reordering. Rendering uses an independent copy and publishes the
+result only after every enabled stage succeeds. `AudioBuffer.copyFrom`
+copies raw samples and controls in memory. `saveBackup` writes raw
+samples as 64-bit floating-point WAV to a new path. Load that file to
+recover the samples, channels and sample rate.
+
 ```chuck
 @import "AudioIO";
 AudioBuffer audio;
