@@ -146,6 +146,22 @@ CK_DLL_MFUN(midi_sequence_save) {
         if(p && p->save(path)) RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(midi_sequence_copy) {
+    RETURN->v_int=0;
+    try {
+        auto *destination=midiState(SELF,API);
+        const auto *source=midiState(GET_NEXT_OBJECT(ARGS),API);
+        if(!destination || !source || !source->file) return;
+        if(destination!=source) {
+            auto snapshot=std::make_unique<smf::MidiFile>(*source->file);
+            destination->file=std::move(snapshot);
+            destination->generated=source->generated;
+            destination->transpose=source->transpose;
+            destination->velocity=source->velocity;
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(midi_sequence_loaded) {
     auto *p=midiState(SELF,API);
     RETURN->v_int=p && p->file;
@@ -981,6 +997,8 @@ CK_DLL_QUERY(MidiFileIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,midi_sequence_save,"int","save");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,midi_sequence_copy,"int","copyFrom");
+    QUERY->add_arg(QUERY,"MidiSequence","source");
     QUERY->add_mfun(QUERY,midi_sequence_loaded,"int","loaded");
     QUERY->add_mfun(QUERY,midi_sequence_tracks,"int","tracks");
     QUERY->add_mfun(QUERY,midi_sequence_events,"int","events");
