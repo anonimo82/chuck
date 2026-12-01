@@ -105,6 +105,12 @@ such as selected `adc.chan()` inputs. It supports scheduled start,
 peak triggering with a bounded wait, and an exact frame count.
 The host sets the device and sample rate. `latency` measures a captured
 calibration pulse and `overdub` aligns the take by the measured offset.
+`audio_capture.py devices` lists the host's available inputs.
+`audio_capture.py record TAKE.wav --device N --channel 0 --frames N`
+selects an input for that take. Supply the chugin directory through
+`CHUGIN_DIR` or `--chugins`. Repeat `--channel` to route additional
+inputs in a specified order. Each take uses a dedicated ChucK process,
+so changing devices takes effect between takes.
 `AudioWavePlayback.play` routes a selected interval, channel or channel
 set at adjustable speed and repeat count. WAV, AIFF and AU use the
 existing AudioBuffer file APIs.

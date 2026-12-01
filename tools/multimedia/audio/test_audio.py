@@ -4,7 +4,9 @@ import pathlib
 import subprocess
 import tempfile
 import wave
+from unittest.mock import patch
 from audio_file import Export, export, probe
+from audio_capture import capture, input_devices
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 with tempfile.TemporaryDirectory() as d:
@@ -59,7 +61,7 @@ check(AudioIO.channels("missing.wav") == -1);
         if (p / name).read_text() != contents:
             raise SystemExit(f"Numeric export mismatch: {name}")
 
-    expected = 12
+    expected = 15
     print(f"SMOKE_EXPECTED {expected}", flush=True)
     passed = 0
     try:
@@ -113,5 +115,44 @@ check(AudioIO.channels("missing.wav") == -1);
         else:
             raise AssertionError("Export replaced an existing file")
         passed += 1
+
+        device_listing = """
+[chuck]: ------( audio device: 1 )------
+[chuck]: device name = "Output only"
+[chuck]: # input channels  = 0
+[chuck]: ------( audio device: 2 )------
+[chuck]: device name = "Stereo input"
+[chuck]: # input channels  = 2
+[chuck]: ------( audio device: 3 )------
+[chuck]: device name = "Four channel input"
+[chuck]: # input channels  = 4
+"""
+        def fake_chuck(command, **options):
+            if command[-1] == "--probe":
+                return subprocess.CompletedProcess(command, 0, "", device_listing)
+            directory = options["cwd"]
+            script_text = (directory / "take.ck").read_text()
+            if "--adc:2" in command:
+                assert "--in:1" in command and "adc.chan(0)" in script_text
+            else:
+                assert "--adc:3" in command and "--in:4" in command
+                assert "adc.chan(3)" in script_text and "adc.chan(1)" in script_text
+            (directory / "take.wav").write_bytes(b"synthetic capture")
+            return subprocess.CompletedProcess(command, 0, "", '"CAPTURE_OK"')
+
+        with patch("audio_capture.subprocess.run", side_effect=fake_chuck):
+            assert [device["id"] for device in input_devices("chuck")] == [2, 3]
+            passed += 1
+            for device, channels in ((2, [0]), (3, [3, 1])):
+                capture("chuck", p, p / f"take-{device}.wav", device, channels, 8, 48000)
+                assert (p / f"take-{device}.wav").read_bytes() == b"synthetic capture"
+            passed += 1
+            try:
+                capture("chuck", p, p / "invalid-take.wav", 2, [2], 8, 48000)
+            except ValueError:
+                assert not (p / "invalid-take.wav").exists()
+            else:
+                raise AssertionError("Capture accepted an unavailable input channel")
+            passed += 1
     finally:
         print(f"SMOKE_COUNTS {expected} {passed} {int(passed != expected)}", flush=True)
