@@ -850,6 +850,38 @@ CK_DLL_MFUN(midi_sequence_tempo_ramp) {
 namespace {
 struct RenderNote { size_t begin,end; double hz,gain; int pitch; };
 struct RenderTempo { int tick; double seconds,us; };
+bool appendRenderNote(std::vector<RenderNote> &notes,MidiState &state,
+                      const smf::MidiEvent &on,size_t begin,size_t end,
+                      t_CKINT rate,bool visual,uint64_t &work) {
+    int pitch=int(on[1])+state.transpose;
+    if(pitch<0||pitch>127||(!visual&&(on[0]&15)==9)||end<=begin) return false;
+    double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
+    if(!visual&&hz>=rate/2.0) return false;
+    work+=end-begin;
+    if(work>100000000) return false;
+    double gain=std::max(1L,std::min(127L,std::lround(on[2]*state.velocity)))/127.0;
+    notes.push_back({begin,end,hz,gain,pitch});
+    return true;
+}
+
+void synthesize(const std::vector<RenderNote> &notes,t_CKINT rate,size_t frames,
+                Chuck_DL_Api::ArrayFloat output,CK_DL_API API) {
+    std::vector<double> pcm(frames,0);
+    constexpr double tau=6.28318530717958647692;
+    for(const auto &note:notes) {
+        size_t count=note.end-note.begin;
+        size_t ramp=std::min<size_t>(rate/200,count/2);
+        double step=tau*note.hz/rate;
+        for(size_t i=0;i<count;++i) {
+            double env=1;
+            if(ramp) env=std::min(1.0,double(std::min(i,count-1-i))/ramp);
+            pcm[note.begin+i]+=std::sin(step*i)*env*note.gain*0.25;
+        }
+    }
+    for(size_t i=0;i<frames;++i)
+        API->object->array_float_set_idx(output,i,std::clamp(pcm[i],-1.0,1.0));
+}
+
 bool prepareRender(MidiState *p,t_CKINT rate,std::vector<RenderNote> &notes,size_t &frames,bool visual=false) {
     if(!p||!p->file||rate<8000||rate>96000) return false;
     auto &m=*p->file;
@@ -899,17 +931,9 @@ bool prepareRender(MidiState *p,t_CKINT rate,std::vector<RenderNote> &notes,size
         if(!notePairs(m,t,pairs)) return false;
         for(const auto &pair:pairs) {
             auto &on=m[t][pair.on]; auto &off=m[t][pair.off];
-            int pitch=int(on[1])+p->transpose;
-            if(pitch<0||pitch>127||(!visual&&(on[0]&15)==9)) return false;
-            double hz=440.0*std::pow(2.0,(pitch-69)/12.0);
-            if(!visual&&hz>=rate/2.0) return false;
             auto begin=static_cast<size_t>(std::llround(at(on.tick)));
             auto end=static_cast<size_t>(std::llround(at(off.tick)));
-            if(end<=begin||end>frames) return false;
-            work+=end-begin;
-            if(work>100000000) return false;
-            double gain=std::max(1L,std::min(127L,std::lround(on[2]*p->velocity)))/127.0;
-            notes.push_back({begin,end,hz,gain,pitch});
+            if(end>frames||!appendRenderNote(notes,*p,on,begin,end,rate,visual,work)) return false;
         }
     }
     return true;
@@ -931,20 +955,68 @@ CK_DLL_MFUN(midi_sequence_render_samples) {
         std::vector<RenderNote> notes; size_t frames=0;
         if(!a||!prepareRender(p,rate,notes,frames)||
            API->object->array_float_size(a)!=static_cast<t_CKINT>(frames)) return;
-        std::vector<double> pcm(frames,0);
-        constexpr double tau=6.28318530717958647692;
-        for(const auto &note:notes) {
-            size_t count=note.end-note.begin;
-            size_t ramp=std::min<size_t>(rate/200,count/2);
-            double step=tau*note.hz/rate;
-            for(size_t i=0;i<count;++i) {
-                double env=1;
-                if(ramp) env=std::min(1.0,double(std::min(i,count-1-i))/ramp);
-                pcm[note.begin+i]+=std::sin(step*i)*env*note.gain*0.25;
+        synthesize(notes,rate,frames,a,API);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+// Render a source tick range at a destination tick using a caller's conductor map.
+CK_DLL_MFUN(midi_sequence_render_region) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto rate=GET_NEXT_INT(ARGS),first=GET_NEXT_INT(ARGS),length=GET_NEXT_INT(ARGS);
+        auto destination=GET_NEXT_INT(ARGS);
+        auto entries=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!editableTrack(p,0)||rate<8000||rate>96000||!midiTick(first)||!midiTick(destination)||
+           length<1||length>0x0fffffff-std::max(first,destination)||!entries||!output) return;
+        auto count=API->object->array_int_size(entries);
+        auto frames=API->object->array_float_size(output);
+        if(count<2||count%2||count>8192||frames<1||frames>33554432) return;
+        auto ppq=p->file->getTicksPerQuarterNote();
+        std::vector<RenderTempo> map;
+        for(t_CKINT i=0;i<count;i+=2) {
+            auto tick=API->object->array_int_get_idx(entries,i);
+            auto micros=API->object->array_int_get_idx(entries,i+1);
+            if(!midiTick(tick)||micros<1||micros>0xffffff||
+               (map.empty()?tick!=0:tick<=map.back().tick)) return;
+            double seconds=0;
+            if(!map.empty()) {
+                const auto &prev=map.back();
+                seconds=prev.seconds+(tick-prev.tick)*(prev.us/1000000.0/ppq);
+            }
+            map.push_back({static_cast<int>(tick),seconds,static_cast<double>(micros)});
+        }
+        auto at=[&](t_CKINT tick) {
+            auto it=std::upper_bound(map.begin(),map.end(),tick,
+                [](t_CKINT value,const RenderTempo &tempo){return value<tempo.tick;});
+            --it;
+            return std::llround((it->seconds+(tick-it->tick)*(it->us/1000000.0/ppq))*rate);
+        };
+        auto origin=at(destination);
+        if(at(destination+length)-origin!=frames) return;
+        std::vector<RenderNote> notes;
+        uint64_t work=0;
+        size_t total=0;
+        for(int track=0;track<p->file->getTrackCount();++track) {
+            auto &events=(*p->file)[track];
+            total+=events.size();
+            if(total>1000000) return;
+            std::vector<NotePair> pairs;
+            if(!notePairs(*p->file,track,pairs)) return;
+            for(const auto &pair:pairs) {
+                auto &on=events[pair.on];
+                auto &off=events[pair.off];
+                t_CKINT start=std::max<t_CKINT>(first,on.tick);
+                t_CKINT end=std::min<t_CKINT>(first+length,off.tick);
+                if(end<=start) continue;
+                auto beginFrame=at(destination+start-first)-origin;
+                auto endFrame=at(destination+end-first)-origin;
+                if(beginFrame==endFrame) continue;
+                if(!appendRenderNote(notes,*p,on,beginFrame,endFrame,rate,false,work)) return;
             }
         }
-        for(size_t i=0;i<frames;++i)
-            API->object->array_float_set_idx(a,i,std::clamp(pcm[i],-1.0,1.0));
+        synthesize(notes,rate,frames,output,API);
         RETURN->v_int=1;
     } catch(...) {}
 }
@@ -1511,6 +1583,13 @@ CK_DLL_QUERY(MidiFileIO) {
     QUERY->add_arg(QUERY,"int","sampleRate");
     QUERY->add_mfun(QUERY,midi_sequence_render_samples,"int","renderSamples");
     QUERY->add_arg(QUERY,"int","sampleRate");
+    QUERY->add_arg(QUERY,"float[]","samples");
+    QUERY->add_mfun(QUERY,midi_sequence_render_region,"int","renderRegion");
+    QUERY->add_arg(QUERY,"int","sampleRate");
+    QUERY->add_arg(QUERY,"int","sourceTick");
+    QUERY->add_arg(QUERY,"int","length");
+    QUERY->add_arg(QUERY,"int","destinationTick");
+    QUERY->add_arg(QUERY,"int[]","tempoEntries");
     QUERY->add_arg(QUERY,"float[]","samples");
     if(!QUERY->end_class(QUERY)) return FALSE;
     QUERY->begin_class(QUERY,"MidiCapture","Object");

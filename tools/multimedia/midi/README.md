@@ -242,3 +242,33 @@ subset have byte-array codecs for a caller-provided SysEx transport.
 LTC encoding and bounded forward frame decoding use mono PCM, a known
 rate code and sample rate. The scanner can find a frame in an unaligned
 buffer. Clock and timecode tests use software endpoints and PCM fixtures.
+
+### Timeline bounce, video and stems
+
+`MediaTimelineBounce.mix(session, tracks, map, result)` bounces selected
+audio and MIDI tracks on one sample clock. Mono feeds each output channel.
+Multichannel tracks use the session output layout. Audio tracks retain
+the existing playlist layering rules. MIDI regions add together with
+region gain, use the session conductor, and use the existing bounded
+offline sine synthesis. A note crossing a trim is clipped to the
+region and starts fresh at its boundary. `play` schedules the resulting
+mix to ChucK UGens.
+
+`MediaTimelineVideo.bind(session, path, firstSample)` associates a video
+with a position in session samples. `sampleAt` converts timestamps relative
+to the first displayed image. `writeSession` writes the timeline bounce
+with the bound picture. `write` takes main audio on the session timeline
+and an optional overlay with a video-relative sample offset and gain.
+Pass the overlay alone for dubbing. A/V export verifies integer,
+constant frame timing, writes FFV1 and PCM S16LE to MKV, and aligns audio
+to cumulative video-frame boundaries. Audio beyond the picture is
+trimmed and uncovered spans receive silence. Use `extract` or
+`decodedAudio` to retrieve a soundtrack. Decoding the soundtrack leaves
+its original start offset to the caller. `muxFinal` uses stream copy
+for a ready audio file and compatible output container.
+
+`MediaTimelineStems.capture` captures selected track, group and bus
+post-fader taps in one pass on the current audio sample clock. Specify
+one or two channels per stem, with up to eight channels in total.
+`save(index, prefix)` publishes one WAV with a stable role and strip
+index in its name. Each output uses exclusive creation.

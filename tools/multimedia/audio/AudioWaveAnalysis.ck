@@ -90,4 +90,22 @@ public class AudioWaveAnalysis {
         for(events[0] => int frame; frame<frames; period +=> frame) output << frame;
         return output;
     }
+
+    // Half-open intervals bounded by the inferred beat grid and clip edges.
+    fun static int[] rhythmicSegments(AudioBuffer audio, int channel, int hop,
+                                      float threshold, int separation) {
+        int ranges[0];
+        if(audio==null || !audio.loaded()) return ranges;
+        beats(attacks(audio,channel,hop,threshold,separation),audio.frames(),audio.sampleRate())
+            @=> int grid[];
+        if(!grid.size()) return ranges;
+        0=>int first;
+        for(auto beat : grid) {
+            if(beat<=first) continue;
+            ranges << first << beat;
+            beat=>first;
+        }
+        ranges << first << audio.frames();
+        return ranges;
+    }
 }

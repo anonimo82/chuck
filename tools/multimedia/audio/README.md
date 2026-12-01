@@ -198,3 +198,21 @@ normalized dot product of equally sized, aligned audio.
 EBU Tech 3342 gating and percentile calculation. These loudness methods
 use 48 kHz mono or stereo input. The tests exercise reference waveforms
 and ballistics in software.
+
+### Rhythmic sections, mastering and export checks
+
+`AudioWaveAnalysis.rhythmicSegments` returns half-open frame intervals
+bounded by the inferred regular beat grid and clip edges. It reuses
+the RMS attack detector and median-period grid estimator.
+
+`AudioWaveMastering.normalize(audio, mode, target, ceiling)` applies
+linear gain to the processed samples at 48 kHz. Mode 0 matches integrated
+LUFS for mono or stereo, and mode 1 matches dBTP. Both enforce a true-peak
+ceiling. If gain alone cannot reach the requested target within the
+ceiling, the buffer is preserved. Use `AudioBuffer.normalize` for raw
+sample-peak normalization.
+
+`AudioWaveAudit.statistics` returns five values per channel: minimum,
+maximum, absolute peak, mean and RMS. `verifyExport` decodes the written
+file and compares its rate, channel layout, frame count and sample errors
+against a reference buffer and caller-supplied peak and RMS tolerances.
