@@ -1,0 +1,99 @@
+From a2b16aa543bbce5a7e39a2cdf727fd858e2c2a4d Mon Sep 17 00:00:00 2001
+From: Giuseppe GitHub <38261009+anonimo82@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 23:21:16 +0100
+Subject: [PATCH 1/4] Expose dielectric IOR on PBR materials
+
+---
+ src/shaders.h         |  5 +++--
+ src/ulib_material.cpp | 27 +++++++++++++++++++++++++++
+ 2 files changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/src/shaders.h b/src/shaders.h
+index 5ffad1e..3325cf3 100644
+--- a/src/shaders.h
++++ b/src/shaders.h
+@@ -1032,6 +1032,7 @@ static const char* pbr_shader_string = R"glsl(
+     @group(1) @binding(9) var<uniform> u_roughness: f32;
+     @group(1) @binding(10) var<uniform> u_normal_factor: f32;
+     @group(1) @binding(11) var<uniform> u_aoFactor: f32;
++    @group(1) @binding(12) var<uniform> u_ior: f32;
+ 
+     fn srgbToLinear(srgb_in : vec3f) -> vec3f {
+         return pow(srgb_in.rgb,vec3f(2.2));
+@@ -1040,7 +1041,6 @@ static const char* pbr_shader_string = R"glsl(
+     #include NORMAL_MAPPING_FUNCTIONS
+ 
+     const PI = 3.1415926535897932384626433832795;
+-    const reflectivity = 0.04;  // heuristic, assume F0 of 0.04 for all dielectrics
+ 
+     // Normal Distribution function ----------------------------------------------
+     fn D_GGX(dotNH : f32, roughness : f32) -> f32 {
+@@ -1088,7 +1088,8 @@ static const char* pbr_shader_string = R"glsl(
+         let metallic : f32 = metallic_roughness.b * u_metallic;
+         let roughness : f32 = metallic_roughness.g * u_roughness;
+ 
+-        var F0 : vec3f = vec3f(reflectivity);
++        let reflection = (u_ior - 1.0) / (u_ior + 1.0);
++        var F0 : vec3f = vec3f(reflection * reflection);
+         F0 = mix(F0, albedo.rgb, metallic); // reflectivity for metals
+ 
+         var Lo : vec3f = vec3(0.0);
+diff --git a/src/ulib_material.cpp b/src/ulib_material.cpp
+index 43eaafa..289676e 100644
+--- a/src/ulib_material.cpp
++++ b/src/ulib_material.cpp
+@@ -254,6 +254,8 @@ CK_DLL_MFUN(pbr_material_set_metallic);
+ 
+ CK_DLL_MFUN(pbr_material_get_roughness);
+ CK_DLL_MFUN(pbr_material_set_roughness);
++CK_DLL_MFUN(pbr_material_get_ior);
++CK_DLL_MFUN(pbr_material_set_ior);
+ 
+ CK_DLL_MFUN(pbr_material_get_normal_factor);
+ CK_DLL_MFUN(pbr_material_set_normal_factor);
+@@ -1281,6 +1283,13 @@ void ulib_material_query(Chuck_DL_Query* QUERY)
+         ARG("float", "roughness");
+         DOC_FUNC("Set the roughness factor of the material.");
+ 
++        MFUN(pbr_material_get_ior, "float", "ior");
++        DOC_FUNC("Get the dielectric index of refraction. Defaults to 1.5.");
++
++        MFUN(pbr_material_set_ior, "int", "ior");
++        ARG("float", "index");
++        DOC_FUNC("Set the dielectric index of refraction. Returns 1 on success.");
++
+         MFUN(pbr_material_get_normal_factor, "float", "normalFactor");
+         DOC_FUNC(
+           "Get the normal factor of the material. Scales effect of normal map. Default "
+@@ -2263,6 +2272,7 @@ static void ulib_material_init_uniforms_and_pso(SG_Material* material)
+                 SG_Material::uniformFloat(material, 9, 0.5f);            // roughness
+                 SG_Material::uniformFloat(material, 10, 1.0f); // normal factor
+                 SG_Material::uniformFloat(material, 11, 1.0f); // ao factor
++                SG_Material::uniformFloat(material, 12, 1.5f); // dielectric IOR
+ 
+                 ulib_material_cq_update_all_uniforms(material);
+             }
+@@ -2906,6 +2916,23 @@ CK_DLL_MFUN(pbr_material_set_roughness)
+     CQ_PushCommand_MaterialSetUniform(material, 9);
+ }
+ 
++CK_DLL_MFUN(pbr_material_get_ior)
++{
++    RETURN->v_float = GET_MATERIAL(SELF)->uniforms[12].as.f;
++}
++
++CK_DLL_MFUN(pbr_material_set_ior)
++{
++    const t_CKFLOAT index = GET_NEXT_FLOAT(ARGS);
++    RETURN->v_int = 0;
++    if (!(index >= 1.0 && index <= 65504.0)) return;
++
++    SG_Material* material = GET_MATERIAL(SELF);
++    SG_Material::uniformFloat(material, 12, (f32)index);
++    CQ_PushCommand_MaterialSetUniform(material, 12);
++    RETURN->v_int = 1;
++}
++
+ CK_DLL_MFUN(pbr_material_get_normal_factor)
+ {
+     SG_Material* material = GET_MATERIAL(SELF);

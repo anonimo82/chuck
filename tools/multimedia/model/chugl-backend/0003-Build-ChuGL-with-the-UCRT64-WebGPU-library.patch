@@ -1,0 +1,60 @@
+From 436ab4d138c0b0db68c675631de8e23faf8454f5 Mon Sep 17 00:00:00 2001
+From: Giuseppe GitHub <38261009+anonimo82@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 23:31:02 +0100
+Subject: [PATCH 3/4] Build ChuGL with the UCRT64 WebGPU library
+
+---
+ src/CMakeLists.txt        | 10 ++++++++++
+ src/vendor/chuck/chugin.h |  4 +++-
+ 2 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 08cfd86..2c899d8 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -289,6 +289,16 @@ FetchContent_Declare(
+   GIT_TAG        wgpu-static-22.1.0.5
+ )
+ FetchContent_MakeAvailable(webgpu)
++set(CHUGL_WEBGPU_LIBRARY "" CACHE FILEPATH "Path to a toolchain-compatible wgpu-native static library")
++if(CHUGL_WEBGPU_LIBRARY)
++    if(NOT EXISTS "${CHUGL_WEBGPU_LIBRARY}")
++        message(FATAL_ERROR "wgpu-native library not found: ${CHUGL_WEBGPU_LIBRARY}")
++    endif()
++    set_target_properties(webgpu PROPERTIES
++        IMPORTED_LOCATION "${CHUGL_WEBGPU_LIBRARY}"
++        IMPORTED_IMPLIB "${CHUGL_WEBGPU_LIBRARY}"
++    )
++endif()
+ 
+ FetchContent_Declare(
+   box2d
+diff --git a/src/vendor/chuck/chugin.h b/src/vendor/chuck/chugin.h
+index 7fe2a5d..1bff895 100644
+--- a/src/vendor/chuck/chugin.h
++++ b/src/vendor/chuck/chugin.h
+@@ -407,6 +407,7 @@ typedef struct { SAMPLE re ; SAMPLE im ; } t_CKCOMPLEX_SAMPLE;
+ #if defined(_MSC_VER) && _MSC_VER < 1900
+   #define snprintf(buf,len, format,...) _snprintf_s(buf, len,len, format, __VA_ARGS__)
+ #endif
++#if defined(_MSC_VER)
+ #pragma warning (disable : 4996)  // stdio deprecation
+ #pragma warning (disable : 4786)  // stl debug info
+ #pragma warning (disable : 4312)  // type casts from void*
+@@ -414,6 +415,7 @@ typedef struct { SAMPLE re ; SAMPLE im ; } t_CKCOMPLEX_SAMPLE;
+ #pragma warning (disable : 4244)  // truncation
+ #pragma warning (disable : 4068)  // unknown pragma
+ #pragma warning (disable : 4018)  // signed/unsigned mismatch
++#endif
+ #endif // #ifdef __PLATFORM_WINDOWS__
+ 
+ #ifdef __CHIP_MODE__
+@@ -1362,7 +1364,7 @@ class CBufferSimple;
+ 
+ // calling convention of functions provided by chuck to the dll
+ #if defined(__PLATFORM_WINDOWS__)
+-  #define CK_DLL_CALL    _cdecl
++  #define CK_DLL_CALL    __cdecl
+ #else
+   #define CK_DLL_CALL
+ #endif

@@ -745,6 +745,15 @@ ambient, direct diffuse, emissive and direct specular views in camera
 space. The diffuse and specular views use the scene lights. The
 emissive view uses the supplied texture and tint.
 
+With OpenEXR 3 available at build time, `ModelCryptomatte.build`
+creates an object matte view and assigns stable hashes to object names.
+Render it to a black RGBA8 target with MSAA disabled at an integer
+multiple of the output size. After `Texture.read()` completes,
+`ModelCryptomatte.save(texture, path, layer, grid, hashes)` ranks sample
+coverage and writes six ID/coverage pairs per pixel in named FLOAT
+channels. The exporter writes the Cryptomatte hash and conversion
+metadata and preserves existing destination files.
+
 `ModelTransmissionView.build(mesh, background, ior, transmission,
 thickness, tint)` renders a screen-space refractive slab using the
 linear color texture of an earlier opaque pass. It applies Snell
