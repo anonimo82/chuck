@@ -7,6 +7,7 @@ public class ScoreNote {
     int voice;
     int rest;
     int pitched;
+    -1=>int velocity;
     int step;
     int octave;
     float alter;
@@ -25,7 +26,7 @@ public class ScoreNote {
 
     // Natural staff steps run C, D, E, F, G, A, B.
     fun int pitch(int letter, int register, float semitones, string printedAccidental) {
-        if(letter<0 || letter>6 || register<0 || register>9 ||
+        if(letter<0 || letter>6 || register< -1 || register>9 ||
            !(semitones>= -8 && semitones<=8) || printedAccidental==null) return 0;
         letter=>step;
         register=>octave;
