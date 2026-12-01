@@ -761,6 +761,15 @@ refraction and angle-dependent Fresnel attenuation. Use separate input
 and output textures. The sampled background supplies visible
 screen-space color for the single slab.
 
+`ModelTransmissionView.buildVolume` models a dielectric with locally
+parallel entry and exit interfaces. The red channel of the thickness map
+scales the supplied world-unit thickness. RGB absorption coefficients
+are measured per world unit and attenuate light along the refracted
+path. Samples outside the background texture use the scene cubemap.
+The cubemap represents distant surroundings. Scene geometry outside
+the camera view and multiple overlapping dielectric volumes are outside
+this model.
+
 `ModelSceneLibrary.create(model, metersPerUnit)` makes a separate scene
 from a model snapshot, with independent geometry and materials. The
 scale applies to model placement and imported camera clipping distances.
