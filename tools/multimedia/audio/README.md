@@ -11,6 +11,21 @@ Input uses libsndfile's format detection. Output extensions: WAV, AIF/AIFF, AU/S
 
 ## Persistent AudioBuffer
 
+The Audio Wave adapters operate on in-memory projects at a shared sample
+rate. `AudioWaveProject.create` resets a project and `addTrack` creates a
+mono or stereo track with a numeric group. `duplicate` copies the clips
+and raw samples independently. Tracks use zero-based frame positions
+and support splitting, joining contiguous clips with matching format
+and controls, interval selection, relative alignment and distribution.
+
+`AudioWaveClip.setRange` copies raw samples and preserves their controls.
+`AudioWaveEdit` splices interleaved samples, extracts or duplicates a
+range, and inserts, replaces or shortens silence. A silent frame must
+meet the threshold in every channel. Buffer edits retain a nonempty
+result. `AudioWaveChannels` separates and merges mono channels and
+reorders existing channels by index. `AudioWaveSamples` interpolates raw
+samples and selects FFT bin indices by frequency.
+
 ```chuck
 @import "AudioIO";
 AudioBuffer audio;
