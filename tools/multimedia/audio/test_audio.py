@@ -30,7 +30,9 @@ check(AudioIO.channels("missing.wav") == -1);
         raise SystemExit("AudioIO smoke test failed")
     if (p / "output.flac").read_bytes()[:4] != b"fLaC":
         raise SystemExit("Invalid FLAC signature")
-    for script, expected in (("wave_block_test.ck", 14), ("wave_block_02_test.ck", 18)):
+    (p / "audio-response.tsv").write_text("0 0 linear\n4096 0 linear\n")
+    for script, expected in (("wave_block_test.ck", 14), ("wave_block_02_test.ck", 18),
+                             ("wave_block_03_test.ck", 17)):
         print(f"SMOKE_EXPECTED {expected}", flush=True)
         r = subprocess.run(
             [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",

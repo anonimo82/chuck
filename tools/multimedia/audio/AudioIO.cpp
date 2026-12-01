@@ -581,6 +581,127 @@ void fft(std::vector<std::complex<double>> &v) {
         }
     }
 }
+bool spectralArray(Chuck_DL_Api::ArrayFloat values,size_t &size,CK_DL_API API) {
+    if(!values) return false;
+    const auto count=API->object->array_float_size(values);
+    if(count<17 || count>8193) return false;
+    size=2*(count-1);
+    return (size&(size-1))==0;
+}
+
+std::vector<double> spectralWindow(size_t size) {
+    std::vector<double> window(size);
+    for(size_t i=0;i<size;++i)
+        window[i]=std::sin(3.14159265358979323846*i/size);
+    return window;
+}
+
+bool spectralEdit(AudioBufferState &audio,const std::vector<double> &response,
+                  double sensitivity,double floor,size_t smoothing) {
+    const size_t size=2*(response.size()-1),hop=size/2,frames=audio.frames();
+    if(audio.samples.size()>8388608) return false;
+    auto window=spectralWindow(size);
+    std::vector<double> output(audio.samples.size()), gain(response.size()),
+                        prefix(response.size()+1), normalization(frames);
+    std::vector<std::complex<double>> bins(size);
+    for(int64_t start=-static_cast<int64_t>(hop);start<static_cast<int64_t>(frames);
+        start+=static_cast<int64_t>(hop)) {
+        const auto first=static_cast<size_t>(std::max<int64_t>(0,-start));
+        const auto end=std::min<size_t>(size,static_cast<int64_t>(frames)-start);
+        for(size_t i=first;i<end;++i) normalization[start+i]+=window[i]*window[i];
+        for(int channel=0;channel<audio.channels;++channel) {
+            std::fill(bins.begin(),bins.end(),0.0);
+            for(size_t i=first;i<end;++i)
+                bins[i]=window[i]*audio.samples[(start+i)*audio.channels+channel];
+            fft(bins);
+            for(size_t i=0;i<gain.size();++i) {
+                if(sensitivity==0.0) gain[i]=response[i];
+                else {
+                    const auto power=std::norm(bins[i]);
+                    gain[i]=std::sqrt(std::max(floor*floor,
+                        1.0-sensitivity*response[i]/std::max(power,1e-30)));
+                }
+                prefix[i+1]=prefix[i]+gain[i];
+            }
+            for(size_t i=0;i<gain.size();++i) {
+                const auto lo=i>smoothing ? i-smoothing : 0;
+                const auto hi=std::min(gain.size(),i+smoothing+1);
+                const auto factor=(prefix[hi]-prefix[lo])/(hi-lo);
+                bins[i]*=factor;
+                if(i && i<hop) bins[size-i]*=factor;
+            }
+            for(auto &value:bins) value=std::conj(value);
+            fft(bins);
+            for(size_t i=first;i<end;++i)
+                output[(start+i)*audio.channels+channel]+=bins[i].real()*window[i]/size;
+        }
+    }
+    for(size_t i=0;i<output.size();++i)
+        output[i]=clipSample(output[i]/normalization[i/audio.channels]);
+    audio.samples.swap(output);
+    return true;
+}
+}
+CK_DLL_MFUN(audio_buffer_frequency_response) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        size_t size;
+        if(!p || !p->loaded() || !spectralArray(input,size,API)) return;
+        std::vector<double> values(size/2+1);
+        for(size_t i=0;i<values.size();++i) {
+            values[i]=API->object->array_float_get_idx(input,i);
+            if(!(values[i]>=0.0 && values[i]<=16.0)) return;
+        }
+        RETURN->v_int=spectralEdit(*p,values,0.0,0.0,0);
+    } catch(...) {}
+}
+CK_DLL_MFUN(audio_buffer_noise_profile) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        const auto first=GET_NEXT_INT(ARGS),count=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        size_t size;
+        if(!audioRange(p,first,count) || !spectralArray(output,size,API) ||
+           static_cast<size_t>(count)<size || count*p->channels>8388608) return;
+        auto window=spectralWindow(size);
+        std::vector<std::complex<double>> bins(size);
+        std::vector<double> power(size/2+1);
+        size_t observations=0;
+        for(size_t start=0;start+size<=static_cast<size_t>(count);start+=size/2) {
+            for(int channel=0;channel<p->channels;++channel) {
+                for(size_t i=0;i<size;++i)
+                    bins[i]=window[i]*p->samples[(first+start+i)*p->channels+channel];
+                fft(bins);
+                for(size_t i=0;i<power.size();++i) power[i]+=std::norm(bins[i]);
+                ++observations;
+            }
+        }
+        for(size_t i=0;i<power.size();++i)
+            API->object->array_float_set_idx(output,i,power[i]/observations);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(audio_buffer_reduce_noise) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        auto profile=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        const auto sensitivity=GET_NEXT_FLOAT(ARGS),attenuation=GET_NEXT_FLOAT(ARGS);
+        const auto smoothing=GET_NEXT_INT(ARGS);
+        size_t size;
+        if(!p || !p->loaded() || !spectralArray(profile,size,API) ||
+           !(sensitivity>0.0 && sensitivity<=64.0 && attenuation>=0.0 && attenuation<=96.0) ||
+           smoothing<0 || smoothing>32) return;
+        std::vector<double> power(size/2+1);
+        for(size_t i=0;i<power.size();++i) {
+            power[i]=API->object->array_float_get_idx(profile,i);
+            if(!(power[i]>=0.0 && power[i]<=size*size)) return;
+        }
+        RETURN->v_int=spectralEdit(*p,power,sensitivity,std::pow(10.0,-attenuation/20.0),smoothing);
+    } catch(...) {}
 }
 CK_DLL_MFUN(audio_buffer_waveform) {
     RETURN->v_int=0;
@@ -806,6 +927,17 @@ CK_DLL_QUERY(AudioIO) {
     if(audioBufferOffset==CK_INVALID_OFFSET) return FALSE;
     QUERY->add_ctor(QUERY,audio_buffer_ctor);
     QUERY->add_dtor(QUERY,audio_buffer_dtor);
+    QUERY->add_mfun(QUERY,audio_buffer_frequency_response,"int","applyFrequencyResponse");
+    QUERY->add_arg(QUERY,"float[]","gains");
+    QUERY->add_mfun(QUERY,audio_buffer_noise_profile,"int","exportNoiseProfile");
+    QUERY->add_arg(QUERY,"int","firstFrame");
+    QUERY->add_arg(QUERY,"int","frameCount");
+    QUERY->add_arg(QUERY,"float[]","power");
+    QUERY->add_mfun(QUERY,audio_buffer_reduce_noise,"int","reduceNoise");
+    QUERY->add_arg(QUERY,"float[]","power");
+    QUERY->add_arg(QUERY,"float","sensitivity");
+    QUERY->add_arg(QUERY,"float","attenuationDb");
+    QUERY->add_arg(QUERY,"int","smoothingBins");
     QUERY->add_mfun(QUERY,audio_buffer_detect_pitches,"int","detectPitches");
     QUERY->add_arg(QUERY,"int","channel");
     QUERY->add_arg(QUERY,"int","blockFrames");
