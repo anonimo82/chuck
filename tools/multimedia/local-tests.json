@@ -10,6 +10,7 @@
     "text-folio",
     "text-layout-typography",
     "text-paragraph-flow",
-    "text-table-image"
+    "text-table-image",
+    "text-pdf-publication"
   ]
 }
