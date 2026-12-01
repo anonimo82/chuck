@@ -8,6 +8,7 @@
     "music-symbolic",
     "music-exchange",
     "text-folio",
-    "text-layout-typography"
+    "text-layout-typography",
+    "text-paragraph-flow"
   ]
 }

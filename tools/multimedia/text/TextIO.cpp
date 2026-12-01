@@ -2,6 +2,7 @@
 #include "chuck_dl.h"
 #include "../file_compat.h"
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <cstdio>
 #include <pango/pangocairo.h>
@@ -38,6 +39,10 @@ struct ParagraphStyle {
     double marginRight=0;
     double marginTop=0;
     double marginBottom=0;
+    std::array<int,128> tabs{};
+    size_t tabCount=0;
+    std::array<char,65> language{};
+    double initialScale=1;
 };
 struct Container {
     double paddingLeft=0;
@@ -388,6 +393,49 @@ CK_DLL_MFUN(text_paragraph_style_inherit) {
     RETURN->v_int=0;
     auto *p=paragraphStyleState(SELF,API); auto *s=paragraphStyleState(GET_NEXT_OBJECT(ARGS),API);
     if(p&&s) { *p=*s; RETURN->v_int=1; }
+}
+CK_DLL_MFUN(text_paragraph_tabs) {
+    auto *style=paragraphStyleState(SELF,API);
+    auto values=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+    RETURN->v_int=0;
+    if(!style||!values) return;
+    auto count=API->object->array_int_size(values);
+    if(count>128) return;
+    std::array<int,128> tabs{};
+    for(t_CKINT i=0;i<count;++i) {
+        auto tab=API->object->array_int_get_idx(values,i);
+        if(tab<1||tab>4096||(i&&tab<=tabs[i-1])) return;
+        tabs[i]=static_cast<int>(tab);
+    }
+    style->tabs=tabs;
+    style->tabCount=count;
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(text_paragraph_language) {
+    auto *style=paragraphStyleState(SELF,API);
+    auto *value=GET_NEXT_STRING(ARGS);
+    RETURN->v_int=0;
+    if(!style||!value) return;
+    const char *tag=API->object->str(value);
+    size_t size=std::strlen(tag);
+    if(size>64||std::strspn(tag,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=size) return;
+    std::memcpy(style->language.data(),tag,size+1);
+    RETURN->v_int=1;
+}
+CK_DLL_MFUN(text_paragraph_initial_scale) {
+    auto *style=paragraphStyleState(SELF,API);
+    auto scale=GET_NEXT_FLOAT(ARGS);
+    RETURN->v_int=0;
+    if(style&&scale>=1&&scale<=4) { style->initialScale=scale; RETURN->v_int=1; }
+}
+CK_DLL_MFUN(text_doc_apply_paragraph_layout) {
+    auto *doc=docState(SELF,API);
+    auto begin=GET_NEXT_INT(ARGS),end=GET_NEXT_INT(ARGS);
+    auto *style=paragraphStyleState(GET_NEXT_OBJECT(ARGS),API);
+    RETURN->v_int=0;
+    if(!doc||!style||begin<0||end<begin||static_cast<size_t>(end)>doc->paragraphs.size()) return;
+    for(t_CKINT i=begin;i<end;++i) doc->paragraphs[i].layout=*style;
+    RETURN->v_int=1;
 }
 CK_DLL_MFUN(text_doc_set_paragraph_layout) {
     RETURN->v_int=0;
@@ -947,6 +995,63 @@ CK_DLL_MFUN(text_flow_append_column_widths) {
         sizes.reserve(count);
         for(t_CKINT i=0;i<count;++i) sizes.push_back(API->object->array_int_get_idx(widths,i));
         RETURN->v_int=appendColumns(*flow,*frame,sizes,gap);
+    } catch(...) {}
+}
+CK_DLL_MFUN(text_flow_contour_frames) {
+    auto *flow=flowState(SELF,API);
+    auto *frame=frameState(GET_NEXT_OBJECT(ARGS),API);
+    auto vertices=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+    auto step=GET_NEXT_INT(ARGS),gap=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!flow||!frame||!vertices||step<1||step>4096||gap<0||gap>4096||
+       frame->x+frame->width>4096||frame->y+frame->height>4096) return;
+    auto length=API->object->array_float_size(vertices);
+    if(length<6||length>512||length%2||(frame->height+step-1)/step>256) return;
+    try {
+        std::vector<std::pair<double,double>> points;
+        for(t_CKINT i=0;i<length;i+=2) {
+            double x=API->object->array_float_get_idx(vertices,i);
+            double y=API->object->array_float_get_idx(vertices,i+1);
+            if(!(x>=-4096&&x<=8192&&y>=-4096&&y<=8192)) return;
+            points.emplace_back(x,y);
+        }
+        std::vector<FrameStyle> bands;
+        auto innerWidth=frame->box.paddingLeft+frame->box.paddingRight+2*frame->box.borderWidth;
+        auto innerHeight=frame->box.paddingTop+frame->box.paddingBottom+2*frame->box.borderWidth;
+        for(auto top=frame->y;top<frame->y+frame->height;top+=step) {
+            auto bottom=std::min(top+step,frame->y+frame->height);
+            double low=top-gap,high=bottom+gap;
+            double left=std::numeric_limits<double>::infinity(),right=-left;
+            for(size_t i=0;i<points.size();++i) {
+                auto [x1,y1]=points[i];
+                auto [x2,y2]=points[(i+1)%points.size()];
+                if(y1>y2) { std::swap(y1,y2); std::swap(x1,x2); }
+                if(y1>high||y2<low) continue;
+                double from=x1,to=x2;
+                if(y2>y1) {
+                    from=x1+(x2-x1)*(std::max(y1,low)-y1)/(y2-y1);
+                    to=x1+(x2-x1)*(std::min(y2,high)-y1)/(y2-y1);
+                }
+                left=std::min(left,std::min(from,to)-gap);
+                right=std::max(right,std::max(from,to)+gap);
+            }
+            auto band=*frame;
+            band.y=top; band.height=bottom-top;
+            auto edge=frame->x+frame->width;
+            if(left<edge&&right>frame->x) {
+                auto l=std::max(frame->x,static_cast<t_CKINT>(std::floor(left)));
+                auto r=std::min(edge,static_cast<t_CKINT>(std::ceil(right)));
+                if(l-frame->x>=edge-r) band.width=l-frame->x;
+                else { band.x=r; band.width=edge-r; }
+            }
+            if(band.width-innerWidth<1||band.height-innerHeight<1) continue;
+            if(!bands.empty()&&bands.back().x==band.x&&bands.back().width==band.width&&
+               bands.back().y+bands.back().height==band.y) bands.back().height+=band.height;
+            else bands.push_back(band);
+        }
+        flow->frames.swap(bands);
+        flow->planned=false;
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(text_flow_frame_count) {
@@ -1590,6 +1695,18 @@ LayoutPtr makeLayout(cairo_t *cr,const Paragraph &p,int width) {
         pango_layout_set_spacing(layout.get(),static_cast<int>(std::lround(flow.lineSpacing*PANGO_SCALE)));
         pango_layout_set_alignment(layout.get(),flow.alignment==1?PANGO_ALIGN_CENTER:flow.alignment==2?PANGO_ALIGN_RIGHT:PANGO_ALIGN_LEFT);
         pango_layout_set_justify(layout.get(),flow.alignment==3);
+        if(flow.language[0]) {
+            pango_context_set_language(pango_layout_get_context(layout.get()),
+                pango_language_from_string(flow.language.data()));
+            pango_layout_context_changed(layout.get());
+        }
+        if(flow.tabCount) {
+            auto *tabs=pango_tab_array_new(static_cast<int>(flow.tabCount),TRUE);
+            for(size_t i=0;i<flow.tabCount;++i)
+                pango_tab_array_set_tab(tabs,static_cast<int>(i),PANGO_TAB_LEFT,static_cast<int>(flow.tabs[i]));
+            pango_layout_set_tabs(layout.get(),tabs);
+            pango_tab_array_free(tabs);
+        }
         if(flow.direction!=0) {
             pango_context_set_base_dir(pango_layout_get_context(layout.get()),flow.direction==1?PANGO_DIRECTION_LTR:PANGO_DIRECTION_RTL);
             pango_layout_set_auto_dir(layout.get(),FALSE);
@@ -1641,6 +1758,15 @@ LayoutPtr makeLayout(cairo_t *cr,const Paragraph &p,int width) {
             size_t end=start+run.text.size();
             space(run.style,start,end);
             start=end;
+        }
+        if(flow.initialScale>1&&!p.text.empty()) {
+            int count=0;
+            const auto *flags=pango_layout_get_log_attrs_readonly(layout.get(),&count);
+            int initial=1;
+            while(initial<count-1&&!flags[initial].is_cursor_position) ++initial;
+            auto *accent=pango_attr_scale_new(flow.initialScale);
+            accent->end_index=static_cast<guint>(g_utf8_offset_to_pointer(p.text.c_str(),initial)-p.text.c_str());
+            pango_attr_list_change(attrs.get(),accent);
         }
         pango_layout_set_attributes(layout.get(),attrs.get());
 
@@ -1718,6 +1844,7 @@ Paragraph flowRemainder(const Paragraph &source,size_t consumed) {
     rest.style=source.style;
     rest.layout=source.layout; rest.box=source.box; rest.list=source.list;
     rest.text=source.text.substr(consumed);
+    if(consumed) rest.layout.initialScale=1;
     rest.baseBytes=consumed<source.baseBytes?source.baseBytes-consumed:0;
     size_t offset=source.baseBytes;
     for(const auto &run:source.runs) {
@@ -2558,6 +2685,9 @@ struct NativeWriter {
         const auto &f=v.layout;
         u32(f.alignment); u32(f.wrapMode); u32(f.direction);
         real(f.lineSpacing); real(f.indent); real(f.marginLeft); real(f.marginRight); real(f.marginTop); real(f.marginBottom);
+        u32(static_cast<uint32_t>(f.tabCount));
+        for(size_t i=0;i<f.tabCount;++i) u32(f.tabs[i]);
+        str(f.language.data()); real(f.initialScale);
         const auto &b=v.box;
         real(b.paddingLeft); real(b.paddingRight); real(b.paddingTop); real(b.paddingBottom); real(b.borderWidth);
         u32(static_cast<uint32_t>(b.borderColor)); u32(static_cast<uint32_t>(b.backgroundColor)); real(b.opacity);
@@ -2577,7 +2707,7 @@ struct NativeWriter {
 };
 bool encodeNative(const Document &d,NativeWriter &w) {
     const unsigned char magic[]={'C','K','T','X','T','D','O','C'};
-    w.data.insert(w.data.end(),magic,magic+8); w.u32(2);
+    w.data.insert(w.data.end(),magic,magic+8); w.u32(3);
     w.u32(static_cast<uint32_t>(d.paragraphs.size())); w.u32(static_cast<uint32_t>(d.tables.size())); w.u32(static_cast<uint32_t>(d.nodes.size()));
     for(const auto &p:d.paragraphs) w.paragraph(p);
     // Canonical ranks replace internal insertion counters, which may contain gaps after deletion.
@@ -2615,6 +2745,7 @@ struct NativeReader {
     size_t pos=0;
     bool ok=true;
     bool typography=false;
+    bool paragraphSettings=false;
     uint32_t u32() {
         if(!ok||data.size()-pos<4) { ok=false; return 0; }
         uint32_t v=0; for(int i=0;i<4;i++) v|=static_cast<uint32_t>(data[pos++])<<(8*i);
@@ -2669,6 +2800,18 @@ struct NativeReader {
         f.alignment=bounded(0,3); f.wrapMode=bounded(0,2); f.direction=bounded(0,2);
         f.lineSpacing=real(0,512); f.indent=real(-1024,1024);
         f.marginLeft=real(0,2048); f.marginRight=real(0,2048); f.marginTop=real(0,2048); f.marginBottom=real(0,2048);
+        if(paragraphSettings) {
+            f.tabCount=bounded(0,128);
+            for(size_t i=0;i<f.tabCount;++i) {
+                auto tab=static_cast<int>(bounded(1,4096));
+                if(i&&tab<=f.tabs[i-1]) return false;
+                f.tabs[i]=tab;
+            }
+            auto language=str(64);
+            if(std::strspn(language.c_str(),"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=language.size()) return false;
+            std::memcpy(f.language.data(),language.c_str(),language.size()+1);
+            f.initialScale=real(1,4);
+        }
         auto &b=v.box;
         b.paddingLeft=real(0,512); b.paddingRight=real(0,512); b.paddingTop=real(0,512); b.paddingBottom=real(0,512);
         b.borderWidth=real(0,128); b.borderColor=color(false); b.backgroundColor=color(true); b.opacity=real(0,1);
@@ -2712,8 +2855,9 @@ bool decodeNative(const std::vector<unsigned char> &data,Document &d) {
     if(data.size()<24||data.size()>nativeLimit||std::memcmp(data.data(),"CKTXTDOC",8)!=0) return false;
     NativeReader rd{data}; rd.pos=8;
     auto version=rd.u32();
-    if(version!=1&&version!=2) return false;
-    rd.typography=version==2;
+    if(version<1||version>3) return false;
+    rd.typography=version>=2;
+    rd.paragraphSettings=version>=3;
     auto np=rd.bounded(0,4096),nt=rd.bounded(0,256),nn=rd.bounded(0,256);
     if(!rd.ok) return false;
     for(uint32_t i=0;i<np;i++) { Paragraph p; if(!rd.paragraph(p,d.bytes,d.runs,true)) return false; d.paragraphs.push_back(std::move(p)); }
@@ -3476,6 +3620,12 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_mfun(QUERY,text_paragraph_marginBottom_get,"float","marginBottom");
     QUERY->add_mfun(QUERY,text_paragraph_marginBottom_set,"float","marginBottom");
     QUERY->add_arg(QUERY,"float","value");
+    QUERY->add_mfun(QUERY,text_paragraph_tabs,"int","tabStops");
+    QUERY->add_arg(QUERY,"int[]","positions");
+    QUERY->add_mfun(QUERY,text_paragraph_language,"int","language");
+    QUERY->add_arg(QUERY,"string","tag");
+    QUERY->add_mfun(QUERY,text_paragraph_initial_scale,"int","initialScale");
+    QUERY->add_arg(QUERY,"float","scale");
     QUERY->add_mfun(QUERY,text_paragraph_style_inherit,"int","inherit");
     QUERY->add_arg(QUERY,"TextParagraphStyle","source");
     if(!QUERY->end_class(QUERY)) return FALSE;
@@ -3650,6 +3800,11 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_arg(QUERY,"TextRun","run");
     QUERY->add_mfun(QUERY,text_flow_overflow_bytes,"int","overflowBytes");
     QUERY->add_mfun(QUERY,text_flow_overflow_text,"string","overflowText");
+    QUERY->add_mfun(QUERY,text_flow_contour_frames,"int","setContourFrames");
+    QUERY->add_arg(QUERY,"TextFrame","frame");
+    QUERY->add_arg(QUERY,"float[]","vertices");
+    QUERY->add_arg(QUERY,"int","bandHeight");
+    QUERY->add_arg(QUERY,"int","gap");
     QUERY->add_mfun(QUERY,text_flow_append_columns,"int","appendColumns");
     QUERY->add_arg(QUERY,"TextFrame","frame");
     QUERY->add_arg(QUERY,"int","count");
@@ -3931,6 +4086,10 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_mfun(QUERY,text_doc_remove_run,"int","removeRun");
     QUERY->add_arg(QUERY,"int","paragraph");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,text_doc_apply_paragraph_layout,"int","applyParagraphLayout");
+    QUERY->add_arg(QUERY,"int","start");
+    QUERY->add_arg(QUERY,"int","end");
+    QUERY->add_arg(QUERY,"TextParagraphStyle","style");
     QUERY->add_mfun(QUERY,text_doc_set_paragraph_layout,"int","setParagraphLayout");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"TextParagraphStyle","style");

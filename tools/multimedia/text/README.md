@@ -60,11 +60,11 @@ TextDocument.appendNode(TextNode), nodeCount(), getNode(index,destination), setN
 
 ## Native document persistence (version 1)
 
-TextDocument.saveNative(path) saves a new lowercase .cktxt file, returns 1 on success, 0 on failure, never overwrites. The format uses magic CKTXTDOC, little-endian uint32 version 2, fixed-width little-endian integer fields, IEEE-754 binary64 and length-prefixed UTF-8. Paragraphs include base byte count, text runs, typography, layout, decoration and list settings. Tables, grids and recursive nodes preserve their complete properties and canonical relative insertion order. No pointers, native struct dumps, derived counters or external font files are serialized. Maximum encoded size 32 MiB. Separate TextPage and KeyframeCurve objects are not part of TextDocument and are not stored. Loading is deferred to the next stage. See native-format.md for the field order.
+TextDocument.saveNative(path) saves a new lowercase .cktxt file, returns 1 on success, 0 on failure, never overwrites. The format uses magic CKTXTDOC, little-endian uint32 version 3, fixed-width little-endian integer fields, IEEE-754 binary64 and length-prefixed UTF-8. Paragraphs include base byte count, text runs, typography, layout, decoration and list settings. Tables, grids and recursive nodes preserve their complete properties and canonical relative insertion order. No pointers, native struct dumps, derived counters or external font files are serialized. Maximum encoded size 32 MiB. Separate TextPage and KeyframeCurve objects are not part of TextDocument and are not stored. Loading is deferred to the next stage. See native-format.md for the field order.
 
 ### Native loading
 
-TextDocument.loadNative(path) reads versions 1 and 2 .cktxt into a temporary document and commits only after all validation succeeds. Invalid extension, magic/version, UTF-8, out-of-range or nonfinite fields, inconsistent run text, geometry, depth, aggregate budgets, block ordering, truncation or trailing bytes are rejected. Existing content is preserved on failure. Round-trip serialization is canonical; external page/keyframe objects remain outside this format. No checksum means structurally valid content changes cannot always be detected. Native validation pending.
+TextDocument.loadNative(path) reads versions 1 through 3 .cktxt into a temporary document and commits only after all validation succeeds. Invalid extension, magic/version, UTF-8, out-of-range or nonfinite fields, inconsistent run text, geometry, depth, aggregate budgets, block ordering, truncation or trailing bytes are rejected. Existing content is preserved on failure. Round-trip serialization is canonical; external page/keyframe objects remain outside this format. No checksum means structurally valid content changes cannot always be detected. Native validation pending.
 
 ## Plain text (TXT)
 
@@ -253,4 +253,31 @@ on the selected font. An empty string restores default features.
 `outline(width,color)` and `shadow(x,y,color)` paint glyph paths inside the
 existing container clipping. Zero width disables the outline and color -1
 disables the shadow. Numeric properties accept sampled keyframe values.
-The native writers store these settings in version 2.
+These settings are supported in native format versions 2 and later.
+
+## Paragraph controls, exclusion bands and notes
+
+`TextParagraphStyle.tabStops(positions)` takes up to 128 strictly increasing
+integer pixel positions. An empty array restores Pango's default stops.
+`language(tag)` sets the shaping context for the paragraph. Use an empty tag
+for the default. `initialScale(scale)` enlarges the first grapheme inline
+by a factor of 1–4. `TextDocument.applyParagraphLayout(start,end,style)`
+copies a paragraph style over a validated half-open range. Pango accepts
+explicit soft hyphens (U+00AD) in the UTF-8 source.
+
+`TextFlow.setContourFrames(frame,vertices,bandHeight,gap)` replaces the
+frame chain with bands inside the supplied frame. Pass the outline as
+alternating page x and y coordinates in a float array. Each band reserves
+the polygon's horizontal extent plus clearance and uses the longer free
+side. Call the method again with updated coordinates and then call
+`layout()` to reflow. Band height controls precision and should allow at
+least one text line after padding. The generated frame snapshots can use the
+existing cursor and overflow APIs.
+
+`TextFolioNotes.ck` collects page notes and endnotes in memory under stable
+keys. Assign or edit a note with `set(key,body,page)`, using page -1 for an
+endnote. After moving a note or changing its content, resolve `marker(key)`
+again when building the source reference. `footnotes(pageIndex,page,style,height)`
+builds the footer band for a page style, and `endnotes(style)` returns a
+document for pagination. Page assignment and republishing text references
+are caller-controlled.
