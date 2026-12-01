@@ -4,7 +4,6 @@ public class MediaMidiEndpoint {
     // Override for a software endpoint.
     fun int receive(MidiMsg message) {
         if(port==null || message==null) return 0;
-        port.send(message);
-        return 1;
+        return port.send(message)>0;
     }
 }

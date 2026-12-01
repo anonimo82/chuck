@@ -211,3 +211,34 @@ Resolve its other coordinate through the current musical-time map.
 of downbeats, beats and subdivisions. `clicks` produces a schedule of
 time and level pairs, while `play` sends impulses to a ChucK UGen over
 the requested bar range.
+
+### Clip launch and synchronization
+
+Bind a `MediaClipCue` to an audio or MIDI range in a timeline session.
+Audio ranges use frames and carry a separate musical duration in ticks.
+MIDI ranges and durations use ticks. Use `MediaClipLauncher.launchTick`
+with a musical map to quantize a requested time to a meter beat, bar or
+subdivision. `playScene` launches mixed cues at one ChucK time. Audio
+and MIDI output lists correspond to cue indices. Use distinct MIDI
+destinations or non-conflicting note channels when playing concurrent cues.
+
+`placeScene` writes repeated scenes to the selected linear playlists.
+`placeFollow` writes a bounded chain with per-slot repeat counts and
+transition weights. The last weight in each row represents a stop.
+Pass draws in [0,1) for deterministic or randomized transitions.
+Failed placement rolls back the added assets and regions. Audio fitting
+stretches a copy to the duration represented by the mapped endpoints at
+unchanged pitch. MIDI playback schedules events through the tempo map,
+skips unmatched releases at the start, and releases held notes on stop
+or at clip end. Stopping a cue silences it immediately. A stopped playback
+shred remains active until its pending wait or audio loop returns.
+
+`MediaMidiClock` emits start, 24 timing pulses per quarter note and stop.
+As an endpoint it tracks start, stop, continue, song position, pulse count
+and tempo measured from pulse intervals. `MediaTimecode` sends forward
+MTC quarter-frame groups, receives forward or reverse groups and exposes
+the transmitted label. Full-frame MTC and the single-byte MMC command
+subset have byte-array codecs for a caller-provided SysEx transport.
+LTC encoding and bounded forward frame decoding use mono PCM, a known
+rate code and sample rate. The scanner can find a frame in an unaligned
+buffer. Clock and timecode tests use software endpoints and PCM fixtures.
