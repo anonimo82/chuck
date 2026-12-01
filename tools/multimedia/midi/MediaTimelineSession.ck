@@ -79,6 +79,30 @@ public class MediaTimelineSession {
         return playlist.add(source,offset,start,length);
     }
 
+    // Channel -1 preserves all channels. Linked copies share the source ID.
+    fun int duplicateMidiRegion(int trackIndex, int regionIndex, int start, int independent, int channel) {
+        if(trackIndex<0 || trackIndex>=tracks.size() || !tracks[trackIndex].midi ||
+           (independent!=0 && independent!=1) || channel< -1 || channel>15 ||
+           (channel>=0 && !independent)) return -1;
+        tracks[trackIndex].selected() @=> MediaTimelinePlaylist playlist;
+        if(playlist==null || playlist.regions.size()>=4096) return -1;
+        playlist.at(regionIndex) @=> MediaTimelineRegion original;
+        if(original==null || original.source<0 || original.source>=sequences.size()) return -1;
+        original.duplicate() @=> MediaTimelineRegion copy;
+        if(copy==null || !copy.set(original.source,original.offset,start,original.length)) return -1;
+        if(independent) {
+            if(sequences.size()>=256) return -1;
+            MidiSequence asset;
+            if(channel<0) {
+                if(!asset.copyFrom(sequences[original.source])) return -1;
+            } else if(!asset.copyChannelFrom(sequences[original.source],channel)) return -1;
+            sequences.size()=>copy.source;
+            sequences << asset;
+        }
+        playlist.regions << copy;
+        return playlist.regions.size()-1;
+    }
+
     fun MediaTimelineSession duplicate() {
         MediaTimelineSession copy;
         if(!copy.create(rate,outputChannels,division,tempo)) return null;
