@@ -735,7 +735,11 @@ contains linear view depth. `ModelMotionPass.build(mesh, previousMvp)`
 uses the previous row-major local-to-clip matrix to write signed
 current-minus-previous UV displacement in RG. Both views use a
 nonblended RGBA32Float target. Motion follows rigid meshes and camera
-changes represented by the supplied matrix.
+changes represented by the supplied matrix. For skinning or morphing,
+`ModelMotionPass.buildDeformed(mesh, previousMvp, previousPositions)`
+also takes the prior frame's packed local XYZ positions. Capture those
+positions before updating the mesh. Vertex order and topology must stay
+consistent across the two frames.
 
 `ModelAovPass.build(meshes, overrides)` applies one output material per
 mesh while preserving geometry and placement. `configure` connects the
