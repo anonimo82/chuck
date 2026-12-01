@@ -4,6 +4,9 @@ import pathlib
 import subprocess
 import tempfile
 import wave
+from unittest.mock import patch
+from audio_file import Export, export, probe
+from audio_capture import capture, input_devices
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 with tempfile.TemporaryDirectory() as d:
@@ -33,7 +36,8 @@ check(AudioIO.channels("missing.wav") == -1);
     (p / "audio-response.tsv").write_text("0 0 linear\n4096 0 linear\n")
     for script, expected in (("wave_block_test.ck", 14), ("wave_block_02_test.ck", 18),
                              ("wave_block_03_test.ck", 17), ("wave_block_04_test.ck", 11),
-                             ("wave_block_05_test.ck", 16), ("wave_block_06_test.ck", 15)):
+                             ("wave_block_05_test.ck", 16), ("wave_block_06_test.ck", 15),
+                             ("wave_block_07_test.ck", 6)):
         print(f"SMOKE_EXPECTED {expected}", flush=True)
         r = subprocess.run(
             [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",
@@ -56,3 +60,99 @@ check(AudioIO.channels("missing.wav") == -1);
     }.items():
         if (p / name).read_text() != contents:
             raise SystemExit(f"Numeric export mismatch: {name}")
+
+    expected = 15
+    print(f"SMOKE_EXPECTED {expected}", flush=True)
+    passed = 0
+    try:
+        source = p / "codec-source.wav"
+        with wave.open(str(source), "wb") as w:
+            w.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+            w.writeframes(b"\x00\x10\x00\xf0" * 12000)
+        codecs = {"flac": "flac", "mp3": "mp3", "ogg": "vorbis", "opus": "opus",
+                  "aac": "aac", "m4a": "aac", "wma": "wmav2"}
+        export(source, [Export(p / f"codec.{ext}") for ext in codecs])
+        for ext, codec in codecs.items():
+            path = p / f"codec.{ext}"
+            decoded = p / f"decoded-{ext}.wav"
+            assert probe(path)["streams"][0]["codec_name"] == codec
+            export(path, [Export(decoded, bits=16)])
+            with wave.open(str(decoded), "rb") as w:
+                assert w.getnframes() > 0 and w.getnchannels() == 1
+            passed += 1
+
+        tags = dict(title="First", artist="Writer", album="Collection",
+                    date="2026", genre="Test", comment="Note")
+        tagged = p / "tagged.m4a"
+        export(source, [Export(tagged, tags=tags, chapters=[(0.0, 0.2, "Intro")])])
+        metadata = probe(tagged)
+        assert all(metadata["format"]["tags"][key] == value for key, value in tags.items())
+        assert metadata["chapters"][0]["tags"]["title"] == "Intro"
+        passed += 1
+        edited = p / "edited.m4a"
+        export(tagged, [Export(edited, tags={"title": "Changed", "comment": ""}, chapters=[])])
+        metadata = probe(edited)
+        assert metadata["format"]["tags"]["title"] == "Changed"
+        assert metadata["format"]["tags"]["artist"] == "Writer"
+        assert "comment" not in metadata["format"]["tags"] and not metadata["chapters"]
+        passed += 1
+
+        interval = p / "interval.wav"
+        high_depth = p / "high-depth.wav"
+        export(source, [Export(interval, start=0.1, end=0.3, rate=8000, bits=16, dither=True),
+                        Export(high_depth, bits=24, dither=True)])
+        with wave.open(str(interval), "rb") as w:
+            assert (w.getframerate(), w.getsampwidth(), w.getnframes()) == (8000, 2, 1600)
+        passed += 1
+        assert probe(high_depth)["streams"][0]["bits_per_sample"] == 24
+        passed += 1
+
+        untouched = p / "untouched.wav"
+        try:
+            export(source, [Export(untouched), Export(interval)])
+        except FileExistsError:
+            assert not untouched.exists()
+        else:
+            raise AssertionError("Export replaced an existing file")
+        passed += 1
+
+        device_listing = """
+[chuck]: ------( audio device: 1 )------
+[chuck]: device name = "Output only"
+[chuck]: # input channels  = 0
+[chuck]: ------( audio device: 2 )------
+[chuck]: device name = "Stereo input"
+[chuck]: # input channels  = 2
+[chuck]: ------( audio device: 3 )------
+[chuck]: device name = "Four channel input"
+[chuck]: # input channels  = 4
+"""
+        def fake_chuck(command, **options):
+            if command[-1] == "--probe":
+                return subprocess.CompletedProcess(command, 0, "", device_listing)
+            directory = options["cwd"]
+            script_text = (directory / "take.ck").read_text()
+            if "--adc:2" in command:
+                assert "--in:1" in command and "adc.chan(0)" in script_text
+            else:
+                assert "--adc:3" in command and "--in:4" in command
+                assert "adc.chan(3)" in script_text and "adc.chan(1)" in script_text
+            (directory / "take.wav").write_bytes(b"synthetic capture")
+            return subprocess.CompletedProcess(command, 0, "", '"CAPTURE_OK"')
+
+        with patch("audio_capture.subprocess.run", side_effect=fake_chuck):
+            assert [device["id"] for device in input_devices("chuck")] == [2, 3]
+            passed += 1
+            for device, channels in ((2, [0]), (3, [3, 1])):
+                capture("chuck", p, p / f"take-{device}.wav", device, channels, 8, 48000)
+                assert (p / f"take-{device}.wav").read_bytes() == b"synthetic capture"
+            passed += 1
+            try:
+                capture("chuck", p, p / "invalid-take.wav", 2, [2], 8, 48000)
+            except ValueError:
+                assert not (p / "invalid-take.wav").exists()
+            else:
+                raise AssertionError("Capture accepted an unavailable input channel")
+            passed += 1
+    finally:
+        print(f"SMOKE_COUNTS {expected} {passed} {int(passed != expected)}", flush=True)

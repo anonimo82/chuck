@@ -138,11 +138,15 @@ struct AudioBufferState {
         }
         return std::max(-1.0,std::min(1.0,samples[frame*channels+channel]*factor));
     }
-    bool save(const std::string &path) const {
-        if(!loaded()) return false;
+    bool save(const std::string &path,bool backup=false) const {
+        if(!loaded() || path.find('\0')!=std::string::npos) return false;
         SF_INFO info{};
         info.samplerate=rate; info.channels=channels;
         info.format=outputFormat(path);
+        if(backup) {
+            if((info.format&SF_FORMAT_TYPEMASK)!=SF_FORMAT_WAV) return false;
+            info.format=SF_FORMAT_WAV|SF_FORMAT_DOUBLE;
+        }
         if(!info.format || !sf_format_check(&info)) return false;
         std::vector<double> block(4096*channels);
         FILE *file=mediaio::openNew(path.c_str());
@@ -158,7 +162,8 @@ struct AudioBufferState {
             for(size_t pos=0;pos<frames();) {
                 size_t n=std::min<size_t>(4096,frames()-pos);
                 for(size_t i=0;i<n;++i)
-                    for(int c=0;c<channels;++c) block[i*channels+c]=value(pos+i,c);
+                    for(int c=0;c<channels;++c)
+                        block[i*channels+c]=backup ? samples[(pos+i)*channels+c] : value(pos+i,c);
                 if(sf_writef_double(out.get(),block.data(),n)!=static_cast<sf_count_t>(n)) {
                     ok=false; break;
                 }
@@ -205,6 +210,27 @@ CK_DLL_MFUN(audio_buffer_save) {
         auto *p=audioState(SELF,API);
         auto path=GET_NEXT_STRING_SAFE(ARGS);
         if(p && p->save(path)) RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(audio_buffer_backup) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        if(p && p->save(path,true)) RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(audio_buffer_copy) {
+    RETURN->v_int=0;
+    try {
+        auto *target=audioState(SELF,API);
+        const auto *source=audioState(GET_NEXT_OBJECT(ARGS),API);
+        if(!target || !source || !source->loaded()) return;
+        if(target!=source) {
+            AudioBufferState staged=*source;
+            *target=std::move(staged);
+        }
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(audio_buffer_loaded) {
@@ -1154,6 +1180,10 @@ CK_DLL_QUERY(AudioIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,audio_buffer_save,"int","save");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,audio_buffer_backup,"int","saveBackup");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,audio_buffer_copy,"int","copyFrom");
+    QUERY->add_arg(QUERY,"AudioBuffer","source");
     QUERY->add_mfun(QUERY,audio_buffer_loaded,"int","loaded");
     QUERY->add_mfun(QUERY,audio_buffer_frames,"int","frames");
     QUERY->add_mfun(QUERY,audio_buffer_rate,"int","sampleRate");
