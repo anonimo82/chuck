@@ -37,6 +37,24 @@ selected excerpts into a new playlist. `MediaTimelineMonitor` switches
 between a dry input and a caller-supplied processed route, and plays
 recorded audio through a selected sink.
 
+`MediaTimelineMixer` patches two-channel strips and buses through ChucK
+UGens. Strip roles cover tracks, auxiliaries, subgroups, master and
+monitor outputs. `connect` selects individual channels and a pre- or
+post-fader send. Incoming connections sum at the destination and
+cycles in the managed graph are rejected. External I/O can be patched
+to the strip inputs and outputs. Insert processors before the fader
+with `MediaMixerStrip.insert`. An armed strip can capture the raw
+input, processed pre-fader signal, or post-fader signal.
+
+`MediaMixerGroup.configure` sets collective gain, mute, solo and arm.
+The collective gain multiplies each strip fader. Strips support
+equal-power mono panning, stereo balance and width. Edit their
+`KeyframeCurve` points and call `automate` to sample the fader.
+Call `refresh` on the mixer after changing strip or group controls.
+`MediaMixerListen` selects an isolated PFL or AFL feed.
+`MediaMidiPatch` routes caller-opened MIDI inputs to software
+endpoints or caller-opened MIDI outputs.
+
 `media_assets.py pack ARCHIVE.zip ASSET ...` consolidates source files
 into a compressed transfer archive. `restore ARCHIVE.zip DIRECTORY`
 extracts to a new directory. The archive contains source files.
