@@ -826,6 +826,94 @@ CK_DLL_MFUN(midi_sequence_copy_channel) {
     } catch(...) {}
 }
 
+CK_DLL_MFUN(midi_sequence_copy_range) {
+    RETURN->v_int=0;
+    try {
+        auto *p=midiState(SELF,API);
+        auto *object=GET_NEXT_OBJECT(ARGS);
+        auto *source=object?midiState(object,API):nullptr;
+        auto first=GET_NEXT_INT(ARGS),length=GET_NEXT_INT(ARGS);
+        if(!p||!editableTrack(source,0)||!midiTick(first)||length<1||
+           length>0x0fffffff-first) return;
+        auto &input=*source->file;
+        auto end=first+length;
+        if(input.getTrackCount()>256) return;
+        size_t eventCount=0;
+        int sourceEnd=0;
+        for(int track=0;track<input.getTrackCount();++track) {
+            const auto &events=input[track];
+            eventCount+=events.size();
+            if(events.size()) sourceEnd=std::max(sourceEnd,events.back().tick);
+        }
+        if(eventCount>1000000||end>sourceEnd) return;
+
+        auto next=std::make_unique<smf::MidiFile>();
+        next->setTicksPerQuarterNote(input.getTicksPerQuarterNote());
+        if(input.getTrackCount()>1) next->addTrack(input.getTrackCount()-1);
+        size_t emitted=0;
+        for(int track=0;track<input.getTrackCount();++track) {
+            const auto &events=input[track];
+            std::vector<NotePair> pairs;
+            if(!notePairs(input,track,pairs)) return;
+            std::vector<int> clipped(events.size(),-1);
+            for(const auto &pair:pairs) {
+                auto from=std::max<t_CKINT>(first,events[pair.on].tick);
+                auto to=std::min<t_CKINT>(end,events[pair.off].tick);
+                if(from>=to) continue;
+                clipped[pair.on]=static_cast<int>(from-first);
+                clipped[pair.off]=static_cast<int>(to-first);
+            }
+            // Preserve conductor state and channel bank/program selection.
+            std::vector<int> context(3+16*3,-1);
+            for(int i=0;i<events.size()&&events[i].tick<=first;++i) {
+                const auto &event=events[i];
+                if(event.size()<2) continue;
+                int index=-1;
+                auto kind=event[0]&0xf0;
+                if(event[0]==0xff&&event.size()>=3) {
+                    index=event[1]==0x51?0:(event[1]==0x58?1:(event[1]==0x59?2:-1));
+                } else if(kind==0xc0 ||
+                          (kind==0xb0&&event.size()==3&&(event[1]==0||event[1]==32))) {
+                    index=3+3*(event[0]&15)+(kind==0xc0?2:(event[1]==0?0:1));
+                }
+                if(index>=0) context[index]=(event.tick<first?i:-1);
+            }
+            std::sort(context.begin(),context.end());
+            auto append=[&](const smf::MidiEvent &event,int tick) {
+                smf::MidiEvent copy=event;
+                copy.tick=tick;
+                next->addEvent(track,copy);
+                ++emitted;
+            };
+            for(auto index:context) if(index>=0) append(events[index],0);
+            for(int i=0;i<events.size();++i) {
+                const auto &event=events[i];
+                if(clipped[i]>=0) {
+                    if(event.tick>=first) append(event,clipped[i]);
+                    continue;
+                }
+                if(event.tick<first||event.tick>=end||event.empty()||
+                   (event[0]&0xf0)==0x80||(event[0]&0xf0)==0x90||
+                   (event.size()>=2&&event[0]==0xff&&event[1]==0x2f)) continue;
+                append(event,static_cast<int>(event.tick-first));
+            }
+            // Rearticulated notes follow the real events at the start tick.
+            for(int i=0;i<events.size()&&events[i].tick<first;++i)
+                if(clipped[i]==0) append(events[i],0);
+            std::vector<unsigned char> eot{0xff,0x2f,0};
+            next->addEvent(track,static_cast<int>(length),eot);
+            if(++emitted>1000000) return;
+        }
+        next->markSequence();
+        next->sortTracks();
+        p->transpose=source->transpose;
+        p->velocity=source->velocity;
+        p->generated=source->generated;
+        p->file=std::move(next);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(midi_sequence_tempo_ramp) {
     RETURN->v_int=0;
     try {
@@ -1550,6 +1638,10 @@ CK_DLL_QUERY(MidiFileIO) {
     QUERY->add_mfun(QUERY,midi_sequence_copy_channel,"int","copyChannelFrom");
     QUERY->add_arg(QUERY,"MidiSequence","source");
     QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_mfun(QUERY,midi_sequence_copy_range,"int","copyRangeFrom");
+    QUERY->add_arg(QUERY,"MidiSequence","source");
+    QUERY->add_arg(QUERY,"int","firstTick");
+    QUERY->add_arg(QUERY,"int","length");
     QUERY->add_mfun(QUERY,midi_sequence_tempo_ramp,"int","addTempoRamp");
     QUERY->add_arg(QUERY,"int","firstTick");
     QUERY->add_arg(QUERY,"int","lastTick");
