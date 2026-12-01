@@ -483,31 +483,160 @@ CK_DLL_MFUN(folio_export) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+namespace {
+struct PdfNavigation {
+    int page;
+    double x,y,width,height;
+    int target;
+    std::string text;
+};
+struct PdfOptions {
+    int first=0,end=-1;
+    t_CKINT maxBytes=0;
+    bool outlines=false;
+    std::vector<PdfNavigation> links,bookmarks;
+};
+t_CKUINT pdfOptionsOffset=0;
+PdfOptions *pdfOptions(Chuck_Object *self,CK_DL_API API) {
+    return self?reinterpret_cast<PdfOptions *>(static_cast<uintptr_t>(OBJ_MEMBER_UINT(self,pdfOptionsOffset))):nullptr;
+}
+struct PdfOutput { FILE *file; uint64_t limit,bytes=0; };
+cairo_status_t writeFolioPdf(void *closure,const unsigned char *data,unsigned int size) {
+    auto &out=*static_cast<PdfOutput *>(closure);
+    if(out.limit&&size>out.limit-out.bytes) return CAIRO_STATUS_WRITE_ERROR;
+    if(std::fwrite(data,1,size,out.file)!=size) return CAIRO_STATUS_WRITE_ERROR;
+    out.bytes+=size;
+    return CAIRO_STATUS_SUCCESS;
+}
+std::string pdfQuote(const std::string &text) {
+    std::string result="'";
+    for(char c:text) {
+        if(c=='\\'||c=='\'') result+='\\';
+        result+=c;
+    }
+    return result+"'";
+}
+bool saveFolioPdf(const Folio &f,const std::string &path,const PdfOptions &options) {
+    int first=options.first,end=options.end<0?static_cast<int>(f.pages.size()):options.end;
+    if(first>=end||end>static_cast<int>(f.pages.size())||!suffix(path,".pdf")) return false;
+    auto selected=[&](int page) { return page>=first&&page<end; };
+    for(const auto &item:options.links) if(selected(item.page)) {
+        const auto &p=f.pages[item.page].style;
+        if(item.x+item.width>p.width||item.y+item.height>p.height||
+           (item.target>=0&&!selected(item.target))) return false;
+    }
+    FILE *file=mediaio::openNew(path.c_str());
+    if(!file) return false;
+    bool ok=true;
+    try {
+        PdfOutput stream{file,static_cast<uint64_t>(options.maxBytes)};
+        SurfacePtr surface(cairo_pdf_surface_create_for_stream(writeFolioPdf,&stream,1,1),cairo_surface_destroy);
+        std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
+        if(options.outlines) ok=cairo_set_user_data(cr.get(),&outlineTextKey,&outlineTextKey,nullptr)==CAIRO_STATUS_SUCCESS;
+        for(const auto &item:options.bookmarks) if(selected(item.page)) {
+            auto attributes="page="+std::to_string(item.page-first+1);
+            if(!cairo_pdf_surface_add_outline(surface.get(),CAIRO_PDF_OUTLINE_ROOT,
+                    item.text.c_str(),attributes.c_str(),static_cast<cairo_pdf_outline_flags_t>(0))) ok=false;
+        }
+        for(int i=first;i<end&&ok;++i) {
+            const auto &p=f.pages[i];
+            cairo_pdf_surface_set_size(surface.get(),p.style.width*0.75,p.style.height*0.75);
+            cairo_save(cr.get()); cairo_scale(cr.get(),0.75,0.75);
+            ok=drawFolioPage(cr.get(),p,i,f.pages.size(),true);
+            for(const auto &item:options.links) if(item.page==i) {
+                auto attribute=(item.target>=0?"page="+std::to_string(item.target-first+1):
+                    "uri="+pdfQuote(item.text));
+                char rect[160];
+                g_ascii_formatd(rect,sizeof(rect),"%.12g",item.x*0.75);
+                attribute+=" rect=["+std::string(rect);
+                for(double value:{item.y,item.width,item.height}) {
+                    g_ascii_formatd(rect,sizeof(rect),"%.12g",value*0.75);
+                    attribute+=" "+std::string(rect);
+                }
+                attribute+="]";
+                cairo_tag_begin(cr.get(),CAIRO_TAG_LINK,attribute.c_str());
+                cairo_tag_end(cr.get(),CAIRO_TAG_LINK);
+            }
+            cairo_restore(cr.get());
+            ok=ok&&cairo_status(cr.get())==CAIRO_STATUS_SUCCESS;
+            if(ok) cairo_show_page(cr.get());
+        }
+        cairo_surface_finish(surface.get());
+        ok=ok&&cairo_surface_status(surface.get())==CAIRO_STATUS_SUCCESS;
+    } catch(...) { ok=false; }
+    if(std::fclose(file)!=0) ok=false;
+    if(!ok) std::remove(path.c_str());
+    return ok;
+}
+}
+CK_DLL_CTOR(pdf_options_ctor) {
+    OBJ_MEMBER_UINT(SELF,pdfOptionsOffset)=0;
+    try { OBJ_MEMBER_UINT(SELF,pdfOptionsOffset)=reinterpret_cast<uintptr_t>(new PdfOptions); } catch(...) {}
+}
+CK_DLL_DTOR(pdf_options_dtor) { delete pdfOptions(SELF,API); }
+CK_DLL_MFUN(pdf_range) {
+    auto *p=pdfOptions(SELF,API);
+    auto first=GET_NEXT_INT(ARGS),end=GET_NEXT_INT(ARGS);
+    RETURN->v_int=0;
+    if(!p||first<0||first>=128||(end!=-1&&(end<=first||end>128))) return;
+    p->first=static_cast<int>(first); p->end=static_cast<int>(end); RETURN->v_int=1;
+}
+CK_DLL_MFUN(pdf_outlines) {
+    auto *p=pdfOptions(SELF,API);
+    auto value=GET_NEXT_INT(ARGS);
+    RETURN->v_int=p&&flag(value);
+    if(RETURN->v_int) p->outlines=value!=0;
+}
+CK_DLL_MFUN(pdf_limit) {
+    auto *p=pdfOptions(SELF,API);
+    auto value=GET_NEXT_INT(ARGS);
+    RETURN->v_int=p&&value>=0;
+    if(RETURN->v_int) p->maxBytes=value;
+}
+CK_DLL_MFUN(pdf_bookmark) {
+    RETURN->v_int=0;
+    try {
+        auto *p=pdfOptions(SELF,API);
+        auto page=GET_NEXT_INT(ARGS);
+        auto title=GET_NEXT_STRING_SAFE(ARGS);
+        if(!p||page<0||page>=128||title.empty()||!validText(title,512)||p->bookmarks.size()>=1024) return;
+        p->bookmarks.push_back({int(page),0,0,0,0,-1,std::move(title)});
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(pdf_link) {
+    RETURN->v_int=0;
+    try {
+        auto *p=pdfOptions(SELF,API);
+        auto page=GET_NEXT_INT(ARGS);
+        double x=GET_NEXT_FLOAT(ARGS),y=GET_NEXT_FLOAT(ARGS);
+        double w=GET_NEXT_FLOAT(ARGS),h=GET_NEXT_FLOAT(ARGS);
+        auto target=GET_NEXT_INT(ARGS);
+        auto uri=GET_NEXT_STRING_SAFE(ARGS);
+        if(!p||page<0||page>=128||target< -1||target>=128||p->links.size()>=4096||
+           !(x>=0&&y>=0&&w>0&&h>0&&x+w<=4096&&y+h<=4096)) return;
+        if(target<0) {
+            if(uri.size()>2048||std::any_of(uri.begin(),uri.end(),
+               [](unsigned char ch) { return ch<=0x20||ch>=0x7f; })||
+               (uri.rfind("https://",0)!=0&&uri.rfind("http://",0)!=0&&uri.rfind("mailto:",0)!=0)) return;
+        } else if(!uri.empty()) return;
+        p->links.push_back({int(page),x,y,w,h,int(target),std::move(uri)});
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(folio_pdf) {
     RETURN->v_int=0;
     try {
         auto *f=folio(SELF,API); auto path=GET_NEXT_STRING_SAFE(ARGS);
-        if(!f||f->pages.empty()||!suffix(path,".pdf")) return;
-        FILE *file=mediaio::openNew(path.c_str());
-        if(!file) return;
-        bool ok=true;
-        try {
-            SurfacePtr surface(cairo_pdf_surface_create_for_stream(textWritePng,file,1,1),cairo_surface_destroy);
-            std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
-            for(size_t i=0;i<f->pages.size()&&ok;++i) {
-                const auto &p=f->pages[i];
-                cairo_pdf_surface_set_size(surface.get(),p.style.width*0.75,p.style.height*0.75);
-                cairo_save(cr.get()); cairo_scale(cr.get(),0.75,0.75);
-                ok=drawFolioPage(cr.get(),p,i,f->pages.size(),true);
-                cairo_restore(cr.get());
-                if(ok) cairo_show_page(cr.get());
-            }
-            cairo_surface_finish(surface.get());
-            ok=ok&&cairo_surface_status(surface.get())==CAIRO_STATUS_SUCCESS;
-        } catch(...) { ok=false; }
-        if(std::fclose(file)!=0) ok=false;
-        if(!ok) std::remove(path.c_str());
-        RETURN->v_int=ok;
+        if(f) RETURN->v_int=saveFolioPdf(*f,path,PdfOptions{});
+    } catch(...) {}
+}
+CK_DLL_MFUN(folio_pdf_options) {
+    RETURN->v_int=0;
+    try {
+        auto *f=folio(SELF,API); auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto *p=pdfOptions(GET_NEXT_OBJECT(ARGS),API);
+        if(f&&p) RETURN->v_int=saveFolioPdf(*f,path,*p);
     } catch(...) {}
 }
 CK_DLL_MFUN(folio_save) {
@@ -544,6 +673,30 @@ CK_DLL_MFUN(folio_load) {
 }
 
 static bool registerFolio(Chuck_DL_Query *QUERY) {
+    QUERY->begin_class(QUERY,"TextPdfOptions","Object");
+    pdfOptionsOffset=QUERY->add_mvar(QUERY,"int","@textPdfOptionsNative",FALSE);
+    if(pdfOptionsOffset==CK_INVALID_OFFSET) return FALSE;
+    QUERY->add_ctor(QUERY,pdf_options_ctor);
+    QUERY->add_dtor(QUERY,pdf_options_dtor);
+    QUERY->add_mfun(QUERY,pdf_range,"int","range");
+    QUERY->add_arg(QUERY,"int","first");
+    QUERY->add_arg(QUERY,"int","end");
+    QUERY->add_mfun(QUERY,pdf_outlines,"int","outlineText");
+    QUERY->add_arg(QUERY,"int","enabled");
+    QUERY->add_mfun(QUERY,pdf_limit,"int","maxBytes");
+    QUERY->add_arg(QUERY,"int","limit");
+    QUERY->add_mfun(QUERY,pdf_bookmark,"int","bookmark");
+    QUERY->add_arg(QUERY,"int","page");
+    QUERY->add_arg(QUERY,"string","title");
+    QUERY->add_mfun(QUERY,pdf_link,"int","link");
+    QUERY->add_arg(QUERY,"int","page");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"float","width");
+    QUERY->add_arg(QUERY,"float","height");
+    QUERY->add_arg(QUERY,"int","target");
+    QUERY->add_arg(QUERY,"string","uri");
+    if(!QUERY->end_class(QUERY)) return FALSE;
     QUERY->begin_class(QUERY,"TextFolio","Object");
     folioOffset=QUERY->add_mvar(QUERY,"int","@folioNative",FALSE);
     if(folioOffset==CK_INVALID_OFFSET) return false;
@@ -626,6 +779,9 @@ static bool registerFolio(Chuck_DL_Query *QUERY) {
     QUERY->add_arg(QUERY,"int","gap");
     QUERY->add_arg(QUERY,"int","printing");
     QUERY->add_arg(QUERY,"int[]","pixels");
+    QUERY->add_mfun(QUERY,folio_pdf_options,"int","savePDF");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"TextPdfOptions","options");
     QUERY->add_mfun(QUERY,folio_pdf,"int","savePDF");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,folio_save,"int","saveNative");

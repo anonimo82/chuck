@@ -312,3 +312,34 @@ alpha by caller-supplied byte coverage, and `clipped` uses coverage rendered
 by a `VectorImage` at the raster dimensions. Use existing layer fit and
 shape settings for positioning and clipping. `rgb` converts through
 `MediaColor` and returns a packed RGB color or -1 on failure.
+
+## PDF publication, palettes and indexes
+
+`TextFolio.savePDF(path,options)` accepts a `TextPdfOptions` object.
+`range(first,end)` selects a zero-based, half-open range. An end of -1
+extends to the last page. Page labels and page furniture use the source
+folio numbering. The writer creates a new file and removes incomplete
+output when `maxBytes(limit)` is exceeded. Set zero for no byte limit.
+Cairo compresses PDF streams and embeds the font subsets used by the output.
+`outlineText(1)` renders glyph paths with each paragraph's base color
+instead of producing selectable text. Full-font embedding and codec
+selection are unavailable through the Cairo PDF backend.
+
+Use `bookmark(page,title)` and
+`link(page,x,y,width,height,target,uri)` to add PDF navigation. Link
+coordinates are in page pixels from the top left. Set `target` to an
+included page index and leave `uri` empty for internal links. Set
+`target` to -1 and supply an HTTP, HTTPS or mailto URI for external links.
+Bookmarks on omitted pages are skipped. Image sampling limits and nearest
+or bilinear quality can be set before export with `TextFolioImage.sampled`.
+
+`TextFolioPalette.ck` keeps named RGB swatches and resolves CSS color names
+through `TextColor.named`. The GPL adapter assigns indexed names to sorted
+unique colors. CMYK uses computational C, M, Y and K fractions in a
+`vec4` with conversion to and from packed RGB.
+
+`TextFolioIndex.ck` builds contents or term indexes from explicit page
+markers and the folio's current labels. A marker with level -1 is an index
+term. Levels 0–8 give contents indentation. Rebuild after changing markers
+or page numbering. Index terms are sorted by string bytes and repeated
+page references are collapsed.

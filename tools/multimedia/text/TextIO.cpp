@@ -1891,6 +1891,13 @@ LayoutPtr makeLayout(cairo_t *cr,const Paragraph &p,int width) {
 
     return layout;
 }
+cairo_user_data_key_t outlineTextKey;
+void showTextLayout(cairo_t *cr,PangoLayout *layout) {
+    if(cairo_get_user_data(cr,&outlineTextKey)) {
+        pango_cairo_layout_path(cr,layout);
+        cairo_fill(cr);
+    } else pango_cairo_show_layout(cr,layout);
+}
 void paintTextLayout(cairo_t *cr,PangoLayout *layout,const Paragraph &p) {
     auto hasEffects=[](const Style &s) { return s.outlineWidth>0||s.shadowColor>=0; };
     if(hasEffects(p.style)||std::any_of(p.runs.begin(),p.runs.end(),
@@ -1937,7 +1944,14 @@ void paintTextLayout(cairo_t *cr,PangoLayout *layout,const Paragraph &p) {
         }
         cairo_move_to(cr,x,y);
     }
-    pango_cairo_show_layout(cr,layout);
+    if(cairo_get_user_data(cr,&outlineTextKey)) {
+        cairo_save(cr);
+        auto rgb=p.style.rgb;
+        cairo_set_source_rgba(cr,((rgb>>16)&255)/255.0,((rgb>>8)&255)/255.0,
+            (rgb&255)/255.0,p.style.opacity);
+        showTextLayout(cr,layout);
+        cairo_restore(cr);
+    } else showTextLayout(cr,layout);
 }
 LayoutPtr makeMarker(cairo_t *cr,const Paragraph &p) {
     Paragraph marker;
@@ -2198,7 +2212,7 @@ bool drawNode(cairo_t *cr,const Node &n,const NodeGeometry &g,double x,double y)
                 else {
                     double mx=tx+p.list.level*p.list.levelIndent;
                     cairo_save(cr); cairo_rectangle(cr,mx,ty,p.list.markerWidth,ch); cairo_clip(cr);
-                    cairo_move_to(cr,mx,ty); pango_cairo_show_layout(cr,ml.get()); cairo_restore(cr);
+                    cairo_move_to(cr,mx,ty); showTextLayout(cr,ml.get()); cairo_restore(cr);
                 }
             }
             cairo_rectangle(cr,tx+listSpace(p.list),ty,g.bodyWidth-listSpace(p.list),ch); cairo_clip(cr);
@@ -2212,7 +2226,7 @@ bool drawNode(cairo_t *cr,const Node &n,const NodeGeometry &g,double x,double y)
             if(!ml) { ok=false; break; }
             double mx=tx+p.list.level*p.list.levelIndent,my=ty+g.childY[i];
             cairo_save(cr); cairo_rectangle(cr,mx,my,p.list.markerWidth,g.itemHeight[i]); cairo_clip(cr);
-            cairo_set_source_rgb(cr,0,0,0); cairo_move_to(cr,mx,my); pango_cairo_show_layout(cr,ml.get()); cairo_restore(cr);
+            cairo_set_source_rgb(cr,0,0,0); cairo_move_to(cr,mx,my); showTextLayout(cr,ml.get()); cairo_restore(cr);
         }
         ok=drawNode(cr,n.children[i],g.children[i],tx+g.childX[i],ty+g.childY[i]);
     }
@@ -2342,7 +2356,7 @@ bool drawDocument(cairo_t *cr,const Document &d,int w,int h) {
                 double mx=tx+p.list.level*p.list.levelIndent;
                 cairo_save(cr);
                 cairo_rectangle(cr,mx,ty,p.list.markerWidth,contentH); cairo_clip(cr);
-                cairo_move_to(cr,mx,ty); pango_cairo_show_layout(cr,marker.get());
+                cairo_move_to(cr,mx,ty); showTextLayout(cr,marker.get());
                 cairo_restore(cr);
             }
             cairo_rectangle(cr,tx+listSpace(p.list),ty,bw-2*box.borderWidth-box.paddingLeft-box.paddingRight-listSpace(p.list),contentH);
@@ -3654,8 +3668,27 @@ CK_DLL_MFUN(text_style_font_metrics) {
 }
 #include "TextFolio.inc"
 
+CK_DLL_SFUN(text_named_color) {
+    RETURN->v_int=-1;
+    try {
+        auto name=GET_NEXT_STRING_SAFE(ARGS);
+        if(name.empty()||name.size()>64||std::strspn(name.c_str(),
+           "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")!=name.size()) return;
+        for(auto &c:name) c=g_ascii_tolower(c);
+        if(name=="rebeccapurple") { RETURN->v_int=0x663399; return; }
+        PangoColor color{};
+        if(pango_color_parse(&color,name.c_str()))
+            RETURN->v_int=(static_cast<t_CKINT>(color.red>>8)<<16)|
+                          (static_cast<t_CKINT>(color.green>>8)<<8)|(color.blue>>8);
+    } catch(...) {}
+}
+
 CK_DLL_QUERY(TextIO) {
     QUERY->setname(QUERY,"TextIO");
+    QUERY->begin_class(QUERY,"TextColor","Object");
+    QUERY->add_sfun(QUERY,text_named_color,"int","named");
+    QUERY->add_arg(QUERY,"string","name");
+    if(!QUERY->end_class(QUERY)) return FALSE;
     QUERY->begin_class(QUERY,"TextIO","Object");
     if(!QUERY->end_class(QUERY)) return FALSE;
     QUERY->begin_class(QUERY,"TextCapture","Object");

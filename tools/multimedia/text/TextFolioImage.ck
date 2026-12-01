@@ -62,6 +62,14 @@ public class TextFolioImage {
         return masked(folio,page,frame,source,alpha);
     }
 
+    fun static int sampled(TextFolio folio, int page, TextFrame frame, RasterImage source,
+                           int maxWidth, int maxHeight, int filter) {
+        if(source==null || !source.loaded()) return -1;
+        RasterImage sample;
+        if(!source.thumbnail(sample,maxWidth,maxHeight,filter,0)) return -1;
+        return TextFolioLayout.raster(folio,page,frame,sample);
+    }
+
     fun static int rgb(int colorSpace, float components[]) {
         float rgbValues[3];
         if(!MediaColor.convertColor(colorSpace,0,components,rgbValues)) return -1;
