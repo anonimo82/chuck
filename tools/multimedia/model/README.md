@@ -729,6 +729,38 @@ zero reserved for background. Reuse an ID for parts of the same object.
 Attach the root to a separate scene for a color pass. On readback,
 `ModelObjectIdView.decode` expects linear RGB from an unmixed pixel.
 
+`ModelSurfacePass.build(meshes)` provides a ChuGL view whose RGB
+channels contain signed world-space normals and whose alpha channel
+contains linear view depth. `ModelMotionPass.build(mesh, previousMvp)`
+uses the previous row-major local-to-clip matrix to write signed
+current-minus-previous UV displacement in RG. Both views use a
+nonblended RGBA32Float target. Motion follows rigid meshes and camera
+changes represented by the supplied matrix.
+
+`ModelAovPass.build(meshes, overrides)` applies one output material per
+mesh while preserving geometry and placement. `configure` connects the
+scene and its camera to a dedicated target with MSAA disabled.
+`ModelLightPass.build(mesh, component, source, tint)` offers independent
+ambient, direct diffuse, emissive and direct specular views in camera
+space. The diffuse and specular views use the scene lights. The
+emissive view uses the supplied texture and tint.
+
+With OpenEXR 3 available at build time, `ModelCryptomatte.build`
+creates an object matte view and assigns stable hashes to object names.
+Render it to a black RGBA8 target with MSAA disabled at an integer
+multiple of the output size. After `Texture.read()` completes,
+`ModelCryptomatte.save(texture, path, layer, grid, hashes)` ranks sample
+coverage and writes six ID/coverage pairs per pixel in named FLOAT
+channels. The exporter writes the Cryptomatte hash and conversion
+metadata and preserves existing destination files.
+
+`ModelTransmissionView.build(mesh, background, ior, transmission,
+thickness, tint)` renders a screen-space refractive slab using the
+linear color texture of an earlier opaque pass. It applies Snell
+refraction and angle-dependent Fresnel attenuation. Use separate input
+and output textures. The sampled background supplies visible
+screen-space color for the single slab.
+
 `ModelSceneLibrary.create(model, metersPerUnit)` makes a separate scene
 from a model snapshot, with independent geometry and materials. The
 scale applies to model placement and imported camera clipping distances.

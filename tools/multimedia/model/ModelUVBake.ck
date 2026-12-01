@@ -2,10 +2,10 @@
 @import "./ModelSceneCollection.ck";
 
 public class ModelUVBake {
-    // Modes 0–2 render into UV space. Mode 3 shades the regular scene view.
+    // Modes 0–2 bake into UV space. Modes 3–7 render through the camera.
     fun static GGen view(GMesh mesh, int mode, Texture source, vec3 tint) {
         if(mesh==null || mesh.geometry()==null || mesh.material()==null ||
-           mode<0 || mode>3 || (mode==2 && source==null) ||
+           mode<0 || mode>7 || (mode==2 && source==null) ||
            !ModelSceneCollection.validPlacement(tint)) return null;
 
         ShaderDesc desc;
@@ -33,7 +33,7 @@ public class ModelUVBake {
             let world = draw.model * vec4f(vertex.position, 1.0);
             var result: BakeVertex;
             result.clip = vec4f(vertex.uv * 2.0 - vec2f(1.0), 0.5, 1.0);
-            if (mode == 3) {
+            if (mode >= 3) {
                 result.clip = u_frame.projection * u_frame.view * world;
             }
             result.world = world.xyz;
@@ -42,8 +42,8 @@ public class ModelUVBake {
             return result;
         }
 
-        fn diffuse(world: vec3f, normal: vec3f) -> vec3f {
-            var lighting = u_frame.ambient_light;
+        fn direct_light(world: vec3f, normal: vec3f, specular: bool) -> vec3f {
+            var lighting = vec3f(0.0);
             for (var index = 0; index < u_frame.num_lights; index++) {
                 let light = u_lights[index];
                 var direction = -light.direction;
@@ -62,7 +62,17 @@ public class ModelUVBake {
                     continue;
                 }
                 if (dot(direction, direction) > 0.0) {
-                    lighting += light.color * attenuation * max(dot(normal, normalize(direction)), 0.0);
+                    let light_direction = normalize(direction);
+                    let diffuse = max(dot(normal, light_direction), 0.0);
+                    var weight = diffuse;
+                    if (specular && diffuse > 0.0) {
+                        let halfway = light_direction + normalize(u_frame.camera_pos - world);
+                        weight = 0.0;
+                        if (dot(halfway, halfway) > 0.0) {
+                            weight = pow(max(dot(normal, normalize(halfway)), 0.0), 32.0);
+                        }
+                    }
+                    lighting += light.color * attenuation * weight;
                 }
             }
             return lighting;
@@ -73,11 +83,17 @@ public class ModelUVBake {
             if (mode == 1) {
                 return vec4f(normal * 0.5 + vec3f(0.5), 1.0);
             }
-            if (mode == 2) {
+            if (mode == 2 || mode == 6) {
                 let sampled = textureSampleLevel(source_texture, source_sampler, vertex.uv, 0.0);
                 return vec4f(sampled.rgb * tint, sampled.a);
             }
-            let lighting = diffuse(vertex.world, normal);
+            if (mode == 4) {
+                return vec4f(u_frame.ambient_light * tint, 1.0);
+            }
+            if (mode == 5 || mode == 7) {
+                return vec4f(direct_light(vertex.world, normal, mode == 7) * tint, 1.0);
+            }
+            let lighting = u_frame.ambient_light + direct_light(vertex.world, normal, false);
             if (mode == 3) {
                 return vec4f(tint * floor(clamp(lighting, vec3f(0.0), vec3f(1.0)) * 4.0) * 0.25, 1.0);
             }
@@ -94,7 +110,7 @@ public class ModelUVBake {
         material.sampler(2,TextureSampler.linear());
         material.uniformFloat3(3,tint);
         material.topology(mesh.material().topology());
-        if(mode==3) material.cullMode(mesh.material().cullMode());
+        if(mode>=3) material.cullMode(mesh.material().cullMode());
         else material.cullMode(Material.Cull_None);
         return ModelSceneCollection.instantiateSelection([mesh],[material]);
     }

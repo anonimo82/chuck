@@ -27,6 +27,9 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <assimp/material.h>
+#ifdef MODEL_CRYPTOMATTE
+#include "ModelCryptomatte.h"
+#endif
 #ifdef MODEL_SOLID_BOOLEANS
 #include <manifold/manifold.h>
 #endif
@@ -6856,9 +6859,104 @@ CK_DLL_MFUN(model3d_create_boxes) {
         RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_SFUN(model_cryptomatte_available) {
+#ifdef MODEL_CRYPTOMATTE
+    RETURN->v_int=1;
+#else
+    RETURN->v_int=0;
+#endif
+}
+
+#ifdef MODEL_CRYPTOMATTE
+CK_DLL_SFUN(model_cryptomatte_hash) {
+    RETURN->v_int=-1;
+    try {
+        const auto name=GET_NEXT_STRING_SAFE(ARGS);
+        if(!name.empty() && name.size()<=4096)
+            RETURN->v_int=model_cryptomatte::hash(name);
+    } catch(...) {}
+}
+
+CK_DLL_SFUN(model_save_cryptomatte) {
+    RETURN->v_int=0;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS),layer=GET_NEXT_STRING_SAFE(ARGS);
+        const auto width=GET_NEXT_INT(ARGS),height=GET_NEXT_INT(ARGS),samples=GET_NEXT_INT(ARGS);
+        auto ids=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        auto hashes=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(extension(path)!=".exr" || path.find('\0')!=std::string::npos ||
+           layer.empty() || layer.size()>48 || width<1 || height<1 || width>8192 ||
+           height>8192 || samples<1 || samples>64 || !ids || !hashes ||
+           !std::all_of(layer.begin(),layer.end(),[](unsigned char value) {
+               return (value>='A' && value<='Z') || (value>='a' && value<='z') ||
+                      (value>='0' && value<='9') || value=='_';
+           })) return;
+        const auto count=width*height;
+        const auto hashCount=API->object->array_int_size(hashes);
+        if(count>4000000 || count*samples>32000000 || hashCount<1 || hashCount>4096 ||
+           API->object->array_int_size(ids)!=count*samples || fs::exists(path)) return;
+        std::vector<float> encoded(hashCount+1);
+        std::unordered_set<float> used;
+        for(t_CKINT i=0;i<hashCount;++i) {
+            const auto value=API->object->array_int_get_idx(hashes,i);
+            if(value<0 || static_cast<uint64_t>(value)>UINT32_MAX) return;
+            encoded[i+1]=model_cryptomatte::encode(static_cast<uint32_t>(value));
+            if(!used.insert(encoded[i+1]).second) return;
+        }
+
+        std::vector<std::array<float,12>> pixels(count);
+        for(t_CKINT pixel=0;pixel<count;++pixel) {
+            std::array<t_CKINT,64> sorted{};
+            for(t_CKINT sample=0;sample<samples;++sample) {
+                sorted[sample]=API->object->array_int_get_idx(ids,pixel*samples+sample);
+                if(sorted[sample]<0 || sorted[sample]>hashCount) return;
+            }
+            std::sort(sorted.begin(),sorted.begin()+samples);
+            std::array<std::pair<t_CKINT,t_CKINT>,64> ranked{};
+            size_t ranks=0;
+            for(t_CKINT begin=0;begin<samples;) {
+                auto end=begin+1;
+                while(end<samples && sorted[end]==sorted[begin]) ++end;
+                if(sorted[begin]) ranked[ranks++]={end-begin,sorted[begin]};
+                begin=end;
+            }
+            std::sort(ranked.begin(),ranked.begin()+ranks,std::greater<>());
+            for(size_t rank=0;rank<std::min<size_t>(6,ranks);++rank) {
+                pixels[pixel][2*rank]=encoded[ranked[rank].second];
+                pixels[pixel][2*rank+1]=static_cast<float>(ranked[rank].first)/samples;
+            }
+        }
+        const fs::path directory=path+".writing";
+        if(!fs::create_directory(directory)) return;
+        const auto temporary=directory/"image.exr";
+        std::error_code error;
+        try {
+            model_cryptomatte::write(temporary,layer,width,height,pixels);
+            fs::create_hard_link(temporary,path);
+            RETURN->v_int=1;
+        } catch(...) {}
+        fs::remove(temporary,error);
+        fs::remove(directory,error);
+    } catch(...) {}
+}
+#endif
+
 CK_DLL_QUERY(ModelIO) {
     QUERY->setname(QUERY, "ModelIO");
     QUERY->begin_class(QUERY, "ModelIO", "Object");
+    QUERY->add_sfun(QUERY,model_cryptomatte_available,"int","cryptomatteAvailable");
+#ifdef MODEL_CRYPTOMATTE
+    QUERY->add_sfun(QUERY,model_cryptomatte_hash,"int","cryptomatteHash");
+    QUERY->add_arg(QUERY,"string","name");
+    QUERY->add_sfun(QUERY,model_save_cryptomatte,"int","saveCryptomatte");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"string","layer");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"int","samples");
+    QUERY->add_arg(QUERY,"int[]","sampleIds");
+    QUERY->add_arg(QUERY,"int[]","hashes");
+#endif
     QUERY->add_sfun(QUERY,model_sample_texture_field,"float","sampleTextureField");
     QUERY->add_arg(QUERY,"int","kind");
     QUERY->add_arg(QUERY,"vec3","position");

@@ -1,0 +1,188 @@
+From 59e7d2ce33f213fffaa075e3e66d82ec45ad1cb8 Mon Sep 17 00:00:00 2001
+From: Giuseppe GitHub <38261009+anonimo82@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 00:03:56 +0100
+Subject: [PATCH 4/4] Support floating-point passes and padded texture readback
+
+---
+ src/app.cpp       | 62 +++++++++++++++++++++++++++++++----------------
+ src/r_component.h | 23 +++++++++++++++---
+ 2 files changed, 60 insertions(+), 25 deletions(-)
+
+diff --git a/src/app.cpp b/src/app.cpp
+index 90feb02..d979c8e 100644
+--- a/src/app.cpp
++++ b/src/app.cpp
+@@ -1604,7 +1604,17 @@ static void _R_RenderScene(App* app, R_Scene* scene, R_Pass* pass, R_Camera* cam
+ struct BufferMapAsyncData {
+     WGPUBuffer buffer; // if null, this slot is not in use
+     SG_ID texture_id;
+-    int size_bytes;
++    u32 row_bytes, row_stride, width, height;
++    WGPUTextureFormat format;
++
++    void capture(R_Texture* texture)
++    {
++        row_bytes = R_Texture::readbackRowBytes(texture);
++        row_stride = R_Texture::readbackRowStride(texture);
++        width = texture->desc.width;
++        height = texture->desc.height;
++        format = texture->desc.format;
++    }
+ };
+ 
+ static Arena buffer_map_async_data_arena{};
+@@ -1650,24 +1660,23 @@ static void TextureSaveOnBufferMap(WGPUBufferMapAsyncStatus status,
+ 
+     BufferMapAsyncData* data = BufferMapAsyncData_Get(p->async_buffer_idx);
+     R_Texture* tex           = Component_GetTexture(data->texture_id);
+-    WGPUTextureFormat format = wgpuTextureGetFormat(tex->gpu_texture);
+-
+     if (status != WGPUBufferMapAsyncStatus_Success) {
+         log_error("Unable to save Texture %s to file %s", tex->name,
+                   p->filepath_MALLOC);
++        WGPU_RELEASE_RESOURCE(Buffer, data->buffer);
++        CQ_PushCommand_G2A_TextureSave(p->texture_save_event, 1);
+         return;
+     }
+ 
+     // Get a pointer to wherever the driver mapped the GPU memory to the RAM
+     u8* bufferData
+-      = (u8*)wgpuBufferGetConstMappedRange(data->buffer, 0, data->size_bytes);
++      = (u8*)wgpuBufferGetConstMappedRange(data->buffer, 0, wgpuBufferGetSize(data->buffer));
+     if (stbi_write_png(p->filepath_MALLOC,
+-                       wgpuTextureGetWidth(tex->gpu_texture),  // w
+-                       wgpuTextureGetHeight(tex->gpu_texture), // h
+-                       G_componentsPerTexel(format),           // #components
++                       data->width,
++                       data->height,
++                       G_componentsPerTexel(data->format),
+                        bufferData,                             // void*
+-                       G_bytesPerTexel(format)
+-                         * wgpuTextureGetWidth(tex->gpu_texture) // stride_bytes
++                       data->row_stride
+                        )
+         == 0) {
+         log_error("Unable to save Texture %s to file %s", tex->name,
+@@ -2312,19 +2321,30 @@ static void _R_HandleCommand(App* app, SG_Command* command)
+             { // map buffer
+                 auto onBufferMapped = [](WGPUBufferMapAsyncStatus status, void* udata) {
+                     BufferMapAsyncData* data = BufferMapAsyncData_Get((intptr_t)udata);
+-                    R_Texture* tex           = Component_GetTexture(data->texture_id);
+-
+                     if (status != WGPUBufferMapAsyncStatus_Success) {
+-                        CQ_PushCommand_G2A_TextureRead(tex->id, NULL, 0, status);
++                        CQ_PushCommand_G2A_TextureRead(data->texture_id, NULL, 0, status);
++                        WGPU_RELEASE_RESOURCE(Buffer, data->buffer);
++                        return;
+                     }
+ 
+                     // Get a pointer to wherever the driver mapped the GPU memory to
+                     // the RAM
+-                    u8* bufferData = (u8*)wgpuBufferGetConstMappedRange(
+-                      data->buffer, 0, data->size_bytes);
+-
+-                    void* copied_buffer_data = malloc(data->size_bytes);
+-                    memcpy(copied_buffer_data, bufferData, data->size_bytes);
++                    const auto *bufferData = (const u8*)wgpuBufferGetConstMappedRange(
++                      data->buffer, 0, wgpuBufferGetSize(data->buffer));
++                    const size_t size_bytes = static_cast<size_t>(data->row_bytes) * data->height;
++                    auto *copied_buffer_data = size_bytes <= 0x7fffffff ?
++                                                 (u8*)malloc(size_bytes) : NULL;
++                    if (!bufferData || !copied_buffer_data) {
++                        free(copied_buffer_data);
++                        wgpuBufferUnmap(data->buffer);
++                        WGPU_RELEASE_RESOURCE(Buffer, data->buffer);
++                        CQ_PushCommand_G2A_TextureRead(data->texture_id, NULL, 0,
++                                                       WGPUBufferMapAsyncStatus_Unknown);
++                        return;
++                    }
++                    for (size_t row = 0; row < data->height; ++row)
++                        memcpy(copied_buffer_data + row * data->row_bytes,
++                               bufferData + row * data->row_stride, data->row_bytes);
+ 
+                     // std::cout << "bufferData = [";
+                     // for (int i = 0; i < 16; ++i) {
+@@ -2341,8 +2361,8 @@ static void _R_HandleCommand(App* app, SG_Command* command)
+                     WGPU_RELEASE_RESOURCE(Buffer, data->buffer);
+ 
+                     // send data back to CQ
+-                    CQ_PushCommand_G2A_TextureRead(tex->id, copied_buffer_data,
+-                                                   data->size_bytes, status);
++                    CQ_PushCommand_G2A_TextureRead(data->texture_id, copied_buffer_data,
++                                                   static_cast<int>(size_bytes), status);
+                 };
+ 
+                 // == optimize == use mapped buffer pool
+@@ -2351,7 +2371,7 @@ static void _R_HandleCommand(App* app, SG_Command* command)
+                 BufferMapAsyncData* data = BufferMapAsyncData_Add(&index);
+                 data->buffer             = mapped_buffer;
+                 data->texture_id         = tex->id;
+-                data->size_bytes         = R_Texture::sizeBytes(tex);
++                data->capture(tex);
+ 
+                 wgpuBufferMapAsync(mapped_buffer, WGPUMapMode_Read, 0,
+                                    wgpuBufferGetSize(mapped_buffer), onBufferMapped,
+@@ -2369,7 +2389,7 @@ static void _R_HandleCommand(App* app, SG_Command* command)
+                 BufferMapAsyncData* data = BufferMapAsyncData_Add(&index);
+                 data->buffer             = mapped_buffer;
+                 data->texture_id         = tex->id;
+-                data->size_bytes         = R_Texture::sizeBytes(tex);
++                data->capture(tex);
+ 
+                 R_TextureWriteParams* p
+                   = (R_TextureWriteParams*)malloc(sizeof(R_TextureWriteParams));
+diff --git a/src/r_component.h b/src/r_component.h
+index 5fe6bc2..fba5d5c 100644
+--- a/src/r_component.h
++++ b/src/r_component.h
+@@ -374,6 +374,17 @@ struct R_Texture : public R_Component {
+                             const char* back_face_path, const char* front_face_path,
+                             bool flip_y);
+ 
++    static u32 readbackRowBytes(const R_Texture* tex)
++    {
++        return tex->desc.width * G_bytesPerTexel(tex->desc.format);
++    }
++
++    static u32 readbackRowStride(const R_Texture* tex)
++    {
++        constexpr u32 alignment = 256;
++        return (readbackRowBytes(tex) + alignment - 1) & ~(alignment - 1);
++    }
++
+     // creates and returns the mapped GPU buffer for holding the readback texture data
+     static WGPUBuffer read(GraphicsContext* gctx, R_Texture* tex)
+     {
+@@ -385,7 +396,7 @@ struct R_Texture : public R_Component {
+         WGPUBufferDescriptor bufferDesc = {};
+         bufferDesc.label                = label;
+         bufferDesc.usage         = WGPUBufferUsage_CopyDst | WGPUBufferUsage_MapRead;
+-        bufferDesc.size          = NEXT_MULT4(R_Texture::sizeBytes(tex));
++        bufferDesc.size          = static_cast<u64>(readbackRowStride(tex)) * tex->desc.height;
+         WGPUBuffer mapped_buffer = wgpuDeviceCreateBuffer(gctx->device, &bufferDesc);
+ 
+         { // gpu command
+@@ -402,8 +413,7 @@ struct R_Texture : public R_Component {
+             // for now just copying the entire texture
+             WGPUImageCopyBuffer copy_buffer = {};
+             copy_buffer.buffer              = mapped_buffer;
+-            copy_buffer.layout.bytesPerRow
+-              = tex->desc.width * G_bytesPerTexel(tex->desc.format);
++            copy_buffer.layout.bytesPerRow = readbackRowStride(tex);
+             copy_buffer.layout.rowsPerImage = tex->desc.height;
+             WGPUExtent3D copy_size // size in texels
+               = { (u32)tex->desc.width, (u32)tex->desc.height, 1 };
+@@ -1478,7 +1488,12 @@ struct G_Cache {
+               = (key.color_target_format != WGPUTextureFormat_Undefined);
+             if (has_color_target) {
+                 colorTargetState.format    = key.color_target_format;
+-                colorTargetState.blend     = &blend_state;
++                // Float32 data targets require the optional Float32Blendable
++                // capability to blend. Write their values directly.
++                if (key.color_target_format != WGPUTextureFormat_R32Float &&
++                    key.color_target_format != WGPUTextureFormat_RG32Float &&
++                    key.color_target_format != WGPUTextureFormat_RGBA32Float)
++                    colorTargetState.blend = &blend_state;
+                 colorTargetState.writeMask = WGPUColorWriteMask_All;
+ 
+                 fragmentState.module      = shader->fragment_shader_module;
