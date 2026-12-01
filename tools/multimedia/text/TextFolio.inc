@@ -139,7 +139,7 @@ bool folioDoc(NativeReader &r,Document &d) {
 }
 bool encodeFolio(const Folio &f,NativeWriter &w) {
     w.data={'C','K','F','O','L','I','O',0};
-    w.u32(2);
+    w.u32(3);
     w.u32(f.pages.size());
     for(const auto &p:f.pages) {
         if(!folioDoc(w,p.body)) return false;
@@ -171,8 +171,9 @@ bool decodeFolio(const std::vector<unsigned char> &data,Folio &f) {
     if(data.size()<16||std::memcmp(data.data(),"CKFOLIO",8)!=0) return false;
     NativeReader r{data,8};
     auto version=r.u32();
-    if(version!=1&&version!=2) return false;
-    r.typography=version==2;
+    if(version<1||version>3) return false;
+    r.typography=version>=2;
+    r.paragraphSettings=version>=3;
     auto pages=r.bounded(0,128);
     for(uint32_t i=0;i<pages;++i) {
         FolioPage p;
@@ -201,7 +202,7 @@ bool decodeFolio(const std::vector<unsigned char> &data,Folio &f) {
             v.contentWidth=r.bounded(0,4096); v.contentHeight=r.bounded(0,4096);
             v.visible=r.bounded(0,1); v.printable=r.bounded(0,1);
             v.blend=r.bounded(0,3); v.shape=r.bounded(0,1);
-            if(version==2) v.fit=r.bounded(0,2);
+            if(version>=2) v.fit=r.bounded(0,2);
             v.opacity=r.real(0,1); v.rotation=r.real(-360,360);
             v.left=r.real(0,512); v.right=r.real(0,512);
             v.top=r.real(0,512); v.bottom=r.real(0,512);
