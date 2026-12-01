@@ -45,7 +45,8 @@ check(AudioIO.channels("missing.wav") == -1);
                              ("../midi/timeline_block_04_test.ck", 23),
                              ("../midi/timeline_block_05_test.ck", 28),
                              ("../midi/timeline_block_06_test.ck", 32),
-                             ("../midi/timeline_block_07_test.ck", 30)):
+                             ("../midi/timeline_block_07_test.ck", 30),
+                             ("../midi/timeline_block_08_test.ck", 19)):
         print(f"SMOKE_EXPECTED {expected}", flush=True)
         r = subprocess.run(
             [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",

@@ -272,3 +272,41 @@ post-fader taps in one pass on the current audio sample clock. Specify
 one or two channels per stem, with up to eight channels in total.
 `save(index, prefix)` publishes one WAV with a stable role and strip
 index in its name. Each output uses exclusive creation.
+
+### Asset exchange and programmable timeline edits
+
+`MediaTimelineExchange.importAudio` and `importMidi` load independent
+assets, including WAV and SMF. Audio can be explicitly resampled to the
+session rate. MIDI must match the session PPQ. Use `AudioWaveFileExport`
+for audio asset or range export, and `exportMidi` for a tick range.
+`exportRegion` reads a region from the selected playlist. Audio export
+bakes gain, envelope and fades and starts the file at local frame zero.
+MIDI export keeps PPQ and track layout, rebases events, clips paired notes
+at both boundaries, and carries the preceding tempo, meter, key signature
+and bank/program selection when the range has no replacement at its start.
+Rearticulated notes follow events at the start tick. `MidiSequence.save` is
+also available for a whole SMF asset.
+
+`MediaTimelineControl.bind(session)` enables transactional edits of the
+track layout. Pass `apply` or `schedule` arrays of integer operations.
+
+| Operation | Integer record |
+| --- | --- |
+| Add track | `[0, channels, midiFlag]` |
+| Add region | `[1, track, asset, sourceStart, start, length]` |
+| Move region | `[2, track, region, start]` |
+| Remove region | `[3, track, region]` |
+| Select playlist | `[4, track, playlist]` |
+
+A successful batch replaces the track layout, increments `revision` and
+broadcasts `changed` after publication. Reacquire track and region handles
+after a successful batch. `schedule` copies the operation rows before
+waiting for the supplied ChucK time.
+
+For OSC, register the desired addresses on your `OscIn`. Use the integer
+arguments from the table without the operation code for
+`/timeline/track/add`, `/timeline/region/add`, `/timeline/region/move`,
+`/timeline/region/remove` and `/timeline/playlist/select`. Pass received
+messages to `receive`, or use `poll(input, limit)` to drain a bounded
+number of queued messages. The controller consumes messages from the
+receiver configured by the caller.

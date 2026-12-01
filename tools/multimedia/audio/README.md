@@ -216,3 +216,20 @@ sample-peak normalization.
 maximum, absolute peak, mean and RMS. `verifyExport` decodes the written
 file and compares its rate, channel layout, frame count and sample errors
 against a reference buffer and caller-supplied peak and RMS tolerances.
+
+### Configurable audio file export
+
+`AudioBuffer.savePcm(path, bits, ditherSeed)` writes supported integer PCM
+formats at 16, 24 or 32 bits. WAV, AIFF, AU and FLAC accept the combinations
+supported by libsndfile. Pass -1 to disable dither or a 32-bit unsigned
+seed to enable repeatable, two-draw TPDF at 16 or 24 bits. Quantization
+uses the processed signal, with saturation at the signed PCM endpoints.
+
+`AudioWaveFileExport.write(source, first, frames, path)` exports a
+nonempty frame range. Set `sampleRate` to resample, or 0 to keep the
+source rate. Set `bits` for integer PCM, or 0 for the existing default
+selected by the extension. Set `ditherSeed` to use TPDF.
+`normalization` is -1 for none, 0 for sample peak (dBFS), 1 for integrated
+LUFS, or 2 for true peak (dBTP). Set `targetDb` and, for LUFS or true peak,
+`ceilingDb`. Those two modes retain the mastering rate and channel
+limits. Export uses a working copy and creates a new file exclusively.

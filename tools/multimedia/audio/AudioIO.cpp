@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <new>
+#include <random>
 
 namespace {
 using Sound = std::unique_ptr<SNDFILE, decltype(&sf_close)>;
@@ -138,7 +139,7 @@ struct AudioBufferState {
         }
         return std::max(-1.0,std::min(1.0,samples[frame*channels+channel]*factor));
     }
-    bool save(const std::string &path,bool backup=false) const {
+    bool save(const std::string &path,bool backup=false,int bits=0,t_CKINT seed=-1) const {
         if(!loaded() || path.find('\0')!=std::string::npos) return false;
         SF_INFO info{};
         info.samplerate=rate; info.channels=channels;
@@ -147,8 +148,18 @@ struct AudioBufferState {
             if((info.format&SF_FORMAT_TYPEMASK)!=SF_FORMAT_WAV) return false;
             info.format=SF_FORMAT_WAV|SF_FORMAT_DOUBLE;
         }
+        if(bits) {
+            int type=info.format&SF_FORMAT_TYPEMASK;
+            if(type!=SF_FORMAT_WAV&&type!=SF_FORMAT_AIFF&&type!=SF_FORMAT_AU&&type!=SF_FORMAT_FLAC)
+                return false;
+            info.format=type|(bits==16?SF_FORMAT_PCM_16:(bits==24?SF_FORMAT_PCM_24:SF_FORMAT_PCM_32));
+        }
         if(!info.format || !sf_format_check(&info)) return false;
-        std::vector<double> block(4096*channels);
+        std::vector<double> block(bits?0:4096*channels);
+        std::vector<int> quantized(bits?4096*channels:0);
+        std::mt19937 random(static_cast<uint32_t>(seed));
+        const int64_t scale=bits?int64_t{1}<<(bits-1):1;
+        const int64_t shift=bits?int64_t{1}<<(32-bits):1;
         FILE *file=mediaio::openNew(path.c_str());
         if(!file) return false;
 #if defined(_WIN32)
@@ -161,10 +172,25 @@ struct AudioBufferState {
         if(ok) {
             for(size_t pos=0;pos<frames();) {
                 size_t n=std::min<size_t>(4096,frames()-pos);
-                for(size_t i=0;i<n;++i)
-                    for(int c=0;c<channels;++c)
-                        block[i*channels+c]=backup ? samples[(pos+i)*channels+c] : value(pos+i,c);
-                if(sf_writef_double(out.get(),block.data(),n)!=static_cast<sf_count_t>(n)) {
+                for(size_t i=0;i<n;++i) {
+                    for(int c=0;c<channels;++c) {
+                        auto index=i*channels+c;
+                        if(bits) {
+                            double sample=value(pos+i,c)*scale;
+                            if(seed>=0) {
+                                double first=random(), last=random();
+                                sample+=(first-last)/4294967296.0;
+                            }
+                            auto integer=std::clamp<int64_t>(std::llround(sample),-scale,scale-1);
+                            quantized[index]=static_cast<int>(integer*shift);
+                        } else {
+                            block[index]=backup?samples[(pos+i)*channels+c]:value(pos+i,c);
+                        }
+                    }
+                }
+                auto written=bits?sf_writef_int(out.get(),quantized.data(),n):
+                                  sf_writef_double(out.get(),block.data(),n);
+                if(written!=static_cast<sf_count_t>(n)) {
                     ok=false; break;
                 }
                 pos+=n;
@@ -212,6 +238,18 @@ CK_DLL_MFUN(audio_buffer_save) {
         if(p && p->save(path)) RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(audio_buffer_save_pcm) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto bits=GET_NEXT_INT(ARGS), seed=GET_NEXT_INT(ARGS);
+        if(!p||(bits!=16&&bits!=24&&bits!=32)||seed< -1||
+           seed>0xffffffffLL||(bits==32&&seed>=0)) return;
+        RETURN->v_int=p->save(path,false,static_cast<int>(bits),seed);
+    } catch(...) {}
+}
+
 CK_DLL_MFUN(audio_buffer_backup) {
     RETURN->v_int=0;
     try {
@@ -1180,6 +1218,10 @@ CK_DLL_QUERY(AudioIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,audio_buffer_save,"int","save");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,audio_buffer_save_pcm,"int","savePcm");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","bits");
+    QUERY->add_arg(QUERY,"int","ditherSeed");
     QUERY->add_mfun(QUERY,audio_buffer_backup,"int","saveBackup");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,audio_buffer_copy,"int","copyFrom");
