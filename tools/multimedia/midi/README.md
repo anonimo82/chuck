@@ -10,6 +10,23 @@ Existing outputs are not overwritten. Supports Standard MIDI File input/output (
 
 ## Persistent MidiSequence
 
+`MidiSequence.copyFrom(source)` snapshots the MIDI data and its
+transpose and velocity controls independently.
+
+`MediaTimelineSession` holds audio and MIDI sources, tracks and
+alternative playlists in memory. Configure the sample rate, output
+channel count, MIDI PPQ and base tempo at creation. Audio tracks accept
+one to eight channels and use frame positions. MIDI tracks use ticks
+at the session PPQ. Regions reference a source and an interval and can
+be inserted, trimmed, split, joined or positioned end to end.
+`duplicate` and `restore` make independent snapshots.
+
+`media_assets.py pack ARCHIVE.zip ASSET ...` consolidates source files
+into a compressed transfer archive. `restore ARCHIVE.zip DIRECTORY`
+extracts to a new directory. The archive contains source files.
+Use `audio_file.py probe` and M4A export tags for file title, author,
+identifier and description.
+
 ```chuck
 @import "MidiFileIO";
 MidiSequence sequence;

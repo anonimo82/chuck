@@ -2,6 +2,7 @@
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import wave
 from unittest.mock import patch
@@ -37,7 +38,8 @@ check(AudioIO.channels("missing.wav") == -1);
     for script, expected in (("wave_block_test.ck", 14), ("wave_block_02_test.ck", 18),
                              ("wave_block_03_test.ck", 17), ("wave_block_04_test.ck", 11),
                              ("wave_block_05_test.ck", 16), ("wave_block_06_test.ck", 15),
-                             ("wave_block_07_test.ck", 6)):
+                             ("wave_block_07_test.ck", 6),
+                             ("../midi/timeline_block_01_test.ck", 8)):
         print(f"SMOKE_EXPECTED {expected}", flush=True)
         r = subprocess.run(
             [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",
@@ -61,7 +63,7 @@ check(AudioIO.channels("missing.wav") == -1);
         if (p / name).read_text() != contents:
             raise SystemExit(f"Numeric export mismatch: {name}")
 
-    expected = 15
+    expected = 17
     print(f"SMOKE_EXPECTED {expected}", flush=True)
     passed = 0
     try:
@@ -154,5 +156,19 @@ check(AudioIO.channels("missing.wav") == -1);
             else:
                 raise AssertionError("Capture accepted an unavailable input channel")
             passed += 1
+        extended = p / "extended.m4a"
+        export(source, [Export(extended, tags={"identifier": "asset-id", "description": "Take 1"})])
+        metadata = probe(extended)["format"]["tags"]
+        assert metadata["identifier"] == "asset-id" and metadata["description"] == "Take 1"
+        passed += 1
+        assets = HERE.parent / "midi" / "media_assets.py"
+        archive = p / "session-assets.zip"
+        restored = p / "session-restored"
+        files = [p / "session-source.wav", p / "session-source.mid"]
+        subprocess.run([sys.executable, str(assets), "pack", str(archive), *(str(path) for path in files)],
+                       check=True)
+        subprocess.run([sys.executable, str(assets), "restore", str(archive), str(restored)], check=True)
+        assert all((restored / path.name).read_bytes() == path.read_bytes() for path in files)
+        passed += 1
     finally:
         print(f"SMOKE_COUNTS {expected} {passed} {int(passed != expected)}", flush=True)

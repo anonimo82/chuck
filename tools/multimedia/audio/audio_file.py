@@ -17,6 +17,7 @@ CODECS = {
 }
 PCM = {".wav": "le", ".aiff": "be", ".aif": "be", ".au": "be"}
 TAGS = {"title", "artist", "album", "date", "genre", "comment"}
+EXTENDED_TAGS = {"identifier", "description"}
 
 
 @dataclass
@@ -70,7 +71,8 @@ def encode(source, job, directory, staged):
         raise ValueError("Bit depth applies to PCM outputs")
     if job.dither and (extension not in PCM or job.bits not in (16, 24)):
         raise ValueError("Dither requires 16- or 24-bit PCM output")
-    if not job.tags.keys() <= TAGS or any("\0" in value for value in job.tags.values()):
+    allowed_tags = TAGS | EXTENDED_TAGS if extension == ".m4a" else TAGS
+    if not job.tags.keys() <= allowed_tags or any("\0" in value for value in job.tags.values()):
         raise ValueError("Invalid audio metadata")
     if job.chapters is not None and extension != ".m4a":
         raise ValueError("Chapter editing requires an M4A output")
@@ -92,6 +94,8 @@ def encode(source, job, directory, staged):
         args += ["-t", str(job.end - job.start)]
     for key, value in job.tags.items():
         args += ["-metadata", f"{key}={value}"]
+    if extension == ".m4a" and job.tags.keys() & EXTENDED_TAGS:
+        args += ["-movflags", "use_metadata_tags"]
     if extension in PCM:
         bits = job.bits or 24
         args += ["-c:a", f"pcm_s{bits}{PCM[extension]}"]
