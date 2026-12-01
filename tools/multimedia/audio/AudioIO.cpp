@@ -909,6 +909,75 @@ CK_DLL_MFUN(audio_buffer_waveform_range) {
         publishImage(rgba,a,API); RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_MFUN(audio_buffer_time_pitch) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        const auto tempoStart=GET_NEXT_FLOAT(ARGS),tempoEnd=GET_NEXT_FLOAT(ARGS),
+                   pitchStart=GET_NEXT_FLOAT(ARGS),pitchEnd=GET_NEXT_FLOAT(ARGS);
+        const auto factor=[](double value) { return value>=0.5 && value<=2.0; };
+        if(!p || !p->loaded() || !factor(tempoStart) || !factor(tempoEnd) ||
+           !factor(pitchStart) || !factor(pitchEnd)) return;
+        if(tempoStart==1 && tempoEnd==1 && pitchStart==1 && pitchEnd==1) {
+            RETURN->v_int=1;
+            return;
+        }
+        const size_t frames=p->frames(),channels=p->channels;
+        const auto count=static_cast<size_t>(std::llround(2.0*frames/(tempoStart+tempoEnd)));
+        if(count==0 || count*channels>8388608) return;
+        const size_t hop=std::clamp<size_t>(p->rate/100,32,1024);
+        const auto read=[&](double position,size_t channel) {
+            position=std::clamp(position,0.0,static_cast<double>(frames-1));
+            const auto left=static_cast<size_t>(position);
+            const auto right=std::min(left+1,frames-1);
+            return p->samples[left*channels+channel]+(position-left)*
+                   (p->samples[right*channels+channel]-p->samples[left*channels+channel]);
+        };
+        std::vector<double> output(count*channels);
+        double previousSource=0.0,previousPitch=pitchStart;
+        for(size_t start=0;start<count;start+=hop) {
+            const double t=static_cast<double>(start)/std::max<size_t>(1,count-1);
+            const double pitch=pitchStart+(pitchEnd-pitchStart)*t;
+            const double ideal=start*(tempoStart+0.5*(tempoEnd-tempoStart)*t);
+            double source=ideal;
+            if(start) {
+                double best=-2.0;
+                const int radius=static_cast<int>(hop/2);
+                const int step=std::max(1,radius/24);
+                for(int offset=-radius;offset<=radius;offset+=step) {
+                    const double candidate=ideal+offset;
+                    if(candidate<0.0 || candidate>frames-1) continue;
+                    double cross=0.0,left=0.0,right=0.0;
+                    for(size_t i=0;i<hop;i+=std::max<size_t>(1,hop/32)) {
+                        for(size_t c=0;c<channels;++c) {
+                            const auto a=read(previousSource+(hop+i)*previousPitch,c);
+                            const auto b=read(candidate+i*pitch,c);
+                            cross+=a*b;
+                            left+=a*a;
+                            right+=b*b;
+                        }
+                    }
+                    const auto similarity=cross/std::sqrt(std::max(1e-30,left*right))
+                                           -0.02*std::abs(offset)/radius;
+                    if(similarity>best) { best=similarity; source=candidate; }
+                }
+            }
+            for(size_t i=0;i<hop && start+i<count;++i) {
+                const double blend=start ? static_cast<double>(i)/hop : 1.0;
+                for(size_t c=0;c<channels;++c) {
+                    const auto current=read(source+i*pitch,c);
+                    const auto previous=read(previousSource+(hop+i)*previousPitch,c);
+                    output[(start+i)*channels+c]=previous+(current-previous)*blend;
+                }
+            }
+            previousSource=source;
+            previousPitch=pitch;
+        }
+        p->samples.swap(output);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
 CK_DLL_QUERY(AudioIO) {
     QUERY->setname(QUERY, "AudioIO");
     QUERY->begin_class(QUERY, "AudioIO", "Object");
@@ -927,6 +996,11 @@ CK_DLL_QUERY(AudioIO) {
     if(audioBufferOffset==CK_INVALID_OFFSET) return FALSE;
     QUERY->add_ctor(QUERY,audio_buffer_ctor);
     QUERY->add_dtor(QUERY,audio_buffer_dtor);
+    QUERY->add_mfun(QUERY,audio_buffer_time_pitch,"int","timePitch");
+    QUERY->add_arg(QUERY,"float","tempoStart");
+    QUERY->add_arg(QUERY,"float","tempoEnd");
+    QUERY->add_arg(QUERY,"float","pitchStart");
+    QUERY->add_arg(QUERY,"float","pitchEnd");
     QUERY->add_mfun(QUERY,audio_buffer_frequency_response,"int","applyFrequencyResponse");
     QUERY->add_arg(QUERY,"float[]","gains");
     QUERY->add_mfun(QUERY,audio_buffer_noise_profile,"int","exportNoiseProfile");

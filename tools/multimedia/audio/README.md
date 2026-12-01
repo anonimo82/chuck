@@ -62,6 +62,22 @@ bin smoothing. Reuse profiles at the same sample rate and FFT size.
 similar neighbors. `interpolate` repairs an explicitly selected
 interior range using its surrounding samples.
 
+`AudioWaveRestoration.clipping` lists frames at or above the absolute
+threshold in any channel. `repairClipping` estimates short saturated
+runs with cubic interpolation and scales the buffer if the estimate
+needs headroom. It requires two usable samples on each side.
+`notch` removes a selected frequency and optional harmonics.
+`deEss` uses a linked level detector to attenuate a selected band.
+
+`AudioBuffer.timePitch(tempoStart, tempoEnd, pitchStart, pitchEnd)`
+changes tempo and pitch independently with overlapping grains and
+channel-linked waveform alignment. Factors range from 0.5 to 2.0 and
+interpolate over the output timeline. The sample rate is retained.
+The method is an offline approximation. Transients can smear and
+large pitch shifts may alias. Use `changeSpeed` to couple speed and pitch.
+`AudioWaveTime.repeatBuffer` repeats raw samples and `fade` provides
+linear, smoothstep and equal-power curves over a selected range.
+
 ```chuck
 @import "AudioIO";
 AudioBuffer audio;
