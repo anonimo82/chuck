@@ -189,3 +189,37 @@ while(true) {
 ```
 
 Native validation pending; automated tests exercise the adapter without a physical keyboard.
+
+## Explicit folio page layout
+
+TextFolio owns independent snapshots of a TextDocument and TextPage for
+each explicit page. Insert, duplicate, move, remove and get pages by
+zero-based index. Repeated headers and footers come from TextPage snapshots.
+Apply a template to a range with `applyTemplate`. `section` assigns a
+numbering start and prefix to a range. Labels travel with numbered pages
+when moved and copied. Header/footer placeholders use the folio label and
+total number of pages.
+
+TextFolioLayout configures A3, A4, A5, Letter and Legal, plus custom
+dimensions in pixels, points, millimetres or inches at 96 px/in. It also
+samples RasterImage and VectorImage content into TextFrame placements.
+Vector placements are pixel snapshots at the frame resolution.
+`addText` attaches a document snapshot inside the frame. `setLayerFrame`
+changes geometry and copies the frame's four inner paddings. Text
+paragraph indentation and spacing are handled by the existing renderer.
+Page margins and spread gutter provide external spacing.
+
+Layer order is back to front. `layerStyle` controls visibility,
+printability, opacity, normal/multiply/screen/overlay blending,
+rectangle/ellipse clipping, rotation in degrees and uniform inset.
+Visibility controls preview, printability controls printable preview
+and PDF. `exportPages(left,right,gap,printing,pixels)` writes straight
+RGBA. Use right=-1 for one page. A spread uses the sum of widths and
+gutter, and the larger height. Text body content must fit one explicit
+page; existing TextDocument pagination remains available.
+
+`copyFrom` copies the whole folio independently. `saveNative` and
+`loadNative` use the bounded version-1 .ckfolio format with embedded
+.cktxt snapshots, page styles, section labels and layer content.
+Loading is atomic and saves create new files exclusively.
+`savePDF` writes all pages via Cairo at their individual dimensions.

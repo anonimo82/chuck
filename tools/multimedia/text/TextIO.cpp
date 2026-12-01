@@ -111,6 +111,7 @@ struct PageStyle {
     Paragraph header,footer;
     int headerHeight=0,footerHeight=0;
     t_CKINT numbering=0,firstNumber=1,splitParagraphs=0,splitTables=0;
+    std::string numberPrefix;
 };
 struct FrameStyle { t_CKINT x=0,y=0,width=320,height=240,page=0; Container box; };
 struct FlowSlice { size_t start=0,end=0; int bottom=0; };
@@ -1191,7 +1192,7 @@ bool expandPageBand(const Paragraph &source,const PageStyle &p,int index,int cou
     if(!p.numbering) return true;
     std::string expanded;
     const auto &input=source.text;
-    const auto number=std::to_string(p.firstNumber+index);
+    const auto number=p.numberPrefix+std::to_string(p.firstNumber+index);
     const auto total=std::to_string(count);
     for(size_t i=0;i<input.size();) {
         if(input.compare(i,2,"{{")==0) { expanded+='{'; i+=2; }
@@ -3052,6 +3053,8 @@ CK_DLL_SFUN(text_font_family){
     }catch(...){}
     RETURN->v_string=API->object->create_string(VM,result.c_str(),FALSE);
 }
+#include "TextFolio.inc"
+
 CK_DLL_QUERY(TextIO) {
     QUERY->setname(QUERY,"TextIO");
     QUERY->begin_class(QUERY,"TextIO","Object");
@@ -3713,5 +3716,5 @@ CK_DLL_QUERY(TextIO) {
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int[]","dimensions");
-    return QUERY->end_class(QUERY);
+    return QUERY->end_class(QUERY) && registerFolio(QUERY);
 }

@@ -6,6 +6,7 @@
     "model-primitives",
     "model-topology",
     "music-symbolic",
-    "music-exchange"
+    "music-exchange",
+    "text-folio"
   ]
 }
