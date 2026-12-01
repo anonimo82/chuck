@@ -33,7 +33,7 @@ check(AudioIO.channels("missing.wav") == -1);
     (p / "audio-response.tsv").write_text("0 0 linear\n4096 0 linear\n")
     for script, expected in (("wave_block_test.ck", 14), ("wave_block_02_test.ck", 18),
                              ("wave_block_03_test.ck", 17), ("wave_block_04_test.ck", 11),
-                             ("wave_block_05_test.ck", 16)):
+                             ("wave_block_05_test.ck", 16), ("wave_block_06_test.ck", 15)):
         print(f"SMOKE_EXPECTED {expected}", flush=True)
         r = subprocess.run(
             [os.environ.get("CHUCK_EXE", str(ROOT / "src/chuck")), "--silent",
@@ -48,3 +48,11 @@ check(AudioIO.channels("missing.wav") == -1);
         print(f"SMOKE_COUNTS {expected} {passed} {failed}", flush=True)
         if r.returncode or failed or passed != expected:
             raise SystemExit(f"{script} failed")
+    for name, contents in {
+        "wave-samples.tsv": "0.25\t0.5\n-0.25\t-0.5\n",
+        "wave-markers.tsv": "0\n5\n",
+        "wave-ranges.tsv": "0\t2\n4\t8\n",
+        "wave-numeric.tsv": "1.5\t2.25\n",
+    }.items():
+        if (p / name).read_text() != contents:
+            raise SystemExit(f"Numeric export mismatch: {name}")

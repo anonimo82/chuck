@@ -589,23 +589,27 @@ bool spectralArray(Chuck_DL_Api::ArrayFloat values,size_t &size,CK_DL_API API) {
     return (size&(size-1))==0;
 }
 
-std::vector<double> spectralWindow(size_t size) {
+std::vector<double> spectralWindow(size_t size,int shape=0) {
     std::vector<double> window(size);
-    for(size_t i=0;i<size;++i)
-        window[i]=std::sin(3.14159265358979323846*i/size);
+    for(size_t i=0;i<size;++i) {
+        const auto sine=std::sin(3.14159265358979323846*i/size);
+        window[i]=shape==0 ? sine : shape==1 ? sine*sine : 1.0;
+    }
     return window;
 }
 
 bool spectralEdit(AudioBufferState &audio,const std::vector<double> &response,
-                  double sensitivity,double floor,size_t smoothing) {
-    const size_t size=2*(response.size()-1),hop=size/2,frames=audio.frames();
+                  double sensitivity,double floor,size_t smoothing,
+                  const std::vector<double> *mask=nullptr,size_t overlap=2,int shape=0) {
+    const size_t size=2*(response.size()-1),hop=size/overlap,frames=audio.frames();
     if(audio.samples.size()>8388608) return false;
-    auto window=spectralWindow(size);
+    auto window=spectralWindow(size,shape);
     std::vector<double> output(audio.samples.size()), gain(response.size()),
                         prefix(response.size()+1), normalization(frames);
     std::vector<std::complex<double>> bins(size);
-    for(int64_t start=-static_cast<int64_t>(hop);start<static_cast<int64_t>(frames);
-        start+=static_cast<int64_t>(hop)) {
+    size_t block=0;
+    for(int64_t start=-static_cast<int64_t>(size-hop);start<static_cast<int64_t>(frames);
+        start+=static_cast<int64_t>(hop),++block) {
         const auto first=static_cast<size_t>(std::max<int64_t>(0,-start));
         const auto end=std::min<size_t>(size,static_cast<int64_t>(frames)-start);
         for(size_t i=first;i<end;++i) normalization[start+i]+=window[i]*window[i];
@@ -615,7 +619,8 @@ bool spectralEdit(AudioBufferState &audio,const std::vector<double> &response,
                 bins[i]=window[i]*audio.samples[(start+i)*audio.channels+channel];
             fft(bins);
             for(size_t i=0;i<gain.size();++i) {
-                if(sensitivity==0.0) gain[i]=response[i];
+                if(mask) gain[i]=(*mask)[block*gain.size()+i];
+                else if(sensitivity==0.0) gain[i]=response[i];
                 else {
                     const auto power=std::norm(bins[i]);
                     gain[i]=std::sqrt(std::max(floor*floor,
@@ -655,6 +660,54 @@ CK_DLL_MFUN(audio_buffer_frequency_response) {
             if(!(values[i]>=0.0 && values[i]<=16.0)) return;
         }
         RETURN->v_int=spectralEdit(*p,values,0.0,0.0,0);
+    } catch(...) {}
+}
+CK_DLL_MFUN(audio_buffer_spectral_mask) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        const auto size=GET_NEXT_INT(ARGS),overlap=GET_NEXT_INT(ARGS),shape=GET_NEXT_INT(ARGS);
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p || !p->loaded() || !input || size<32 || size>16384 || (size&(size-1)) ||
+           (overlap!=2 && overlap!=4) || shape<0 || shape>2) return;
+        const auto hop=size/overlap;
+        const auto blocks=(p->frames()+hop-1)/hop+overlap-1;
+        const auto bins=size/2+1;
+        if(blocks*bins>8388608 ||
+           API->object->array_float_size(input)!=static_cast<t_CKINT>(blocks*bins)) return;
+        std::vector<double> mask(blocks*bins);
+        for(size_t i=0;i<mask.size();++i) {
+            mask[i]=API->object->array_float_get_idx(input,i);
+            if(!(mask[i]>=0.0 && mask[i]<=16.0)) return;
+        }
+        RETURN->v_int=spectralEdit(*p,std::vector<double>(bins,1),0,0,0,&mask,overlap,shape);
+    } catch(...) {}
+}
+CK_DLL_MFUN(audio_buffer_spectral_frame) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        const auto channel=GET_NEXT_INT(ARGS),center=GET_NEXT_INT(ARGS),
+                   size=GET_NEXT_INT(ARGS),shape=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!p || !p->loaded() || channel<0 || channel>=p->channels || center<0 ||
+           center>=static_cast<t_CKINT>(p->frames()) || size<32 || size>16384 ||
+           (size&(size-1)) || shape<0 || shape>2 || !output ||
+           API->object->array_float_size(output)!=size/2+1) return;
+        auto window=spectralWindow(size,shape);
+        std::vector<std::complex<double>> bins(size);
+        double weight=0;
+        for(t_CKINT i=0;i<size;++i) {
+            const auto frame=center-size/2+i;
+            if(frame>=0 && frame<static_cast<t_CKINT>(p->frames()))
+                bins[i]=window[i]*p->value(frame,channel);
+            weight+=window[i];
+        }
+        fft(bins);
+        for(t_CKINT i=0;i<=size/2;++i)
+            API->object->array_float_set_idx(output,i,
+                std::abs(bins[i])*(i==0 || i==size/2 ? 1.0 : 2.0)/weight);
+        RETURN->v_int=1;
     } catch(...) {}
 }
 CK_DLL_MFUN(audio_buffer_noise_profile) {
@@ -1011,9 +1064,38 @@ CK_DLL_MFUN(audio_buffer_spectrum) {
     } catch(...) {}
 }
 
+CK_DLL_SFUN(audio_write_numeric_table) {
+    RETURN->v_int=0;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto columns=GET_NEXT_INT(ARGS);
+        auto values=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(path.empty() || path.find('\0')!=std::string::npos || !values ||
+           columns<1 || columns>256) return;
+        const auto count=API->object->array_float_size(values);
+        if(count<1 || count>8388608 || count%columns) return;
+        std::vector<double> samples(count);
+        for(t_CKINT i=0;i<count;++i) {
+            samples[i]=API->object->array_float_get_idx(values,i);
+            if(!std::isfinite(samples[i])) return;
+        }
+        FILE *file=mediaio::openNew(path.c_str());
+        if(!file) return;
+        bool ok=true;
+        for(t_CKINT i=0;i<count && ok;++i)
+            ok=std::fprintf(file,"%.17g%c",samples[i],(i+1)%columns ? '\t' : '\n')>=0;
+        if(std::fclose(file)!=0) ok=false;
+        if(!ok) std::remove(path.c_str());
+        RETURN->v_int=ok;
+    } catch(...) {}
+}
 CK_DLL_QUERY(AudioIO) {
     QUERY->setname(QUERY, "AudioIO");
     QUERY->begin_class(QUERY, "AudioIO", "Object");
+    QUERY->add_sfun(QUERY,audio_write_numeric_table,"int","writeNumericTable");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","columns");
+    QUERY->add_arg(QUERY,"float[]","values");
     QUERY->add_sfun(QUERY, audio_rate, "int", "sampleRate");
     QUERY->add_arg(QUERY, "string", "path");
     QUERY->add_sfun(QUERY, audio_channels, "int", "channels");
@@ -1042,6 +1124,17 @@ CK_DLL_QUERY(AudioIO) {
     QUERY->add_arg(QUERY,"float","pitchEnd");
     QUERY->add_mfun(QUERY,audio_buffer_frequency_response,"int","applyFrequencyResponse");
     QUERY->add_arg(QUERY,"float[]","gains");
+    QUERY->add_mfun(QUERY,audio_buffer_spectral_mask,"int","applySpectralMask");
+    QUERY->add_arg(QUERY,"int","fftSize");
+    QUERY->add_arg(QUERY,"int","overlap");
+    QUERY->add_arg(QUERY,"int","window");
+    QUERY->add_arg(QUERY,"float[]","gains");
+    QUERY->add_mfun(QUERY,audio_buffer_spectral_frame,"int","exportSpectralFrame");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_arg(QUERY,"int","center");
+    QUERY->add_arg(QUERY,"int","fftSize");
+    QUERY->add_arg(QUERY,"int","window");
+    QUERY->add_arg(QUERY,"float[]","amplitudes");
     QUERY->add_mfun(QUERY,audio_buffer_noise_profile,"int","exportNoiseProfile");
     QUERY->add_arg(QUERY,"int","firstFrame");
     QUERY->add_arg(QUERY,"int","frameCount");

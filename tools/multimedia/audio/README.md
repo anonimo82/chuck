@@ -91,6 +91,24 @@ the real cepstrum. `AudioWaveAnalysis` provides sample statistics, RMS
 contrast between selected voice and noise intervals, RMS-rise attack
 events, a median-interval beat estimate and active or silent regions.
 
+`AudioWaveExport` saves sample ranges, marker frame numbers, interval
+pairs, and numeric tables as TSV. The exporter refuses an existing path.
+`AudioWaveSpectral.map` produces time-frequency amplitudes with linear
+or logarithmic frequency sampling. Window modes are sine, Hann, and
+rectangular. `AudioWaveSpectral.edit` applies linear gains to selected
+time-frequency regions, with 50% or 75% overlap. It retains FFT phase
+and reconstructs with normalized overlap-add. Region edges are resolved
+at the chosen window and hop sizes.
+
+`AudioWaveRecording.capture` accepts one to eight routed ChucK sources,
+such as selected `adc.chan()` inputs. It supports scheduled start,
+peak triggering with a bounded wait, and an exact frame count.
+The host sets the device and sample rate. `latency` measures a captured
+calibration pulse and `overdub` aligns the take by the measured offset.
+`AudioWavePlayback.play` routes a selected interval, channel or channel
+set at adjustable speed and repeat count. WAV, AIFF and AU use the
+existing AudioBuffer file APIs.
+
 ```chuck
 @import "AudioIO";
 AudioBuffer audio;
