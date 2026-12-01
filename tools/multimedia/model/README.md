@@ -787,6 +787,12 @@ writes world-space normals mapped to RGB, and mode 2 samples the
 supplied source texture and multiplies it by the tint. Mode 3 renders
 the camera view using quantized diffuse illumination. A render target
 with WebGPU-aligned rows supports readback via `Texture.read()`.
+`ModelProjectedBake.build` traces up to 1,024 source triangles in
+destination-local space. Mode 0 projects the nearest geometric normal
+onto the destination UV tangent basis. Mode 1 traces eight hemisphere
+samples and writes visibility in alpha and a single-bounce estimate
+from caller-supplied surface radiance in RGB. Use a linear render target
+and a nonoverlapping destination UV layout.
 `chugl_model_uv_bake_test.ck` exercises all modes on the GPU with
 ChucK audio enabled.
 Use a black clear color and a linear output without post-processing.
