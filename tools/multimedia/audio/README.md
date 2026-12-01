@@ -78,6 +78,19 @@ large pitch shifts may alias. Use `changeSpeed` to couple speed and pitch.
 `AudioWaveTime.repeatBuffer` repeats raw samples and `fade` provides
 linear, smoothstep and equal-power curves over a selected range.
 
+`AudioWaveCrossfade` renders overlapping clips or tracks with linear or
+equal-power gains. `AudioWaveEffects` provides multitap delay with
+feedback, comb reverb with pre-delay and damping, waveshaping, tremolo,
+phaser and wah. `AudioWaveVocoder` transfers band envelopes from a mono
+control buffer to a mono carrier with matching rate and length.
+
+`AudioBuffer.analyzeSpectrum` analyzes one selected channel and a
+power-of-two frame window. Modes 0 and 1 return one-sided amplitude
+and power. Modes 2 and 3 return normalized linear autocorrelation and
+the real cepstrum. `AudioWaveAnalysis` provides sample statistics, RMS
+contrast between selected voice and noise intervals, RMS-rise attack
+events, a median-interval beat estimate and active or silent regions.
+
 ```chuck
 @import "AudioIO";
 AudioBuffer audio;

@@ -978,6 +978,39 @@ CK_DLL_MFUN(audio_buffer_time_pitch) {
     } catch(...) {}
 }
 
+CK_DLL_MFUN(audio_buffer_spectrum) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        const auto channel=GET_NEXT_INT(ARGS),first=GET_NEXT_INT(ARGS),size=GET_NEXT_INT(ARGS),
+                   mode=GET_NEXT_INT(ARGS);
+        auto output=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!audioRange(p,first,size) || channel<0 || channel>=p->channels ||
+           size<32 || size>16384 || (size&(size-1)) || mode<0 || mode>3 || !output ||
+           API->object->array_float_size(output)!=(mode<2 ? size/2+1 : size)) return;
+        std::vector<std::complex<double>> bins(mode==2 ? size*2 : size);
+        for(t_CKINT i=0;i<size;++i) bins[i]=p->value(first+i,channel);
+        fft(bins);
+        if(mode<2) {
+            for(t_CKINT i=0;i<=size/2;++i) {
+                const double factor=i==0 || i==size/2 ? 1.0 : 2.0;
+                const auto value=mode==0 ? factor*std::abs(bins[i])/size :
+                                           factor*std::norm(bins[i])/(size*size);
+                API->object->array_float_set_idx(output,i,value);
+            }
+        } else {
+            for(auto &value:bins)
+                value=mode==2 ? std::norm(value) : std::log(std::max(1e-12,std::abs(value)));
+            fft(bins); // Both spectra are real and even.
+            const auto peak=std::max(1e-30,bins.front().real());
+            for(t_CKINT i=0;i<size;++i)
+                API->object->array_float_set_idx(output,i,
+                    mode==2 ? bins[i].real()/peak : bins[i].real()/size);
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
 CK_DLL_QUERY(AudioIO) {
     QUERY->setname(QUERY, "AudioIO");
     QUERY->begin_class(QUERY, "AudioIO", "Object");
@@ -996,6 +1029,12 @@ CK_DLL_QUERY(AudioIO) {
     if(audioBufferOffset==CK_INVALID_OFFSET) return FALSE;
     QUERY->add_ctor(QUERY,audio_buffer_ctor);
     QUERY->add_dtor(QUERY,audio_buffer_dtor);
+    QUERY->add_mfun(QUERY,audio_buffer_spectrum,"int","analyzeSpectrum");
+    QUERY->add_arg(QUERY,"int","channel");
+    QUERY->add_arg(QUERY,"int","firstFrame");
+    QUERY->add_arg(QUERY,"int","fftSize");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_arg(QUERY,"float[]","output");
     QUERY->add_mfun(QUERY,audio_buffer_time_pitch,"int","timePitch");
     QUERY->add_arg(QUERY,"float","tempoStart");
     QUERY->add_arg(QUERY,"float","tempoEnd");
