@@ -1,6 +1,6 @@
 # The Great Project examples
 
-Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers F08 MusicXML, F11 file exchange, F12 capture and F13 effect chains, plus examples for F09 page layout and publication.
+Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and effect-chain phases.
 
 Build the optional multimedia chugins using the [multimedia build guide](../../tools/multimedia/README.md). Run examples from the repository root with the installed chugin directory on the auto-load path. The Windows build uses the following path.
 
@@ -683,6 +683,88 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | SCR-30.02 | [assembleFolioEndnotes.ck](SCR-30/assembleFolioEndnotes.ck) |
 | SCR-30.03 | [resolveFolioNoteReferences.ck](SCR-30/resolveFolioNoteReferences.ck) |
 | SCR-30.04 | [renumberFolioNoteMarkers.ck](SCR-30/renumberFolioNoteMarkers.ck) |
+
+## SCR-31
+
+| Capability | Example |
+| --- | --- |
+| SCR-31.01 | [countFolioTableRows.ck](SCR-31/countFolioTableRows.ck) |
+| SCR-31.02 | [countFolioTableColumns.ck](SCR-31/countFolioTableColumns.ck) |
+| SCR-31.03 | [editFolioTableCell.ck](SCR-31/editFolioTableCell.ck) |
+| SCR-31.04 | [insertFolioTableAxes.ck](SCR-31/insertFolioTableAxes.ck) |
+| SCR-31.05 | [deleteFolioTableAxes.ck](SCR-31/deleteFolioTableAxes.ck) |
+
+## SCR-32
+
+| Capability | Example |
+| --- | --- |
+| SCR-32.01 | [weightFolioTableColumns.ck](SCR-32/weightFolioTableColumns.ck) |
+| SCR-32.02 | [setFolioTableRowHeight.ck](SCR-32/setFolioTableRowHeight.ck) |
+| SCR-32.03 | [distributeFolioTableCells.ck](SCR-32/distributeFolioTableCells.ck) |
+| SCR-32.04 | [growFolioTableToContent.ck](SCR-32/growFolioTableToContent.ck) |
+
+## SCR-33
+
+| Capability | Example |
+| --- | --- |
+| SCR-33.01 | [spanFolioTableRows.ck](SCR-33/spanFolioTableRows.ck) |
+| SCR-33.02 | [spanFolioTableColumns.ck](SCR-33/spanFolioTableColumns.ck) |
+| SCR-33.03 | [splitFolioTableCell.ck](SCR-33/splitFolioTableCell.ck) |
+
+## SCR-34
+
+| Capability | Example |
+| --- | --- |
+| SCR-34.01 | [borderFolioTableCell.ck](SCR-34/borderFolioTableCell.ck) |
+| SCR-34.02 | [backgroundFolioTableCell.ck](SCR-34/backgroundFolioTableCell.ck) |
+| SCR-34.03 | [fillFolioTableCell.ck](SCR-34/fillFolioTableCell.ck) |
+| SCR-34.04 | [padFolioTableCell.ck](SCR-34/padFolioTableCell.ck) |
+| SCR-34.05 | [alignFolioTableCell.ck](SCR-34/alignFolioTableCell.ck) |
+
+## SCR-35
+
+| Capability | Example |
+| --- | --- |
+| SCR-35.01 | [styleFolioTableText.ck](SCR-35/styleFolioTableText.ck) |
+| SCR-35.02 | [copyFolioFlowIntoCell.ck](SCR-35/copyFolioFlowIntoCell.ck) |
+
+## SCR-36
+
+| Capability | Example |
+| --- | --- |
+| SCR-36.01 | [reuseFolioTableSettings.ck](SCR-36/reuseFolioTableSettings.ck) |
+| SCR-36.02 | [reuseFolioCellSettings.ck](SCR-36/reuseFolioCellSettings.ck) |
+
+## SCR-44
+
+| Capability | Example |
+| --- | --- |
+| SCR-44.01 | [embedFolioImage.ck](SCR-44/embedFolioImage.ck) |
+| SCR-44.02 | [refreshLinkedFolioImage.ck](SCR-44/refreshLinkedFolioImage.ck) |
+
+## SCR-45
+
+| Capability | Example |
+| --- | --- |
+| SCR-45.01 | [scaleFolioImageToFrame.ck](SCR-45/scaleFolioImageToFrame.ck) |
+| SCR-45.02 | [cropFolioImageCopy.ck](SCR-45/cropFolioImageCopy.ck) |
+| SCR-45.03 | [centerFolioImageWithinFrame.ck](SCR-45/centerFolioImageWithinFrame.ck) |
+| SCR-45.04 | [preserveFolioImageAspectRatio.ck](SCR-45/preserveFolioImageAspectRatio.ck) |
+
+## SCR-47
+
+| Capability | Example |
+| --- | --- |
+| SCR-47.01 | [clipFolioImageToVectorPath.ck](SCR-47/clipFolioImageToVectorPath.ck) |
+| SCR-47.02 | [maskFolioImageAlpha.ck](SCR-47/maskFolioImageAlpha.ck) |
+| SCR-47.03 | [setFolioImageFrameShape.ck](SCR-47/setFolioImageFrameShape.ck) |
+
+## SCR-50
+
+| Capability | Example |
+| --- | --- |
+| SCR-50.01 | [packFolioRgbColor.ck](SCR-50/packFolioRgbColor.ck) |
+| SCR-50.02 | [convertFolioHsvToRgb.ck](SCR-50/convertFolioHsvToRgb.ck) |
 
 ## SCR-51
 
