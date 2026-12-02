@@ -329,6 +329,89 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | ARD-41.03 | [splitMidiNoteAtTick.ck](ARD-41/splitMidiNoteAtTick.ck) |
 | ARD-41.04 | [joinAdjacentMidiNotes.ck](ARD-41/joinAdjacentMidiNotes.ck) |
 
+## ARD-42
+
+| Capability | Example |
+| --- | --- |
+| ARD-42.01 | [insertMidiChord.ck](ARD-42/insertMidiChord.ck) |
+| ARD-42.02 | [editMidiChordAsGroup.ck](ARD-42/editMidiChordAsGroup.ck) |
+| ARD-42.03 | [buildMidiChordFromScale.ck](ARD-42/buildMidiChordFromScale.ck) |
+
+## ARD-43
+
+| Capability | Example |
+| --- | --- |
+| ARD-43.01 | [shiftMidiNoteGroup.ck](ARD-43/shiftMidiNoteGroup.ck) |
+| ARD-43.02 | [resizeMidiNoteGroup.ck](ARD-43/resizeMidiNoteGroup.ck) |
+| ARD-43.03 | [transposeMidiNoteGroupAtomically.ck](ARD-43/transposeMidiNoteGroupAtomically.ck) |
+| ARD-43.04 | [changeMidiGroupVelocity.ck](ARD-43/changeMidiGroupVelocity.ck) |
+
+## ARD-44
+
+| Capability | Example |
+| --- | --- |
+| ARD-44.01 | [chooseMidiScaleNotes.ck](ARD-44/chooseMidiScaleNotes.ck) |
+| ARD-44.02 | [convertMidiTuningFrequency.ck](ARD-44/convertMidiTuningFrequency.ck) |
+| ARD-44.03 | [tuneMidiQuarterTone.ck](ARD-44/tuneMidiQuarterTone.ck) |
+
+## ARD-45
+
+| Capability | Example |
+| --- | --- |
+| ARD-45.01 | [selectMidiInstrumentProgram.ck](ARD-45/selectMidiInstrumentProgram.ck) |
+| ARD-45.02 | [selectMidiInstrumentBank.ck](ARD-45/selectMidiInstrumentBank.ck) |
+
+## ARD-46
+
+| Capability | Example |
+| --- | --- |
+| ARD-46.01 | [duplicateLinkedMidiRegion.ck](ARD-46/duplicateLinkedMidiRegion.ck) |
+| ARD-46.02 | [duplicateIndependentMidiRegion.ck](ARD-46/duplicateIndependentMidiRegion.ck) |
+| ARD-46.03 | [isolateMidiChannelFromRegion.ck](ARD-46/isolateMidiChannelFromRegion.ck) |
+
+## ARD-47
+
+| Capability | Example |
+| --- | --- |
+| ARD-47.01 | [setMidiInitialTempo.ck](ARD-47/setMidiInitialTempo.ck) |
+| ARD-47.02 | [changeMidiTempoAtTick.ck](ARD-47/changeMidiTempoAtTick.ck) |
+| ARD-47.03 | [rampMidiTempoOverTicks.ck](ARD-47/rampMidiTempoOverTicks.ck) |
+
+## ARD-48
+
+| Capability | Example |
+| --- | --- |
+| ARD-48.01 | [setMidiTimeSignature.ck](ARD-48/setMidiTimeSignature.ck) |
+| ARD-48.02 | [readMidiMeterChanges.ck](ARD-48/readMidiMeterChanges.ck) |
+| ARD-48.03 | [resolveMidiBarLength.ck](ARD-48/resolveMidiBarLength.ck) |
+| ARD-48.04 | [resolveMidiFractionalBeat.ck](ARD-48/resolveMidiFractionalBeat.ck) |
+
+## ARD-49
+
+| Capability | Example |
+| --- | --- |
+| ARD-49.01 | [mapMidiTicksToSamples.ck](ARD-49/mapMidiTicksToSamples.ck) |
+| ARD-49.02 | [mapMidiTicksToSeconds.ck](ARD-49/mapMidiTicksToSeconds.ck) |
+| ARD-49.03 | [mapMidiTicksToBeats.ck](ARD-49/mapMidiTicksToBeats.ck) |
+| ARD-49.04 | [mapMidiTicksToBars.ck](ARD-49/mapMidiTicksToBars.ck) |
+| ARD-49.05 | [mapVideoFramesToMidiTicks.ck](ARD-49/mapVideoFramesToMidiTicks.ck) |
+
+## ARD-50
+
+| Capability | Example |
+| --- | --- |
+| ARD-50.01 | [anchorMediaToAbsoluteSeconds.ck](ARD-50/anchorMediaToAbsoluteSeconds.ck) |
+| ARD-50.02 | [anchorMediaToMusicalTicks.ck](ARD-50/anchorMediaToMusicalTicks.ck) |
+
+## ARD-51
+
+| Capability | Example |
+| --- | --- |
+| ARD-51.01 | [playMediaMetronomeClick.ck](ARD-51/playMediaMetronomeClick.ck) |
+| ARD-51.02 | [accentMediaMetronomeDownbeat.ck](ARD-51/accentMediaMetronomeDownbeat.ck) |
+| ARD-51.03 | [subdivideMediaMetronomeBeats.ck](ARD-51/subdivideMediaMetronomeBeats.ck) |
+| ARD-51.04 | [configureMediaMetronome.ck](ARD-51/configureMediaMetronome.ck) |
+
 ## ARD-72
 
 | Capability | Example |
