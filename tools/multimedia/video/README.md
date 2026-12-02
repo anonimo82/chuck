@@ -393,8 +393,7 @@ canvas, rational frame rate, pixel aspect ratio and scan preference.
 `VideoClip.profile()` reports the guessed source frame-rate numerator
 and denominator followed by pixel aspect-ratio numerator and denominator.
 `scanMode()` reports progressive (0), top-first (1) or bottom-first (2)
-for the current decoded frame. `fileTag(key)` reads a container-level
-input tag, returning an empty string when absent.
+for the current decoded frame. `fileTag(key)` reads an input tag from the container or selected video stream, returning an empty string when absent.
 
 Image, decoded video and animated vector sources get reusable numeric IDs.
 Use `folder` and `setFolder` to organize IDs. Decoded video is addressed by
@@ -435,3 +434,29 @@ Link an audio region and a visual region using a shared positive group
 ID. `moveLinked` validates every member before moving the group and
 converts the frame displacement to the corresponding audio sample
 displacement. Other clip edits act on the specified visual track.
+
+## Camera alignment and time changes
+
+`VideoTimelineSync.audioLag` matches a chosen channel in two equally
+sampled audio buffers using a bounded, normalized correlation search.
+The resulting lag is the matched candidate index minus the reference
+start. The caller converts samples to frame offsets and supplies the
+camera start origins. Low-confidence, silent or tied matches fail
+without changing the output. `timecodeOffset` and `fileOffset` calculate a
+relative frame offset for shared 24, 25, 29.97 DF or 30 fps timecode,
+including midnight wrap. `cameras` places ordered camera intervals on an
+empty track using synchronized source origins.
+
+`VideoTimelineRetime.rate` makes a separate raster asset from a fixed
+source-frame stride. Use a negative stride for reverse. `curve` samples a
+`KeyframeCurve` mapping output seconds to source-frame positions, and
+`convert` takes the source frame rate and uses the timeline rate as the
+destination. `remap` accepts explicit positions. Sampling either holds
+the lower source frame or blends with the next frame over opaque black.
+Snapshot outputs are limited to 256 frames and 16,777,216 total pixels.
+`freeze` captures one frame and holds it for a caller-supplied duration.
+
+`stretchAudio` applies the existing granular tempo change with unit pitch
+to an independent audio buffer. Use `VideoIO.extractAudio` for extraction
+and `muxAudio` for recombination, selecting the first path for video and
+the second path for audio. Codec and container compatibility still apply.

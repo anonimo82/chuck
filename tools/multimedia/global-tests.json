@@ -231,6 +231,7 @@
     "text-folio-codes",
     "text-folio-final",
     "video-timeline",
-    "video-timeline-edit"
+    "video-timeline-edit",
+    "video-timeline-sync"
   ]
 }

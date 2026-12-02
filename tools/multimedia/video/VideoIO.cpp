@@ -3020,7 +3020,9 @@ CK_DLL_MFUN(video_clip_file_tag) {
     auto *p=clipState(SELF,API);
     auto *key=GET_NEXT_STRING(ARGS);
     if(p&&p->reader&&key) {
-        const auto *tag=av_dict_get(p->reader->in.ctx->metadata,API->object->str(key),nullptr,0);
+        const char *name=API->object->str(key);
+        const auto *tag=av_dict_get(p->reader->in.ctx->metadata,name,nullptr,0);
+        if(!tag) tag=av_dict_get(p->reader->stream->metadata,name,nullptr,0);
         if(tag&&tag->value&&g_utf8_validate(tag->value,-1,nullptr)) value=tag->value;
     }
     RETURN->v_string=API->object->create_string(VM,value,FALSE);
