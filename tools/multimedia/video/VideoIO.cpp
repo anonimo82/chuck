@@ -2251,7 +2251,8 @@ struct DecodedTrim {
 
 bool transcode(const std::string &source, const std::string &dest,
                int w, int h, const std::string &mode, int quality, int audioKbps = 0,
-               int64_t firstFrame = 0, int64_t frameCount = 0, bool trimAudio = false) {
+               int64_t firstFrame = 0, int64_t frameCount = 0, bool trimAudio = false,
+               int videoKbps = 0, int threads = 0, int pass = 0, std::string *stats = nullptr) {
     const bool ffv1 = mode == "ffv1", h264 = mode == "h264", vp9 = mode == "vp9";
     const char *container = ffv1 ? "matroska" : h264 ? "mp4" : vp9 ? "webm" : nullptr;
     const std::string ext = ffv1 ? ".mkv" : h264 ? ".mp4" : ".webm";
@@ -2259,6 +2260,7 @@ bool transcode(const std::string &source, const std::string &dest,
        (!(frameCount > 0 && w == 0 && h == 0) && (w < 1 || h < 1 || w > 8192 || h > 8192)) || quality < 0 || quality > 51 ||
        (ffv1 && quality != 0) || (!ffv1 && ((w & 1) || (h & 1)))) return false;
     if(audioKbps && (ffv1 || audioKbps < 32 || audioKbps > 256)) return false;
+    const bool analyzing = pass == 1;
     Input in;
     if(!in.open(source)) return false;
     const bool cutting = frameCount > 0;
@@ -2289,24 +2291,34 @@ bool transcode(const std::string &source, const std::string &dest,
     if(!dec.ctx || !enc.ctx || avcodec_parameters_to_context(dec.ctx, src->codecpar) < 0)
         return false;
     dec.ctx->pkt_timebase = src->time_base;
+    dec.ctx->thread_count = threads;
     if(avcodec_open2(dec.ctx, decoder, nullptr) < 0) return false;
     Output out(dest);
-    if(!out.open(container)) return false;
+    if(analyzing) {
+        if(avformat_alloc_output_context2(&out.ctx,nullptr,container,nullptr)<0) return false;
+    } else if(!out.open(container)) return false;
     enc.ctx->width = w;
     enc.ctx->height = h;
     enc.ctx->pix_fmt = ffv1 ? AV_PIX_FMT_BGR0 : AV_PIX_FMT_YUV420P;
     enc.ctx->time_base = src->time_base;
     enc.ctx->framerate = av_guess_frame_rate(in.ctx, src, nullptr);
     enc.ctx->sample_aspect_ratio = AVRational{1,1};
+    enc.ctx->thread_count = threads;
+    if(videoKbps) enc.ctx->bit_rate = static_cast<int64_t>(videoKbps)*1000;
+    if(analyzing) enc.ctx->flags |= AV_CODEC_FLAG_PASS1;
+    if(pass==2) {
+        enc.ctx->flags |= AV_CODEC_FLAG_PASS2;
+        enc.ctx->stats_in = stats->data();
+    }
     if(out.ctx->oformat->flags & AVFMT_GLOBALHEADER) enc.ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     AVDictionary *options = nullptr;
     if(!ffv1) {
         const auto crf = std::to_string(quality);
-        if(av_dict_set(&options, "crf", crf.c_str(), 0) < 0 ||
+        if((!videoKbps && av_dict_set(&options, "crf", crf.c_str(), 0) < 0) ||
            (h264 && av_dict_set(&options, "preset", "medium", 0) < 0)) {
             av_dict_free(&options); return false;
         }
-        if(vp9) enc.ctx->bit_rate = 0;
+        if(vp9 && !videoKbps) enc.ctx->bit_rate = 0;
     }
     int opened = avcodec_open2(enc.ctx, encoder, &options);
     bool unused = av_dict_count(options) != 0;
@@ -2354,7 +2366,7 @@ bool transcode(const std::string &source, const std::string &dest,
     }
     if(av_dict_copy(&dst->metadata, src->metadata, 0) < 0 ||
        av_dict_copy(&out.ctx->metadata, in.ctx->metadata, 0) < 0) return false;
-    if(avformat_write_header(out.ctx, nullptr) < 0) return false;
+    if(!analyzing && avformat_write_header(out.ctx, nullptr) < 0) return false;
     Frame decoded, scaled;
     Packet inputPacket, outputPacket;
     Scale scale;
@@ -2369,6 +2381,10 @@ bool transcode(const std::string &source, const std::string &dest,
             if(ret == AVERROR_EOF) return flush;
             if(ret == AVERROR(EAGAIN)) return !flush;
             if(ret < 0) return false;
+            if(analyzing) {
+                av_packet_unref(outputPacket.p);
+                continue;
+            }
             av_packet_rescale_ts(outputPacket.p, enc.ctx->time_base, dst->time_base);
             outputPacket.p->stream_index = dst->index;
             int written = av_interleaved_write_frame(out.ctx, outputPacket.p);
@@ -2418,6 +2434,8 @@ bool transcode(const std::string &source, const std::string &dest,
             int sent = avcodec_send_packet(dec.ctx, inputPacket.p);
             av_packet_unref(inputPacket.p);
             if(sent < 0 || !drainDecoder(false)) return false;
+        } else if(analyzing) {
+            av_packet_unref(inputPacket.p);
         } else if(trimAudio) {
             bool ok = decodedAudio[i] ? decodedAudio[i]->push(inputPacket.p) :
                 pcm[i].push(inputPacket.p, in.ctx->streams[i], out.ctx->streams[mapping[i]], out.ctx);
@@ -2444,6 +2462,11 @@ bool transcode(const std::string &source, const std::string &dest,
     }
     if(previous == AV_NOPTS_VALUE || (cutting && selected != frameCount) ||
        avcodec_send_frame(enc.ctx, nullptr) < 0 || !drainEncoder(true)) return false;
+    if(analyzing) {
+        if(!enc.ctx->stats_out || !*enc.ctx->stats_out) return false;
+        *stats=enc.ctx->stats_out;
+        return true;
+    }
     if(trimAudio) {
         if(ret != AVERROR_EOF) return false;
         for(auto &audio : decodedAudio) if(audio && !audio->finish()) return false;
@@ -2561,6 +2584,27 @@ CK_DLL_SFUN(video_transcode) {
                      static_cast<int>(quality))) RETURN->v_int = 1;
     } catch(...) {}
 }
+CK_DLL_SFUN(video_transcode_controlled) {
+    RETURN->v_int=0;
+    try {
+        const auto source=GET_NEXT_STRING_SAFE(ARGS);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        const auto w=GET_NEXT_INT(ARGS), h=GET_NEXT_INT(ARGS);
+        const auto mode=GET_NEXT_STRING_SAFE(ARGS);
+        const auto quality=GET_NEXT_INT(ARGS), kbps=GET_NEXT_INT(ARGS);
+        const auto threads=GET_NEXT_INT(ARGS), twoPass=GET_NEXT_INT(ARGS);
+        if(w<1 || w>8192 || h<1 || h>8192 || quality<0 || quality>51 ||
+           kbps<0 || kbps>100000 || (kbps && (kbps<32 || mode=="ffv1" || quality!=0)) ||
+           threads<0 || threads>32 || (twoPass!=0 && twoPass!=1) ||
+           (twoPass && (mode!="vp9" || !kbps))) return;
+        std::string stats;
+        if(twoPass && !transcode(source,dest,w,h,mode,quality,0,0,0,false,kbps,threads,1,&stats))
+            return;
+        RETURN->v_int=transcode(source,dest,w,h,mode,quality,0,0,0,false,kbps,threads,
+                                twoPass?2:0,&stats);
+    } catch(...) {}
+}
+
 CK_DLL_SFUN(video_extract_sequence) {
     RETURN->v_int = -1;
     try {
@@ -4175,6 +4219,16 @@ CK_DLL_QUERY(VideoIO) {
     QUERY->add_arg(QUERY, "int", "height");
     QUERY->add_arg(QUERY, "string", "codec");
     QUERY->add_arg(QUERY, "int", "quality");
+    QUERY->add_sfun(QUERY,video_transcode_controlled,"int","transcodeControlled");
+    QUERY->add_arg(QUERY,"string","source");
+    QUERY->add_arg(QUERY,"string","destination");
+    QUERY->add_arg(QUERY,"int","width");
+    QUERY->add_arg(QUERY,"int","height");
+    QUERY->add_arg(QUERY,"string","codec");
+    QUERY->add_arg(QUERY,"int","quality");
+    QUERY->add_arg(QUERY,"int","videoKbps");
+    QUERY->add_arg(QUERY,"int","cpuThreads");
+    QUERY->add_arg(QUERY,"int","twoPass");
     QUERY->add_sfun(QUERY, video_extract_sequence, "int", "extractSequence");
     QUERY->add_arg(QUERY, "string", "source");
     QUERY->add_arg(QUERY, "string", "prefix");

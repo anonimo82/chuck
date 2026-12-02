@@ -20,6 +20,7 @@
     "video-timeline-composite",
     "video-frame-effects",
     "video-frame-temporal",
-    "video-frame-graphics"
+    "video-frame-graphics",
+    "video-timeline-export"
   ]
 }
