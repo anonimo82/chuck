@@ -1360,6 +1360,131 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GLX-11.05 | [animateVectorMaskGeometry.ck](GLX-11/animateVectorMaskGeometry.ck) |
 | GLX-11.06 | [animateVectorMaskOpacity.ck](GLX-11/animateVectorMaskOpacity.ck) |
 
+## GLX-12
+
+| Capability | Example |
+| --- | --- |
+| GLX-12.01 | [setVectorTrimStart.ck](GLX-12/setVectorTrimStart.ck) |
+| GLX-12.02 | [setVectorTrimEnd.ck](GLX-12/setVectorTrimEnd.ck) |
+| GLX-12.03 | [offsetVectorTrimWindow.ck](GLX-12/offsetVectorTrimWindow.ck) |
+| GLX-12.04 | [inflateVectorPath.ck](GLX-12/inflateVectorPath.ck) |
+| GLX-12.05 | [offsetVectorContour.ck](GLX-12/offsetVectorContour.ck) |
+| GLX-12.06 | [zigzagVectorPath.ck](GLX-12/zigzagVectorPath.ck) |
+| GLX-12.07 | [chainVectorPathModifiers.ck](GLX-12/chainVectorPathModifiers.ck) |
+| GLX-12.08 | [animateVectorTrimEnd.ck](GLX-12/animateVectorTrimEnd.ck) |
+
+## GLX-13
+
+| Capability | Example |
+| --- | --- |
+| GLX-13.01 | [setVectorRepeaterCount.ck](GLX-13/setVectorRepeaterCount.ck) |
+| GLX-13.02 | [translateVectorCopies.ck](GLX-13/translateVectorCopies.ck) |
+| GLX-13.03 | [rotateVectorCopies.ck](GLX-13/rotateVectorCopies.ck) |
+| GLX-13.04 | [scaleVectorCopies.ck](GLX-13/scaleVectorCopies.ck) |
+| GLX-13.05 | [anchorVectorRepeater.ck](GLX-13/anchorVectorRepeater.ck) |
+| GLX-13.06 | [animateVectorRepeaterTranslation.ck](GLX-13/animateVectorRepeaterTranslation.ck) |
+
+## GLX-14
+
+| Capability | Example |
+| --- | --- |
+| GLX-14.01 | [insertVectorKeyframe.ck](GLX-14/insertVectorKeyframe.ck) |
+| GLX-14.02 | [deleteVectorKeyframe.ck](GLX-14/deleteVectorKeyframe.ck) |
+| GLX-14.03 | [duplicateVectorKeyframe.ck](GLX-14/duplicateVectorKeyframe.ck) |
+| GLX-14.04 | [moveVectorKeyframeInTime.ck](GLX-14/moveVectorKeyframeInTime.ck) |
+| GLX-14.05 | [editVectorKeyframeValue.ck](GLX-14/editVectorKeyframeValue.ck) |
+| GLX-14.06 | [animateVectorScalarProperty.ck](GLX-14/animateVectorScalarProperty.ck) |
+| GLX-14.07 | [animateVectorPositionAxes.ck](GLX-14/animateVectorPositionAxes.ck) |
+| GLX-14.08 | [animateVectorRgbChannels.ck](GLX-14/animateVectorRgbChannels.ck) |
+| GLX-14.09 | [animateVectorPathGeometry.ck](GLX-14/animateVectorPathGeometry.ck) |
+| GLX-14.10 | [sampleVectorAtChosenTime.ck](GLX-14/sampleVectorAtChosenTime.ck) |
+
+## GLX-15
+
+| Capability | Example |
+| --- | --- |
+| GLX-15.01 | [sampleVectorLinearInterpolation.ck](GLX-15/sampleVectorLinearInterpolation.ck) |
+| GLX-15.02 | [holdVectorKeyframeValue.ck](GLX-15/holdVectorKeyframeValue.ck) |
+| GLX-15.03 | [easeInVectorKeyframes.ck](GLX-15/easeInVectorKeyframes.ck) |
+| GLX-15.04 | [easeOutVectorKeyframes.ck](GLX-15/easeOutVectorKeyframes.ck) |
+| GLX-15.05 | [smoothVectorKeyframes.ck](GLX-15/smoothVectorKeyframes.ck) |
+| GLX-15.06 | [setVectorBezierEasing.ck](GLX-15/setVectorBezierEasing.ck) |
+| GLX-15.07 | [setVectorIncomingTransition.ck](GLX-15/setVectorIncomingTransition.ck) |
+| GLX-15.08 | [setVectorOutgoingTransition.ck](GLX-15/setVectorOutgoingTransition.ck) |
+
+## GLX-16
+
+| Capability | Example |
+| --- | --- |
+| GLX-16.01 | [morphCompatibleVectorPaths.ck](GLX-16/morphCompatibleVectorPaths.ck) |
+| GLX-16.02 | [interpolateVectorPathNodes.ck](GLX-16/interpolateVectorPathNodes.ck) |
+| GLX-16.03 | [interpolateVectorPathTangents.ck](GLX-16/interpolateVectorPathTangents.ck) |
+| GLX-16.04 | [checkVectorMorphTopology.ck](GLX-16/checkVectorMorphTopology.ck) |
+
+## GLX-17
+
+| Capability | Example |
+| --- | --- |
+| GLX-17.01 | [assignVectorMotionTrajectory.ck](GLX-17/assignVectorMotionTrajectory.ck) |
+| GLX-17.02 | [driveVectorMotionProgress.ck](GLX-17/driveVectorMotionProgress.ck) |
+| GLX-17.03 | [sampleVectorPositionOnTrajectory.ck](GLX-17/sampleVectorPositionOnTrajectory.ck) |
+
+## GLX-18
+
+| Capability | Example |
+| --- | --- |
+| GLX-18.01 | [createVectorComposition.ck](GLX-18/createVectorComposition.ck) |
+| GLX-18.02 | [precomposeVectorLayers.ck](GLX-18/precomposeVectorLayers.ck) |
+| GLX-18.03 | [nestVectorCompositions.ck](GLX-18/nestVectorCompositions.ck) |
+| GLX-18.04 | [instantiateVectorComposition.ck](GLX-18/instantiateVectorComposition.ck) |
+| GLX-18.05 | [duplicateVectorCompositionInstance.ck](GLX-18/duplicateVectorCompositionInstance.ck) |
+| GLX-18.06 | [propagateVectorCompositionEdit.ck](GLX-18/propagateVectorCompositionEdit.ck) |
+| GLX-18.07 | [transformVectorInstancesIndependently.ck](GLX-18/transformVectorInstancesIndependently.ck) |
+
+## GLX-19
+
+| Capability | Example |
+| --- | --- |
+| GLX-19.01 | [offsetVectorInstanceTime.ck](GLX-19/offsetVectorInstanceTime.ck) |
+| GLX-19.02 | [speedUpVectorCompositionInstance.ck](GLX-19/speedUpVectorCompositionInstance.ck) |
+| GLX-19.03 | [limitVectorInstanceDuration.ck](GLX-19/limitVectorInstanceDuration.ck) |
+| GLX-19.04 | [setVectorLayerStartTime.ck](GLX-19/setVectorLayerStartTime.ck) |
+| GLX-19.05 | [setVectorLayerEndTime.ck](GLX-19/setVectorLayerEndTime.ck) |
+| GLX-19.06 | [staggerVectorCompositionInstances.ck](GLX-19/staggerVectorCompositionInstances.ck) |
+
+## GLX-20
+
+| Capability | Example |
+| --- | --- |
+| GLX-20.01 | [createVectorTextObject.ck](GLX-20/createVectorTextObject.ck) |
+| GLX-20.02 | [editVectorTextContent.ck](GLX-20/editVectorTextContent.ck) |
+| GLX-20.03 | [chooseVectorTextFont.ck](GLX-20/chooseVectorTextFont.ck) |
+| GLX-20.04 | [sizeVectorText.ck](GLX-20/sizeVectorText.ck) |
+| GLX-20.05 | [styleVectorText.ck](GLX-20/styleVectorText.ck) |
+| GLX-20.06 | [transformVectorText.ck](GLX-20/transformVectorText.ck) |
+| GLX-20.07 | [convertVectorTextToPath.ck](GLX-20/convertVectorTextToPath.ck) |
+
+## GLX-21
+
+| Capability | Example |
+| --- | --- |
+| GLX-21.01 | [importPngIntoVectorCanvas.ck](GLX-21/importPngIntoVectorCanvas.ck) |
+| GLX-21.02 | [linkVectorPngSource.ck](GLX-21/linkVectorPngSource.ck) |
+| GLX-21.03 | [embedPixelsInVectorDocument.ck](GLX-21/embedPixelsInVectorDocument.ck) |
+| GLX-21.04 | [replaceVectorEmbeddedImage.ck](GLX-21/replaceVectorEmbeddedImage.ck) |
+| GLX-21.05 | [transformVectorRasterObject.ck](GLX-21/transformVectorRasterObject.ck) |
+
+## GLX-22
+
+| Capability | Example |
+| --- | --- |
+| GLX-22.01 | [traceVectorClosestPaletteColor.ck](GLX-22/traceVectorClosestPaletteColor.ck) |
+| GLX-22.02 | [traceVectorExactColors.ck](GLX-22/traceVectorExactColors.ck) |
+| GLX-22.03 | [traceVectorTransparency.ck](GLX-22/traceVectorTransparency.ck) |
+| GLX-22.04 | [vectorizeIndividualPixels.ck](GLX-22/vectorizeIndividualPixels.ck) |
+| GLX-22.05 | [detectVectorTracePalette.ck](GLX-22/detectVectorTracePalette.ck) |
+| GLX-22.06 | [countVectorTraceColors.ck](GLX-22/countVectorTraceColors.ck) |
+
 ## GLX-26
 
 | Capability | Example |
