@@ -465,6 +465,181 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | --- | --- |
 | KDN-30.01 | [stretchVideoAudioAtFixedPitch.ck](KDN-30/stretchVideoAudioAtFixedPitch.ck) |
 
+## KDN-31
+
+| Capability | Example |
+| --- | --- |
+| KDN-31.01 | [crossfadeVideoFrames.ck](KDN-31/crossfadeVideoFrames.ck) |
+| KDN-31.02 | [fadeInVideoSource.ck](KDN-31/fadeInVideoSource.ck) |
+| KDN-31.03 | [fadeOutVideoSource.ck](KDN-31/fadeOutVideoSource.ck) |
+
+## KDN-32
+
+| Capability | Example |
+| --- | --- |
+| KDN-32.01 | [wipeVideoLinearly.ck](KDN-32/wipeVideoLinearly.ck) |
+| KDN-32.02 | [wipeVideoRadially.ck](KDN-32/wipeVideoRadially.ck) |
+| KDN-32.03 | [wipeVideoWithDiamond.ck](KDN-32/wipeVideoWithDiamond.ck) |
+| KDN-32.04 | [setVideoWipeDirection.ck](KDN-32/setVideoWipeDirection.ck) |
+
+## KDN-33
+
+| Capability | Example |
+| --- | --- |
+| KDN-33.01 | [transitionVideoByLuminance.ck](KDN-33/transitionVideoByLuminance.ck) |
+| KDN-33.02 | [useCustomVideoTransitionMask.ck](KDN-33/useCustomVideoTransitionMask.ck) |
+| KDN-33.03 | [blendVideoWithGrayscaleMask.ck](KDN-33/blendVideoWithGrayscaleMask.ck) |
+| KDN-33.04 | [animateVideoTransitionMask.ck](KDN-33/animateVideoTransitionMask.ck) |
+| KDN-33.05 | [mapMaskedVideoToMesh.ck](KDN-33/mapMaskedVideoToMesh.ck) |
+| KDN-33.06 | [mapTwoVideoFramesToMeshes.ck](KDN-33/mapTwoVideoFramesToMeshes.ck) |
+
+## KDN-34
+
+| Capability | Example |
+| --- | --- |
+| KDN-34.01 | [crossfadeTransparentVideo.ck](KDN-34/crossfadeTransparentVideo.ck) |
+| KDN-34.02 | [overlayTranslucentVideo.ck](KDN-34/overlayTranslucentVideo.ck) |
+
+## KDN-35
+
+| Capability | Example |
+| --- | --- |
+| KDN-35.01 | [blendVideoByAddition.ck](KDN-35/blendVideoByAddition.ck) |
+| KDN-35.02 | [blendVideoBySubtraction.ck](KDN-35/blendVideoBySubtraction.ck) |
+| KDN-35.03 | [multiplyVideoFrames.ck](KDN-35/multiplyVideoFrames.ck) |
+| KDN-35.04 | [screenVideoFrames.ck](KDN-35/screenVideoFrames.ck) |
+| KDN-35.05 | [blendVideoOverlayMode.ck](KDN-35/blendVideoOverlayMode.ck) |
+| KDN-35.06 | [blendVideoByDifference.ck](KDN-35/blendVideoByDifference.ck) |
+
+## KDN-36
+
+| Capability | Example |
+| --- | --- |
+| KDN-36.01 | [resizeVideoOverlaySource.ck](KDN-36/resizeVideoOverlaySource.ck) |
+| KDN-36.02 | [positionVideoOverlay.ck](KDN-36/positionVideoOverlay.ck) |
+
+## KDN-37
+
+| Capability | Example |
+| --- | --- |
+| KDN-37.01 | [translateVideoFrame.ck](KDN-37/translateVideoFrame.ck) |
+| KDN-37.02 | [rotateVideoFrame.ck](KDN-37/rotateVideoFrame.ck) |
+| KDN-37.03 | [zoomVideoFrame.ck](KDN-37/zoomVideoFrame.ck) |
+| KDN-37.04 | [animateVideoFrameTransform.ck](KDN-37/animateVideoFrameTransform.ck) |
+
+## KDN-38
+
+| Capability | Example |
+| --- | --- |
+| KDN-38.01 | [associateVideoTransitionSources.ck](KDN-38/associateVideoTransitionSources.ck) |
+| KDN-38.02 | [orderVideoCompositeTracks.ck](KDN-38/orderVideoCompositeTracks.ck) |
+| KDN-38.03 | [compositeOverlappingVideoTracks.ck](KDN-38/compositeOverlappingVideoTracks.ck) |
+
+## KDN-39
+
+| Capability | Example |
+| --- | --- |
+| KDN-39.01 | [brightenVideoFrame.ck](KDN-39/brightenVideoFrame.ck) |
+| KDN-39.02 | [changeVideoFrameContrast.ck](KDN-39/changeVideoFrameContrast.ck) |
+| KDN-39.03 | [changeVideoFrameExposure.ck](KDN-39/changeVideoFrameExposure.ck) |
+| KDN-39.04 | [changeVideoFrameGamma.ck](KDN-39/changeVideoFrameGamma.ck) |
+| KDN-39.05 | [setVideoFrameLevels.ck](KDN-39/setVideoFrameLevels.ck) |
+
+## KDN-40
+
+| Capability | Example |
+| --- | --- |
+| KDN-40.01 | [warmVideoFrame.ck](KDN-40/warmVideoFrame.ck) |
+| KDN-40.02 | [tintVideoFrame.ck](KDN-40/tintVideoFrame.ck) |
+| KDN-40.03 | [balanceVideoFrameWhite.ck](KDN-40/balanceVideoFrameWhite.ck) |
+
+## KDN-41
+
+| Capability | Example |
+| --- | --- |
+| KDN-41.01 | [rotateVideoFrameHue.ck](KDN-41/rotateVideoFrameHue.ck) |
+| KDN-41.02 | [saturateVideoFrame.ck](KDN-41/saturateVideoFrame.ck) |
+| KDN-41.03 | [boostVideoFrameVibrance.ck](KDN-41/boostVideoFrameVibrance.ck) |
+| KDN-41.04 | [desaturateVideoFrame.ck](KDN-41/desaturateVideoFrame.ck) |
+
+## KDN-42
+
+| Capability | Example |
+| --- | --- |
+| KDN-42.01 | [applyVideoRgbCurve.ck](KDN-42/applyVideoRgbCurve.ck) |
+| KDN-42.02 | [applyVideoChannelCurves.ck](KDN-42/applyVideoChannelCurves.ck) |
+
+## KDN-43
+
+| Capability | Example |
+| --- | --- |
+| KDN-43.01 | [liftVideoShadows.ck](KDN-43/liftVideoShadows.ck) |
+| KDN-43.02 | [liftVideoMidtones.ck](KDN-43/liftVideoMidtones.ck) |
+| KDN-43.03 | [liftVideoHighlights.ck](KDN-43/liftVideoHighlights.ck) |
+| KDN-43.04 | [gradeVideoLiftGammaGain.ck](KDN-43/gradeVideoLiftGammaGain.ck) |
+
+## KDN-44
+
+| Capability | Example |
+| --- | --- |
+| KDN-44.01 | [applyVideoLookupTable.ck](KDN-44/applyVideoLookupTable.ck) |
+| KDN-44.02 | [applyMaskedVideo3dLut.ck](KDN-44/applyMaskedVideo3dLut.ck) |
+| KDN-44.03 | [loadVideoCubeLut.ck](KDN-44/loadVideoCubeLut.ck) |
+| KDN-44.04 | [loadVideo3dlLut.ck](KDN-44/loadVideo3dlLut.ck) |
+| KDN-44.05 | [loadVideoDatLut.ck](KDN-44/loadVideoDatLut.ck) |
+| KDN-44.06 | [loadVideoM3dLut.ck](KDN-44/loadVideoM3dLut.ck) |
+
+## KDN-45
+
+| Capability | Example |
+| --- | --- |
+| KDN-45.01 | [replaceVideoColorRange.ck](KDN-45/replaceVideoColorRange.ck) |
+| KDN-45.02 | [correctVideoColorWithMask.ck](KDN-45/correctVideoColorWithMask.ck) |
+
+## KDN-46
+
+| Capability | Example |
+| --- | --- |
+| KDN-46.01 | [convertVideoColorComponents.ck](KDN-46/convertVideoColorComponents.ck) |
+| KDN-46.02 | [expandRestrictedVideoRange.ck](KDN-46/expandRestrictedVideoRange.ck) |
+| KDN-46.03 | [convertVideoTransferCurve.ck](KDN-46/convertVideoTransferCurve.ck) |
+| KDN-46.04 | [convertVideoSdrProfile.ck](KDN-46/convertVideoSdrProfile.ck) |
+
+## KDN-47
+
+| Capability | Example |
+| --- | --- |
+| KDN-47.01 | [blurVideoGaussian.ck](KDN-47/blurVideoGaussian.ck) |
+| KDN-47.02 | [blurVideoBox.ck](KDN-47/blurVideoBox.ck) |
+| KDN-47.03 | [filterVideoMedian.ck](KDN-47/filterVideoMedian.ck) |
+| KDN-47.04 | [blurVideoDirectionally.ck](KDN-47/blurVideoDirectionally.ck) |
+| KDN-47.05 | [blurVideoSelectively.ck](KDN-47/blurVideoSelectively.ck) |
+
+## KDN-48
+
+| Capability | Example |
+| --- | --- |
+| KDN-48.01 | [sharpenVideoFrame.ck](KDN-48/sharpenVideoFrame.ck) |
+| KDN-48.02 | [applyVideoUnsharpMask.ck](KDN-48/applyVideoUnsharpMask.ck) |
+| KDN-48.03 | [extractVideoHighFrequencyDetail.ck](KDN-48/extractVideoHighFrequencyDetail.ck) |
+
+## KDN-49
+
+| Capability | Example |
+| --- | --- |
+| KDN-49.01 | [addVideoGrain.ck](KDN-49/addVideoGrain.ck) |
+| KDN-49.02 | [addVideoRandomNoise.ck](KDN-49/addVideoRandomNoise.ck) |
+| KDN-49.03 | [denoiseVideoFrame.ck](KDN-49/denoiseVideoFrame.ck) |
+
+## KDN-50
+
+| Capability | Example |
+| --- | --- |
+| KDN-50.01 | [vignetteVideoFrame.ck](KDN-50/vignetteVideoFrame.ck) |
+| KDN-50.02 | [bloomVideoHighlights.ck](KDN-50/bloomVideoHighlights.ck) |
+| KDN-50.03 | [addVideoLensFlare.ck](KDN-50/addVideoLensFlare.ck) |
+| KDN-50.04 | [offsetVideoColorChannels.ck](KDN-50/offsetVideoColorChannels.ck) |
+
 ## KDN-85
 
 | Capability | Example |
