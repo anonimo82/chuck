@@ -16,15 +16,15 @@ The tool refuses existing primary output files. Assimp can create sidecar files,
 
 ## Native Chugins and unified build (experimental)
 
-The native multimedia implementation is optional and separate from the offline CLI above. The unified CMake build defines ten modules: RasterIO, VectorIO, ModelIO, AudioIO, MidiFileIO, VideoIO, SubtitleIO, KeyframeIO, TextIO and MediaTransport. See the module documentation for API and format limitations. Native application project formats such as .blend are not supported inputs to ModelIO; actual codec and importer availability still depends on installed libraries.
+The native multimedia implementation is optional and separate from the offline CLI above. The unified CMake build defines thirteen required modules: RasterIO, VectorIO, ModelIO, AudioIO, MidiFileIO, VideoIO, SubtitleIO, KeyframeIO, TextIO, MediaTransport, MediaGeometry, MediaAnalysis and MusicXMLIO. It also builds the optional SQLiteIO module when SQLite is available. See the module documentation for API and format limitations. Native application project formats such as .blend are not supported inputs to ModelIO; actual codec and importer availability still depends on installed libraries.
 
 On Windows x64, use the MSYS2 UCRT64 environment and the provided setup and build scripts. Install dependencies once (or when required):
 
     powershell -ExecutionPolicy Bypass -File tools/multimedia/setup-windows.ps1
 
-The build-and-test script configures CMake and Ninja, builds and installs all ten Chugins, stages runtime DLLs, probes the modules with ChucK, and invokes the selected smoke suites. Its local build directory is build/multimedia-windows. Supply -ChuckExe if ChucK is not discoverable; it must be compatible with the Chugin API. MIDI dependency checkout SHA is logged, but the upstream revision is not pinned.
+The build-and-test script configures CMake and Ninja, builds and installs the enabled Chugins, stages runtime DLLs, probes the modules with ChucK, and invokes the selected smoke suites. Its local build directory is build/multimedia-windows. Supply -ChuckExe if ChucK is not discoverable; it must be compatible with the Chugin API. MIDI dependency checkout SHA is logged, but the upstream revision is not pinned.
 
-On Linux and macOS, the unified CMake build requires a C++17 compiler, CMake 3.20+, pkg-config, ImageMagick MagickWand, librsvg 2.46+, Cairo, Assimp, libsndfile 1.2+, PangoCairo, GLib, FFmpeg libraries (including libswresample), libpng, libjpeg and libwebp, and a checkout of https://github.com/craigsapp/midifile. FFmpeg CLI and Python 3 are needed for smoke tests. Optional camera, screen and OpenGL capture depend on the platform and available libraries.
+On Linux and macOS, the unified CMake build requires a C++17 compiler, CMake 3.20+, pkg-config, ImageMagick MagickWand, librsvg 2.46+, Cairo, Assimp, libsndfile 1.2+, PangoCairo, GLib, FFmpeg libraries (including libswresample), libpng, libjpeg, libwebp, zlib, libxml2 2.13+, minizip, and a checkout of https://github.com/craigsapp/midifile. FFmpeg CLI and Python 3 are needed for smoke tests. Optional SQLiteIO, model formats and capture features depend on the platform and available libraries.
 
     cmake -S tools/multimedia -B build/multimedia -DMIDIFILE_SOURCE_DIR=/absolute/path/to/midifile
     cmake --build build/multimedia
@@ -52,6 +52,8 @@ Historical baseline at manifest introduction: 3330 native checks; current counts
 
     python tools/multimedia/run_smoke_tests.py --mode Full --list
     python tools/multimedia/run_smoke_tests.py --mode Local --list
+
+The final consolidation uses Full, including every group in the Global manifest. After the cycle is closed, the Local manifest can remain empty until the next group is selected for development.
 
 Windows execution:
 

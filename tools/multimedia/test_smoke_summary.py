@@ -2,6 +2,7 @@
 import contextlib
 import io
 import pathlib
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,7 +18,15 @@ class SummaryTest(unittest.TestCase):
                 (root / name).write_text(script, encoding="utf-8")
                 names.append(name)
             output = io.StringIO()
-            with patch.object(runner, "HERE", root), patch.object(runner, "SUITES", names), contextlib.redirect_stdout(output):
+            groups = list(runner.GROUPS[:len(names)])
+            with (
+                patch.object(runner, "HERE", root),
+                patch.object(runner, "SUITES", names),
+                patch.object(runner, "manifests", return_value=(groups, [])),
+                patch.object(runner, "git", return_value=""),
+                patch.object(sys, "argv", ["run_smoke_tests.py", "--state", str(root / "state.json")]),
+                contextlib.redirect_stdout(output),
+            ):
                 code = runner.main()
             return code, output.getvalue()
 
