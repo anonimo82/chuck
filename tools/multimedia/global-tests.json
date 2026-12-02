@@ -241,6 +241,7 @@
     "video-timeline-final",
     "raster-file-sequences",
     "raster-file-metadata",
-    "raster-file-layers"
+    "raster-file-layers",
+    "audio-file-exchange"
   ]
 }

@@ -10,6 +10,16 @@ public class AudioWaveFileExport {
     -1.0=>float ceilingDb;
 
     // Normalization modes: -1 off, 0 sample peak, 1 LUFS, 2 true peak.
+    fun int writeBatch(AudioBuffer source, int starts[], int counts[], string paths[]) {
+        if(source==null || !source.loaded() || starts==null || counts==null || paths==null ||
+           starts.size()!=counts.size() || starts.size()!=paths.size()) return 0;
+        for(0=>int i;i<starts.size();i++)
+            if(starts[i]<0 || counts[i]<1 || starts[i]>source.frames()-counts[i]) return 0;
+        for(0=>int i;i<starts.size();i++)
+            if(!write(source,starts[i],counts[i],paths[i])) return i;
+        return starts.size();
+    }
+
     fun int write(AudioBuffer source, int first, int frames, string path) {
         if(path==null || sampleRate<0 || sampleRate>384000 ||
            (bits!=0 && bits!=16 && bits!=24 && bits!=32) ||

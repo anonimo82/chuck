@@ -35,6 +35,7 @@ int outputFormat(const std::string &path) {
     if(ext == "mp3") return SF_FORMAT_MPEG | SF_FORMAT_MPEG_LAYER_III;
     return 0;
 }
+constexpr int metadataKeys[]={SF_STR_TITLE,SF_STR_ARTIST,SF_STR_ALBUM,SF_STR_DATE,SF_STR_GENRE,SF_STR_COMMENT};
 }
 CK_DLL_SFUN(audio_rate) {
     RETURN->v_int = -1;
@@ -139,7 +140,8 @@ struct AudioBufferState {
         }
         return std::max(-1.0,std::min(1.0,samples[frame*channels+channel]*factor));
     }
-    bool save(const std::string &path,bool backup=false,int bits=0,t_CKINT seed=-1) const {
+    bool save(const std::string &path,bool backup=false,int bits=0,t_CKINT seed=-1,
+              const std::string *tags=nullptr,SF_CUES *cues=nullptr) const {
         if(!loaded() || path.find('\0')!=std::string::npos) return false;
         SF_INFO info{};
         info.samplerate=rate; info.channels=channels;
@@ -169,6 +171,13 @@ struct AudioBufferState {
 #endif
         Sound out(sf_open_fd(fd,SFM_WRITE,&info,SF_FALSE),sf_close);
         bool ok=static_cast<bool>(out);
+        if(ok && tags) {
+            for(size_t i=0;i<sizeof(metadataKeys)/sizeof(metadataKeys[0]);++i)
+                if(!tags[i].empty() && sf_set_string(out.get(),metadataKeys[i],tags[i].c_str())!=0)
+                    ok=false;
+        }
+        if(ok && cues && cues->cue_count && sf_command(out.get(),SFC_SET_CUE,cues,sizeof(*cues))!=SF_TRUE)
+            ok=false;
         if(ok) {
             for(size_t pos=0;pos<frames();) {
                 size_t n=std::min<size_t>(4096,frames()-pos);
@@ -236,6 +245,69 @@ CK_DLL_MFUN(audio_buffer_save) {
         auto *p=audioState(SELF,API);
         auto path=GET_NEXT_STRING_SAFE(ARGS);
         if(p && p->save(path)) RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(audio_buffer_save_tagged_wav) {
+    RETURN->v_int=0;
+    try {
+        auto *p=audioState(SELF,API);
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        std::string tags[6];
+        for(auto &tag:tags) {
+            auto *value=GET_NEXT_STRING(ARGS);
+            if(!value) return;
+            tag=API->object->str(value);
+            if(tag.size()>1024) return;
+        }
+        auto markers=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!p || !markers || (outputFormat(path)&SF_FORMAT_TYPEMASK)!=SF_FORMAT_WAV) return;
+        const auto count=API->object->array_int_size(markers);
+        if(count>100) return;
+        SF_CUES cues{};
+        cues.cue_count=count;
+        t_CKINT previous=-1;
+        for(int i=0;i<count;++i) {
+            const auto frame=API->object->array_int_get_idx(markers,i);
+            if(frame<=previous || static_cast<uint64_t>(frame)>=p->frames() ||
+               static_cast<uint64_t>(frame)>UINT32_MAX) return;
+            previous=frame;
+            auto &cue=cues.cue_points[i];
+            cue.indx=i+1;
+            cue.position=cue.sample_offset=frame;
+            cue.fcc_chunk=0x64617461; // RIFF data chunk tag as used by libsndfile.
+        }
+        RETURN->v_int=p->save(path,false,0,-1,tags,&cues);
+    } catch(...) {}
+}
+CK_DLL_SFUN(audio_file_tag) {
+    std::string result;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto key=GET_NEXT_INT(ARGS);
+        SF_INFO info{};
+        if(key>=0 && key<6)
+            if(auto input=openInput(path,info))
+                if(auto value=sf_get_string(input.get(),metadataKeys[key])) result=value;
+    } catch(...) {}
+    RETURN->v_string=API->object->create_string(VM,result.c_str(),FALSE);
+}
+CK_DLL_SFUN(audio_file_cues) {
+    RETURN->v_int=-1;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto markers=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        SF_INFO info{};
+        auto input=openInput(path,info);
+        if(!markers || !input) return;
+        SF_CUES cues{};
+        if(sf_command(input.get(),SFC_GET_CUE,&cues,sizeof(cues))!=SF_TRUE) {
+            RETURN->v_int=0;
+            return;
+        }
+        const auto count=API->object->array_int_size(markers);
+        if(cues.cue_count>100 || (count && static_cast<uint32_t>(count)!=cues.cue_count)) return;
+        for(int i=0;i<count;++i) API->object->array_int_set_idx(markers,i,cues.cue_points[i].sample_offset);
+        RETURN->v_int=cues.cue_count;
     } catch(...) {}
 }
 CK_DLL_MFUN(audio_buffer_save_pcm) {
@@ -1156,6 +1228,12 @@ CK_DLL_SFUN(audio_write_numeric_table) {
 CK_DLL_QUERY(AudioIO) {
     QUERY->setname(QUERY, "AudioIO");
     QUERY->begin_class(QUERY, "AudioIO", "Object");
+    QUERY->add_sfun(QUERY,audio_file_tag,"string","fileTag");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","key");
+    QUERY->add_sfun(QUERY,audio_file_cues,"int","readCueFrames");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int[]","frames");
     QUERY->add_sfun(QUERY,audio_write_numeric_table,"int","writeNumericTable");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","columns");
@@ -1218,6 +1296,15 @@ CK_DLL_QUERY(AudioIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,audio_buffer_save,"int","save");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,audio_buffer_save_tagged_wav,"int","saveTaggedWav");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"string","title");
+    QUERY->add_arg(QUERY,"string","artist");
+    QUERY->add_arg(QUERY,"string","album");
+    QUERY->add_arg(QUERY,"string","date");
+    QUERY->add_arg(QUERY,"string","genre");
+    QUERY->add_arg(QUERY,"string","comment");
+    QUERY->add_arg(QUERY,"int[]","cueFrames");
     QUERY->add_mfun(QUERY,audio_buffer_save_pcm,"int","savePcm");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","bits");
