@@ -16,6 +16,7 @@
     "text-folio-final",
     "video-timeline",
     "video-timeline-edit",
-    "video-timeline-sync"
+    "video-timeline-sync",
+    "video-timeline-composite"
   ]
 }

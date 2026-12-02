@@ -460,3 +460,30 @@ Snapshot outputs are limited to 256 frames and 16,777,216 total pixels.
 to an independent audio buffer. Use `VideoIO.extractAudio` for extraction
 and `muxAudio` for recombination, selecting the first path for video and
 the second path for audio. Codec and container compatibility still apply.
+
+## Transitions, layer transforms and SDR grading
+
+`VideoFrameComposite.transition` blends equal-size raster frames.
+Modes 0–5 are dissolve, directional wipe, radial wipe, diamond wipe,
+luminance threshold and continuous grayscale mask. Black selects A and
+white selects B in continuous mode. Grays blend with alpha-aware
+weights. The directional wipe takes an angle in degrees.
+
+`VideoTimelineComposite.transition` renders consecutive source frames,
+including a per-frame mask where applicable, into a separate asset.
+`fade` blends over a solid color. `between` associates overlapping visual
+regions by track and region index and inserts the rendered span into a
+separate output track. Choose that track's stacking order explicitly.
+Output snapshots use the existing 256-frame and pixel budgets.
+
+`overlay` scales and places a layer using RasterImage blend modes 0–14.
+`transform` applies pixel translation and center-relative rotation and
+zoom, with transparent pixels outside the source. `animated` samples the
+four numeric transform curves. `grade` applies the shared SDR operators
+for brightness, contrast, exposure, gamma and levels (0–4), relative
+warmth (5), magenta/green tint (6), and gray-world balance (7).
+
+With ChuGL available, `VideoTextureComposite.masked` uploads the
+raster-composited frame as one PBR color texture, mapped through the
+geometry's UVs. `pair` uploads two independent color textures for two
+distinct materials. The caller supplies the meshes and their UVs.
