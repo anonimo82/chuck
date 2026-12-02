@@ -1,6 +1,6 @@
 # The Great Project examples
 
-Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers F08 MusicXML, F11 file exchange, F12 capture and F13 effect chains, plus a PDF text-outline example from F09.
+Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers F08 MusicXML, F11 file exchange, F12 capture and F13 effect chains, plus examples for F09 page layout and publication.
 
 Build the optional multimedia chugins using the [multimedia build guide](../../tools/multimedia/README.md). Run examples from the repository root with the installed chugin directory on the auto-load path. The Windows build uses the following path.
 
@@ -431,6 +431,116 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | MXML-IO.08 | [validateMusicXmlPitch.ck](MXML-IO/validateMusicXmlPitch.ck) |
 | MXML-IO.09 | [reportMusicConversionLoss.ck](MXML-IO/reportMusicConversionLoss.ck) |
 
+## SCR-01
+
+| Capability | Example |
+| --- | --- |
+| SCR-01.01 | [createTextFolio.ck](SCR-01/createTextFolio.ck) |
+| SCR-01.02 | [loadNativeFolio.ck](SCR-01/loadNativeFolio.ck) |
+| SCR-01.03 | [saveNativeFolio.ck](SCR-01/saveNativeFolio.ck) |
+| SCR-01.04 | [duplicateTextFolio.ck](SCR-01/duplicateTextFolio.ck) |
+
+## SCR-02
+
+| Capability | Example |
+| --- | --- |
+| SCR-02.01 | [insertFolioPage.ck](SCR-02/insertFolioPage.ck) |
+| SCR-02.02 | [removeFolioPage.ck](SCR-02/removeFolioPage.ck) |
+| SCR-02.03 | [duplicateFolioPage.ck](SCR-02/duplicateFolioPage.ck) |
+| SCR-02.04 | [moveFolioPage.ck](SCR-02/moveFolioPage.ck) |
+
+## SCR-03
+
+| Capability | Example |
+| --- | --- |
+| SCR-03.01 | [useFolioPaperFormat.ck](SCR-03/useFolioPaperFormat.ck) |
+| SCR-03.02 | [setCustomFolioPaper.ck](SCR-03/setCustomFolioPaper.ck) |
+| SCR-03.03 | [orientFolioPaper.ck](SCR-03/orientFolioPaper.ck) |
+| SCR-03.04 | [convertFolioPhysicalUnits.ck](SCR-03/convertFolioPhysicalUnits.ck) |
+
+## SCR-04
+
+| Capability | Example |
+| --- | --- |
+| SCR-04.01 | [renderSingleFolioPage.ck](SCR-04/renderSingleFolioPage.ck) |
+| SCR-04.02 | [renderFacingFolioPages.ck](SCR-04/renderFacingFolioPages.ck) |
+| SCR-04.03 | [writeMultipageFolio.ck](SCR-04/writeMultipageFolio.ck) |
+
+## SCR-05
+
+| Capability | Example |
+| --- | --- |
+| SCR-05.01 | [repeatFolioPageFurniture.ck](SCR-05/repeatFolioPageFurniture.ck) |
+| SCR-05.02 | [addFolioRunningHeader.ck](SCR-05/addFolioRunningHeader.ck) |
+| SCR-05.03 | [addFolioRunningFooter.ck](SCR-05/addFolioRunningFooter.ck) |
+| SCR-05.04 | [applyFolioPageTemplate.ck](SCR-05/applyFolioPageTemplate.ck) |
+
+## SCR-06
+
+| Capability | Example |
+| --- | --- |
+| SCR-06.01 | [restartFolioPageNumbering.ck](SCR-06/restartFolioPageNumbering.ck) |
+| SCR-06.02 | [prefixFolioPageLabels.ck](SCR-06/prefixFolioPageLabels.ck) |
+| SCR-06.03 | [divideFolioIntoSections.ck](SCR-06/divideFolioIntoSections.ck) |
+
+## SCR-07
+
+| Capability | Example |
+| --- | --- |
+| SCR-07.01 | [reorderFolioLayers.ck](SCR-07/reorderFolioLayers.ck) |
+| SCR-07.02 | [hideFolioLayer.ck](SCR-07/hideFolioLayer.ck) |
+| SCR-07.03 | [makeFolioLayerNonprinting.ck](SCR-07/makeFolioLayerNonprinting.ck) |
+| SCR-07.04 | [setFolioLayerOpacity.ck](SCR-07/setFolioLayerOpacity.ck) |
+| SCR-07.05 | [blendFolioLayers.ck](SCR-07/blendFolioLayers.ck) |
+
+## SCR-08
+
+| Capability | Example |
+| --- | --- |
+| SCR-08.01 | [positionFolioFrame.ck](SCR-08/positionFolioFrame.ck) |
+| SCR-08.02 | [resizeFolioFrame.ck](SCR-08/resizeFolioFrame.ck) |
+| SCR-08.03 | [shapeFolioFrame.ck](SCR-08/shapeFolioFrame.ck) |
+| SCR-08.04 | [rotateFolioFrame.ck](SCR-08/rotateFolioFrame.ck) |
+| SCR-08.05 | [attachFolioFrameContent.ck](SCR-08/attachFolioFrameContent.ck) |
+
+## SCR-09
+
+| Capability | Example |
+| --- | --- |
+| SCR-09.01 | [attachFolioRasterImage.ck](SCR-09/attachFolioRasterImage.ck) |
+| SCR-09.02 | [attachFolioVectorImage.ck](SCR-09/attachFolioVectorImage.ck) |
+
+## SCR-10
+
+| Capability | Example |
+| --- | --- |
+| SCR-10.01 | [padFolioTextFrame.ck](SCR-10/padFolioTextFrame.ck) |
+| SCR-10.02 | [setFolioOuterMargins.ck](SCR-10/setFolioOuterMargins.ck) |
+| SCR-10.03 | [spaceFolioFrameContents.ck](SCR-10/spaceFolioFrameContents.ck) |
+| SCR-10.04 | [indentFolioParagraph.ck](SCR-10/indentFolioParagraph.ck) |
+
+## SCR-51
+
+| Capability | Example |
+| --- | --- |
+| SCR-51.01 | [representFolioCmyk.ck](SCR-51/representFolioCmyk.ck) |
+| SCR-51.02 | [convertFolioCmykToRgb.ck](SCR-51/convertFolioCmykToRgb.ck) |
+
+## SCR-52
+
+| Capability | Example |
+| --- | --- |
+| SCR-52.01 | [nameFolioSpotSwatch.ck](SCR-52/nameFolioSpotSwatch.ck) |
+
+## SCR-56
+
+| Capability | Example |
+| --- | --- |
+| SCR-56.01 | [resolveFolioNamedColor.ck](SCR-56/resolveFolioNamedColor.ck) |
+| SCR-56.02 | [manageFolioSwatches.ck](SCR-56/manageFolioSwatches.ck) |
+| SCR-56.03 | [importFolioSwatches.ck](SCR-56/importFolioSwatches.ck) |
+| SCR-56.04 | [reuseFolioSwatches.ck](SCR-56/reuseFolioSwatches.ck) |
+
 ## SCR-64
 
 | Capability | Example |
@@ -463,3 +573,72 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | SCR-68.01 | [bookmarkPdfPages.ck](SCR-68/bookmarkPdfPages.ck) |
 | SCR-68.02 | [linkPdfPages.ck](SCR-68/linkPdfPages.ck) |
 | SCR-68.03 | [linkPdfExternalUri.ck](SCR-68/linkPdfExternalUri.ck) |
+
+## SCR-71
+
+| Capability | Example |
+| --- | --- |
+| SCR-71.01 | [buildFolioContents.ck](SCR-71/buildFolioContents.ck) |
+| SCR-71.02 | [buildFolioSubjectIndex.ck](SCR-71/buildFolioSubjectIndex.ck) |
+
+## SCR-72
+
+| Capability | Example |
+| --- | --- |
+| SCR-72.01 | [numberFolioPages.ck](SCR-72/numberFolioPages.ck) |
+| SCR-72.02 | [numberFolioSections.ck](SCR-72/numberFolioSections.ck) |
+| SCR-72.03 | [updateFolioPageReference.ck](SCR-72/updateFolioPageReference.ck) |
+
+## SCR-73
+
+| Capability | Example |
+| --- | --- |
+| SCR-73.01 | [drawCode39Barcode.ck](SCR-73/drawCode39Barcode.ck) |
+| SCR-73.02 | [drawQrCode.ck](SCR-73/drawQrCode.ck) |
+
+## SCR-76
+
+| Capability | Example |
+| --- | --- |
+| SCR-76.01 | [drawFolioStructureDiagram.ck](SCR-76/drawFolioStructureDiagram.ck) |
+| SCR-76.02 | [drawFolioBarChart.ck](SCR-76/drawFolioBarChart.ck) |
+
+## SCR-83
+
+| Capability | Example |
+| --- | --- |
+| SCR-83.03 | [reuseFolioComposition.ck](SCR-83/reuseFolioComposition.ck) |
+
+## SCR-84
+
+| Capability | Example |
+| --- | --- |
+| SCR-84.02 | [reuseFolioPaletteColor.ck](SCR-84/reuseFolioPaletteColor.ck) |
+
+## SCR-85
+
+| Capability | Example |
+| --- | --- |
+| SCR-85.01 | [makeFolioFromStructuredRows.ck](SCR-85/makeFolioFromStructuredRows.ck) |
+
+## SCR-86
+
+| Capability | Example |
+| --- | --- |
+| SCR-86.01 | [exportFolioBatch.ck](SCR-86/exportFolioBatch.ck) |
+| SCR-86.02 | [exportFolioInTwoFormats.ck](SCR-86/exportFolioInTwoFormats.ck) |
+
+## SCR-87
+
+| Capability | Example |
+| --- | --- |
+| SCR-87.03 | [backupNativeFolio.ck](SCR-87/backupNativeFolio.ck) |
+| SCR-87.04 | [restoreNativeFolio.ck](SCR-87/restoreNativeFolio.ck) |
+
+## SCR-88
+
+| Capability | Example |
+| --- | --- |
+| SCR-88.01 | [checkFolioResourceFiles.ck](SCR-88/checkFolioResourceFiles.ck) |
+| SCR-88.02 | [checkFolioStructure.ck](SCR-88/checkFolioStructure.ck) |
+| SCR-88.03 | [validateFolioBeforePublication.ck](SCR-88/validateFolioBeforePublication.ck) |
