@@ -615,6 +615,159 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | ARD-76.03 | [applyAtomicMediaSessionBatch.ck](ARD-76/applyAtomicMediaSessionBatch.ck) |
 | ARD-76.04 | [dispatchLocalMediaSessionOscEdit.ck](ARD-76/dispatchLocalMediaSessionOscEdit.ck) |
 
+## AUD-01
+
+| Capability | Example |
+| --- | --- |
+| AUD-01.01 | [createAudioWaveProject.ck](AUD-01/createAudioWaveProject.ck) |
+| AUD-01.04 | [duplicateAudioWaveProject.ck](AUD-01/duplicateAudioWaveProject.ck) |
+
+## AUD-02
+
+| Capability | Example |
+| --- | --- |
+| AUD-02.01 | [addMonoWaveTrack.ck](AUD-02/addMonoWaveTrack.ck) |
+| AUD-02.02 | [addStereoWaveTrack.ck](AUD-02/addStereoWaveTrack.ck) |
+| AUD-02.03 | [addMultipleWaveTracks.ck](AUD-02/addMultipleWaveTracks.ck) |
+| AUD-02.04 | [reorderWaveTracks.ck](AUD-02/reorderWaveTracks.ck) |
+| AUD-02.05 | [groupWaveTracks.ck](AUD-02/groupWaveTracks.ck) |
+
+## AUD-03
+
+| Capability | Example |
+| --- | --- |
+| AUD-03.01 | [copyIndependentWaveClip.ck](AUD-03/copyIndependentWaveClip.ck) |
+| AUD-03.02 | [positionWaveClip.ck](AUD-03/positionWaveClip.ck) |
+| AUD-03.03 | [measureWaveClipDuration.ck](AUD-03/measureWaveClipDuration.ck) |
+| AUD-03.04 | [nameWaveClip.ck](AUD-03/nameWaveClip.ck) |
+
+## AUD-04
+
+| Capability | Example |
+| --- | --- |
+| AUD-04.01 | [accessWaveSample.ck](AUD-04/accessWaveSample.ck) |
+| AUD-04.02 | [readWaveSampleRange.ck](AUD-04/readWaveSampleRange.ck) |
+| AUD-04.03 | [writeWaveSample.ck](AUD-04/writeWaveSample.ck) |
+| AUD-04.04 | [replaceWaveSamples.ck](AUD-04/replaceWaveSamples.ck) |
+| AUD-04.05 | [interpolateWaveSample.ck](AUD-04/interpolateWaveSample.ck) |
+
+## AUD-05
+
+| Capability | Example |
+| --- | --- |
+| AUD-05.01 | [separateWaveChannel.ck](AUD-05/separateWaveChannel.ck) |
+| AUD-05.02 | [mergeWaveChannels.ck](AUD-05/mergeWaveChannels.ck) |
+| AUD-05.03 | [reverseWaveChannelOrder.ck](AUD-05/reverseWaveChannelOrder.ck) |
+| AUD-05.04 | [convertWaveMonoToStereo.ck](AUD-05/convertWaveMonoToStereo.ck) |
+| AUD-05.05 | [convertWaveStereoToMono.ck](AUD-05/convertWaveStereoToMono.ck) |
+
+## AUD-06
+
+| Capability | Example |
+| --- | --- |
+| AUD-06.01 | [selectWaveTimeInterval.ck](AUD-06/selectWaveTimeInterval.ck) |
+| AUD-06.02 | [selectWaveFrequencyBins.ck](AUD-06/selectWaveFrequencyBins.ck) |
+| AUD-06.03 | [selectWaveTrackGroup.ck](AUD-06/selectWaveTrackGroup.ck) |
+| AUD-06.04 | [selectWaveClipsByInterval.ck](AUD-06/selectWaveClipsByInterval.ck) |
+
+## AUD-07
+
+| Capability | Example |
+| --- | --- |
+| AUD-07.01 | [cutWaveSamples.ck](AUD-07/cutWaveSamples.ck) |
+| AUD-07.02 | [copyWaveSampleInterval.ck](AUD-07/copyWaveSampleInterval.ck) |
+| AUD-07.03 | [insertWaveSamples.ck](AUD-07/insertWaveSamples.ck) |
+| AUD-07.04 | [deleteWaveSamples.ck](AUD-07/deleteWaveSamples.ck) |
+| AUD-07.05 | [duplicateWaveSamples.ck](AUD-07/duplicateWaveSamples.ck) |
+
+## AUD-08
+
+| Capability | Example |
+| --- | --- |
+| AUD-08.01 | [splitWaveClip.ck](AUD-08/splitWaveClip.ck) |
+| AUD-08.02 | [joinWaveClips.ck](AUD-08/joinWaveClips.ck) |
+| AUD-08.03 | [extractIndependentWaveInterval.ck](AUD-08/extractIndependentWaveInterval.ck) |
+| AUD-08.04 | [appendWaveSamplesAsContinuation.ck](AUD-08/appendWaveSamplesAsContinuation.ck) |
+
+## AUD-09
+
+| Capability | Example |
+| --- | --- |
+| AUD-09.01 | [insertWaveSilence.ck](AUD-09/insertWaveSilence.ck) |
+| AUD-09.02 | [replaceWaveWithSilence.ck](AUD-09/replaceWaveWithSilence.ck) |
+| AUD-09.03 | [removeWaveSilence.ck](AUD-09/removeWaveSilence.ck) |
+| AUD-09.04 | [shortenWaveSilence.ck](AUD-09/shortenWaveSilence.ck) |
+
+## AUD-10
+
+| Capability | Example |
+| --- | --- |
+| AUD-10.01 | [moveWaveClipInTime.ck](AUD-10/moveWaveClipInTime.ck) |
+| AUD-10.02 | [alignWaveClipsRelatively.ck](AUD-10/alignWaveClipsRelatively.ck) |
+| AUD-10.03 | [distributeWaveClipsWithGap.ck](AUD-10/distributeWaveClipsWithGap.ck) |
+
+## AUD-11
+
+| Capability | Example |
+| --- | --- |
+| AUD-11.01 | [sumWaveTracks.ck](AUD-11/sumWaveTracks.ck) |
+| AUD-11.02 | [mixWaveProjectToMono.ck](AUD-11/mixWaveProjectToMono.ck) |
+| AUD-11.03 | [mixWaveProjectToStereo.ck](AUD-11/mixWaveProjectToStereo.ck) |
+| AUD-11.04 | [renderWaveMixToBuffer.ck](AUD-11/renderWaveMixToBuffer.ck) |
+
+## AUD-12
+
+| Capability | Example |
+| --- | --- |
+| AUD-12.01 | [applyWaveAmplitudeEnvelope.ck](AUD-12/applyWaveAmplitudeEnvelope.ck) |
+| AUD-12.02 | [addWaveEnvelopeControlPoints.ck](AUD-12/addWaveEnvelopeControlPoints.ck) |
+| AUD-12.03 | [interpolateWaveEnvelope.ck](AUD-12/interpolateWaveEnvelope.ck) |
+| AUD-12.04 | [automateWaveGainFromCurve.ck](AUD-12/automateWaveGainFromCurve.ck) |
+
+## AUD-13
+
+| Capability | Example |
+| --- | --- |
+| AUD-13.01 | [generateWaveSine.ck](AUD-13/generateWaveSine.ck) |
+| AUD-13.02 | [generateWaveTriangle.ck](AUD-13/generateWaveTriangle.ck) |
+| AUD-13.03 | [generateWaveSquare.ck](AUD-13/generateWaveSquare.ck) |
+| AUD-13.04 | [generateWaveSawtooth.ck](AUD-13/generateWaveSawtooth.ck) |
+
+## AUD-14
+
+| Capability | Example |
+| --- | --- |
+| AUD-14.01 | [generateWaveWhiteNoise.ck](AUD-14/generateWaveWhiteNoise.ck) |
+| AUD-14.02 | [generateWavePinkNoise.ck](AUD-14/generateWavePinkNoise.ck) |
+| AUD-14.03 | [generateWaveBrownNoise.ck](AUD-14/generateWaveBrownNoise.ck) |
+
+## AUD-15
+
+| Capability | Example |
+| --- | --- |
+| AUD-15.01 | [sweepWaveFrequency.ck](AUD-15/sweepWaveFrequency.ck) |
+| AUD-15.02 | [sweepWaveAmplitude.ck](AUD-15/sweepWaveAmplitude.ck) |
+| AUD-15.03 | [generateLinearWaveSweep.ck](AUD-15/generateLinearWaveSweep.ck) |
+| AUD-15.04 | [generateLogWaveSweep.ck](AUD-15/generateLogWaveSweep.ck) |
+
+## AUD-16
+
+| Capability | Example |
+| --- | --- |
+| AUD-16.01 | [synthesizeWaveDtmf.ck](AUD-16/synthesizeWaveDtmf.ck) |
+| AUD-16.02 | [generateWaveSilence.ck](AUD-16/generateWaveSilence.ck) |
+| AUD-16.03 | [renderWaveRhythmPattern.ck](AUD-16/renderWaveRhythmPattern.ck) |
+| AUD-16.04 | [renderWaveClickTrack.ck](AUD-16/renderWaveClickTrack.ck) |
+
+## AUD-17
+
+| Capability | Example |
+| --- | --- |
+| AUD-17.01 | [synthesizeWavePluckedString.ck](AUD-17/synthesizeWavePluckedString.ck) |
+| AUD-17.02 | [synthesizeWaveDrum.ck](AUD-17/synthesizeWaveDrum.ck) |
+| AUD-17.03 | [sequenceWavePercussionSample.ck](AUD-17/sequenceWavePercussionSample.ck) |
+| AUD-17.04 | [implementCustomWaveGenerator.ck](AUD-17/implementCustomWaveGenerator.ck) |
+
 ## AUD-55
 
 | Capability | Example |
