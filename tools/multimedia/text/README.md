@@ -343,3 +343,26 @@ markers and the folio's current labels. A marker with level -1 is an index
 term. Levels 0–8 give contents indentation. Rebuild after changing markers
 or page numbering. Index terms are sorted by string bytes and repeated
 page references are collapsed.
+
+## Publication codes, batch output and validation
+
+`FolioCode.barcode(payload)` returns a Code 39 vector image for 1–80
+characters from the base alphabet. `FolioCode.qr(payload)` returns a
+version 1-L QR symbol for 1–17 ASCII bytes using mask 0. Both include
+white quiet zones. Save the vectors directly or render at an integer
+multiple of their module dimensions for raster use.
+
+`FolioGraphics.diagram(labels,rgb)` builds a sequence of labeled boxes
+and connectors. `bars(values,rgb)` builds a chart of nonnegative values.
+Both return editable vector images. `FolioBatch.document` converts paired
+label and value arrays into a title and table. `FolioBatch.export` writes
+native folios (mode 0) and PDFs (mode 1), with a result for each requested
+file. Existing files are preserved. Earlier successful jobs remain when a
+later job fails.
+
+`FolioBatch.resourcesPresent` checks caller-supplied file references.
+`MediaFileState.backup` and `restore` handle file snapshots, and
+`TextFolio.loadNative` validates the restored native structure before
+replacing the in-memory folio. `TextFolio.validate()` checks whether a
+nonempty folio can lay out and draw each page in preview and print modes
+without writing output.
