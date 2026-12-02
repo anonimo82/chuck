@@ -19970,11 +19970,28 @@ def video_timeline_composite():
 
 
 def audio_file_exchange():
+    import struct
+
     script = HERE / "audio" / "audio_file_exchange_test.ck"
     adapter = (script.parent / "AudioWaveFileExport.ck").as_posix()
     source = script.read_text(encoding="utf-8").replace('"./AudioWaveFileExport.ck"', f'"{adapter}"', 1)
     with tempfile.TemporaryDirectory() as directory:
-        run("audio", source, 14, pathlib.Path(directory))
+        folder = pathlib.Path(directory)
+        run("audio", source, 14, folder)
+        data = (folder / "source.wav").read_bytes()
+        offset = 12
+        while offset + 8 <= len(data):
+            tag, size = struct.unpack_from("<4sI", data, offset)
+            offset += 8
+            if tag == b"cue ":
+                assert struct.unpack_from("<I", data, offset)[0] == 2
+                for index, frame in enumerate((17, 200)):
+                    cue = struct.unpack_from("<II4sIII", data, offset + 4 + 24 * index)
+                    assert cue[2] == b"data" and cue[5] == frame, cue
+                break
+            offset += size + (size & 1)
+        else:
+            raise AssertionError("Missing WAV cue chunk")
 
 
 def raster_file_layers():

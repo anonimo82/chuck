@@ -274,7 +274,7 @@ CK_DLL_MFUN(audio_buffer_save_tagged_wav) {
             auto &cue=cues.cue_points[i];
             cue.indx=i+1;
             cue.position=cue.sample_offset=frame;
-            cue.fcc_chunk=0x64617461; // RIFF data chunk tag as used by libsndfile.
+            cue.fcc_chunk=0x61746164; // Little-endian RIFF "data" chunk tag.
         }
         RETURN->v_int=p->save(path,false,0,-1,tags,&cues);
     } catch(...) {}
