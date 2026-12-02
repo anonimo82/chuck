@@ -238,6 +238,7 @@
     "video-frame-temporal",
     "video-frame-graphics",
     "video-timeline-export",
-    "video-timeline-final"
+    "video-timeline-final",
+    "raster-file-sequences"
   ]
 }

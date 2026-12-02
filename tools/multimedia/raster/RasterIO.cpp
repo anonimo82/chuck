@@ -4052,6 +4052,155 @@ CK_DLL_MFUN(raster_image_procedural_pattern){
 
 #include "RasterLut.inc"
 
+namespace {
+struct RasterPage {
+    RasterPixels pixels;
+    int delay=0;
+};
+struct RasterSequenceState {
+    std::vector<RasterPage> pages;
+    size_t pixelCount=0;
+};
+constexpr size_t sequencePixelLimit=16777216;
+t_CKUINT rasterSequenceOffset=0;
+RasterSequenceState *sequenceState(Chuck_Object *self,CK_DL_API API) {
+    return reinterpret_cast<RasterSequenceState *>(static_cast<uintptr_t>(OBJ_MEMBER_UINT(self,rasterSequenceOffset)));
+}
+}
+
+CK_DLL_CTOR(raster_sequence_ctor) {
+    OBJ_MEMBER_UINT(SELF,rasterSequenceOffset)=0;
+    try { OBJ_MEMBER_UINT(SELF,rasterSequenceOffset)=reinterpret_cast<uintptr_t>(new RasterSequenceState); }
+    catch(...) {}
+}
+CK_DLL_DTOR(raster_sequence_dtor) { delete sequenceState(SELF,API); }
+CK_DLL_MFUN(raster_sequence_count) {
+    auto *s=sequenceState(SELF,API);
+    RETURN->v_int=s?s->pages.size():0;
+}
+CK_DLL_MFUN(raster_sequence_delay) {
+    auto *s=sequenceState(SELF,API);
+    const auto index=GET_NEXT_INT(ARGS);
+    RETURN->v_int=s && index>=0 && static_cast<size_t>(index)<s->pages.size()?s->pages[index].delay:-1;
+}
+CK_DLL_MFUN(raster_sequence_clear) {
+    auto *s=sequenceState(SELF,API);
+    if(s) *s=RasterSequenceState{};
+}
+CK_DLL_MFUN(raster_sequence_append) {
+    RETURN->v_int=0;
+    try {
+        auto *s=sequenceState(SELF,API);
+        auto *object=GET_NEXT_OBJECT(ARGS);
+        const auto delay=GET_NEXT_INT(ARGS);
+        if(!s || !object || delay<0 || delay>655350 || s->pages.size()>=256) return;
+        auto *image=imageState(object,API);
+        if(!image || !image->input.loaded()) return;
+        const auto count=image->input.rgba.size()/4;
+        if(count>sequencePixelLimit-s->pixelCount) return;
+        s->pages.push_back({image->input,static_cast<int>(delay)});
+        s->pixelCount+=count;
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(raster_sequence_page) {
+    RETURN->v_int=0;
+    try {
+        auto *s=sequenceState(SELF,API);
+        const auto index=GET_NEXT_INT(ARGS);
+        auto *object=GET_NEXT_OBJECT(ARGS);
+        if(!s || !object || index<0 || static_cast<size_t>(index)>=s->pages.size()) return;
+        auto *image=imageState(object,API);
+        if(!image) return;
+        image->input=s->pages[index].pixels;
+        image->reset();
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(raster_sequence_load) {
+    RETURN->v_int=0;
+    try {
+        auto *s=sequenceState(SELF,API);
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto codec=format(path);
+        if(!s || (codec!="TIFF" && codec!="GIF")) return;
+        auto images=makeWand();
+        if(!read(images.get(),path)) return;
+        const auto count=MagickGetNumberImages(images.get());
+        if(count==0 || count>256) return;
+        if(codec=="GIF") {
+            size_t width=0,height=0;
+            ssize_t x=0,y=0;
+            if(MagickGetImagePage(images.get(),&width,&height,&x,&y)==MagickFalse ||
+               !rasterDimensions(width,height) || width*height>sequencePixelLimit/count) return;
+            images.reset(MagickCoalesceImages(images.get()));
+            if(!images) return;
+        }
+        RasterSequenceState staged;
+        MagickResetIterator(images.get());
+        while(MagickNextImage(images.get())!=MagickFalse) {
+            const auto width=MagickGetImageWidth(images.get()), height=MagickGetImageHeight(images.get());
+            if(!rasterDimensions(width,height) || width*height>sequencePixelLimit-staged.pixelCount) return;
+            RasterPage page;
+            page.pixels.width=width;
+            page.pixels.height=height;
+            page.pixels.rgba.resize(width*height*4);
+            if(MagickTransformImageColorspace(images.get(),sRGBColorspace)==MagickFalse ||
+               MagickExportImagePixels(images.get(),0,0,width,height,"RGBA",CharPixel,page.pixels.rgba.data())==MagickFalse)
+                return;
+            if(codec=="GIF") {
+                const auto ticks=MagickGetImageTicksPerSecond(images.get());
+                if(!ticks) return;
+                const double ms=1000.0*MagickGetImageDelay(images.get())/ticks;
+                if(ms>655350) return;
+                page.delay=static_cast<int>(std::lround(ms));
+            }
+            staged.pages.push_back(std::move(page));
+            staged.pixelCount+=width*height;
+        }
+        if(staged.pages.size()!=count) return;
+        *s=std::move(staged);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_MFUN(raster_sequence_save) {
+    RETURN->v_int=0;
+    try {
+        auto *s=sequenceState(SELF,API);
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto compression=GET_NEXT_INT(ARGS);
+        const auto codec=format(path);
+        if(!s || s->pages.empty() || (codec!="TIFF" && codec!="GIF") ||
+           compression<0 || compression>1 || (codec=="GIF" && compression!=0)) return;
+        auto images=makeWand();
+        if(!images || MagickSetFormat(images.get(),codec.c_str())==MagickFalse) return;
+        for(const auto &page:s->pages) {
+            const auto &p=page.pixels;
+            if(codec=="GIF" && (page.delay%10 || p.width!=s->pages[0].pixels.width ||
+                                p.height!=s->pages[0].pixels.height)) return;
+            auto image=makeWand();
+            if(!image || MagickConstituteImage(image.get(),p.width,p.height,"RGBA",CharPixel,p.rgba.data())==MagickFalse ||
+               MagickSetImageDepth(image.get(),8)==MagickFalse ||
+               MagickSetImageFormat(image.get(),codec.c_str())==MagickFalse) return;
+            if(codec=="TIFF" &&
+               MagickSetImageCompression(image.get(),compression?ZipCompression:NoCompression)==MagickFalse) return;
+            if(codec=="GIF" && (MagickSetImageTicksPerSecond(image.get(),100)==MagickFalse ||
+               MagickSetImageDelay(image.get(),page.delay/10)==MagickFalse ||
+               MagickSetImageDispose(image.get(),BackgroundDispose)==MagickFalse)) return;
+            if(MagickAddImage(images.get(),image.get())==MagickFalse) return;
+        }
+        MagickResetIterator(images.get());
+        size_t size=0;
+        std::unique_ptr<unsigned char,decltype(&MagickRelinquishMemory)> data(
+            MagickGetImagesBlob(images.get(),&size),MagickRelinquishMemory);
+        SequenceOutput output;
+        if(data && size && output.write(path,data.get(),size)) {
+            output.committed=true;
+            RETURN->v_int=1;
+        }
+    } catch(...) {}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -4780,5 +4929,26 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_layers_mask_apply,"int","applyMask");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"int","overwrite");
+    if(!QUERY->end_class(QUERY)) return FALSE;
+    QUERY->begin_class(QUERY,"RasterSequence","Object");
+    rasterSequenceOffset=QUERY->add_mvar(QUERY,"int","@rasterSequenceNative",FALSE);
+    if(rasterSequenceOffset==CK_INVALID_OFFSET) return FALSE;
+    QUERY->add_ctor(QUERY,raster_sequence_ctor);
+    QUERY->add_dtor(QUERY,raster_sequence_dtor);
+    QUERY->add_mfun(QUERY,raster_sequence_count,"int","count");
+    QUERY->add_mfun(QUERY,raster_sequence_delay,"int","delayMs");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_mfun(QUERY,raster_sequence_clear,"void","clear");
+    QUERY->add_mfun(QUERY,raster_sequence_append,"int","append");
+    QUERY->add_arg(QUERY,"RasterImage","image");
+    QUERY->add_arg(QUERY,"int","delayMs");
+    QUERY->add_mfun(QUERY,raster_sequence_page,"int","page");
+    QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_arg(QUERY,"RasterImage","result");
+    QUERY->add_mfun(QUERY,raster_sequence_load,"int","load");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,raster_sequence_save,"int","save");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","compression");
     return QUERY->end_class(QUERY);
 }
