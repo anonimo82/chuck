@@ -242,6 +242,93 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | ARD-31.03 | [editMixerAutomationValue.ck](ARD-31/editMixerAutomationValue.ck) |
 | ARD-31.04 | [reorderMixerAutomationPoints.ck](ARD-31/reorderMixerAutomationPoints.ck) |
 
+## ARD-32
+
+| Capability | Example |
+| --- | --- |
+| ARD-32.01 | [interpolateAutomationContinuously.ck](ARD-32/interpolateAutomationContinuously.ck) |
+| ARD-32.02 | [stepAutomationValues.ck](ARD-32/stepAutomationValues.ck) |
+| ARD-32.03 | [mapAutomationSessionTime.ck](ARD-32/mapAutomationSessionTime.ck) |
+
+## ARD-33
+
+| Capability | Example |
+| --- | --- |
+| ARD-33.01 | [readAutomationLane.ck](ARD-33/readAutomationLane.ck) |
+| ARD-33.02 | [writeAutomationLaneKey.ck](ARD-33/writeAutomationLaneKey.ck) |
+| ARD-33.03 | [replaceAutomationLaneKey.ck](ARD-33/replaceAutomationLaneKey.ck) |
+
+## ARD-34
+
+| Capability | Example |
+| --- | --- |
+| ARD-34.01 | [automateMixerGain.ck](ARD-34/automateMixerGain.ck) |
+| ARD-34.02 | [automateMixerPan.ck](ARD-34/automateMixerPan.ck) |
+| ARD-34.03 | [automateMixerMute.ck](ARD-34/automateMixerMute.ck) |
+| ARD-34.04 | [automateMixerSend.ck](ARD-34/automateMixerSend.ck) |
+
+## ARD-35
+
+| Capability | Example |
+| --- | --- |
+| ARD-35.01 | [automateMidiController.ck](ARD-35/automateMidiController.ck) |
+| ARD-35.02 | [automateMidiPitchBend.ck](ARD-35/automateMidiPitchBend.ck) |
+| ARD-35.03 | [automateMidiAftertouch.ck](ARD-35/automateMidiAftertouch.ck) |
+| ARD-35.04 | [automateMidiProgramChange.ck](ARD-35/automateMidiProgramChange.ck) |
+
+## ARD-36
+
+| Capability | Example |
+| --- | --- |
+| ARD-36.01 | [captureMixerScene.ck](ARD-36/captureMixerScene.ck) |
+| ARD-36.02 | [recallMixerScene.ck](ARD-36/recallMixerScene.ck) |
+
+## ARD-37
+
+| Capability | Example |
+| --- | --- |
+| ARD-37.01 | [editMidiNotePitch.ck](ARD-37/editMidiNotePitch.ck) |
+| ARD-37.02 | [moveMidiNoteOnset.ck](ARD-37/moveMidiNoteOnset.ck) |
+| ARD-37.03 | [resizeMidiNoteDuration.ck](ARD-37/resizeMidiNoteDuration.ck) |
+| ARD-37.04 | [editMidiNoteVelocity.ck](ARD-37/editMidiNoteVelocity.ck) |
+| ARD-37.05 | [changeMidiNoteChannel.ck](ARD-37/changeMidiNoteChannel.ck) |
+
+## ARD-38
+
+| Capability | Example |
+| --- | --- |
+| ARD-38.01 | [insertMidiTrackEvent.ck](ARD-38/insertMidiTrackEvent.ck) |
+| ARD-38.02 | [removeMidiTrackEvent.ck](ARD-38/removeMidiTrackEvent.ck) |
+| ARD-38.03 | [duplicateMidiTrackEvent.ck](ARD-38/duplicateMidiTrackEvent.ck) |
+| ARD-38.04 | [orderMidiTrackEvents.ck](ARD-38/orderMidiTrackEvents.ck) |
+| ARD-38.05 | [editMidiTrackEvent.ck](ARD-38/editMidiTrackEvent.ck) |
+
+## ARD-39
+
+| Capability | Example |
+| --- | --- |
+| ARD-39.01 | [quantizeMidiNoteGrid.ck](ARD-39/quantizeMidiNoteGrid.ck) |
+| ARD-39.02 | [quantizeMidiWithPartialStrength.ck](ARD-39/quantizeMidiWithPartialStrength.ck) |
+| ARD-39.03 | [limitMidiQuantizeDistance.ck](ARD-39/limitMidiQuantizeDistance.ck) |
+| ARD-39.04 | [applyMidiQuantizeSwing.ck](ARD-39/applyMidiQuantizeSwing.ck) |
+
+## ARD-40
+
+| Capability | Example |
+| --- | --- |
+| ARD-40.01 | [transposeMidiBySemitones.ck](ARD-40/transposeMidiBySemitones.ck) |
+| ARD-40.02 | [transposeMidiByOctave.ck](ARD-40/transposeMidiByOctave.ck) |
+| ARD-40.03 | [transposeSelectedMidiNotes.ck](ARD-40/transposeSelectedMidiNotes.ck) |
+
+## ARD-41
+
+| Capability | Example |
+| --- | --- |
+| ARD-41.01 | [joinMidiArticulationLegato.ck](ARD-41/joinMidiArticulationLegato.ck) |
+| ARD-41.02 | [overlapMidiArticulation.ck](ARD-41/overlapMidiArticulation.ck) |
+| ARD-41.03 | [splitMidiNoteAtTick.ck](ARD-41/splitMidiNoteAtTick.ck) |
+| ARD-41.04 | [joinAdjacentMidiNotes.ck](ARD-41/joinAdjacentMidiNotes.ck) |
+
 ## ARD-72
 
 | Capability | Example |
