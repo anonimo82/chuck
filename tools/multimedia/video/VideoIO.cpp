@@ -52,14 +52,14 @@ struct Input {
     AVFormatContext *ctx = nullptr;
     int video = -1;
     ~Input() { avformat_close_input(&ctx); }
-    bool open(const std::string &path) {
+    bool open(const std::string &path, bool requireVideo=true) {
         FILE *f = std::fopen(path.c_str(), "rb");
         if(!f) return false;
         std::fclose(f);
         if(avformat_open_input(&ctx, path.c_str(), nullptr, nullptr) < 0 ||
            avformat_find_stream_info(ctx, nullptr) < 0) return false;
-        video = av_find_best_stream(ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-        return video >= 0;
+        if(requireVideo) video = av_find_best_stream(ctx, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+        return !requireVideo || video >= 0;
     }
 };
 struct Codec {
@@ -1579,6 +1579,13 @@ int audioTrackCount(const Input &in) {
         if(in.ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) ++count;
     return count;
 }
+int audioTrackIndex(const Input &in,int track) {
+    if(track<0) return -1;
+    for(unsigned i=0;i<in.ctx->nb_streams;++i)
+        if(in.ctx->streams[i]->codecpar->codec_type==AVMEDIA_TYPE_AUDIO && track--==0)
+            return static_cast<int>(i);
+    return -1;
+}
 bool extractAudio(Input &in, const std::string &dest, int track) {
     const auto dot = dest.find_last_of('.');
     if(dot == std::string::npos || track < 0) return false;
@@ -1588,13 +1595,7 @@ bool extractAudio(Input &in, const std::string &dest, int track) {
                          ext == ".m4a" ? "ipod" : ext == ".ogg" ? "ogg" :
                          ext == ".opus" ? "opus" : nullptr;
     if(!format) return false;
-    int index = -1;
-    for(unsigned i = 0; i < in.ctx->nb_streams; ++i) {
-        if(in.ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && track-- == 0) {
-            index = static_cast<int>(i);
-            break;
-        }
-    }
+    const int index=audioTrackIndex(in,track);
     if(index < 0) return false;
     auto *src = in.ctx->streams[index];
     // Do not silently put an unrelated codec into a codec-specific extension.
@@ -1925,10 +1926,10 @@ struct AudioEncoder {
     AVFormatContext *output = nullptr;
     int64_t nextPts = AV_NOPTS_VALUE, firstPts = AV_NOPTS_VALUE, inputSamples = 0;
     ~AudioEncoder() { swr_free(&swr); if(fifo) av_audio_fifo_free(fifo); }
-    bool open(AVStream *source, AVFormatContext *out, bool opus, int kbps) {
+    bool open(AVStream *source, AVFormatContext *out, const char *codec, int kbps) {
         src = source; output = out;
         const auto *decoder = avcodec_find_decoder(src->codecpar->codec_id);
-        const auto *encoder = avcodec_find_encoder_by_name(opus ? "libopus" : "aac");
+        const auto *encoder = avcodec_find_encoder_by_name(codec);
         if(!decoder || !encoder || !decoded.p || !converted.p || !pending.p || !packet.p) return false;
         dec.ctx = avcodec_alloc_context3(decoder);
         enc.ctx = avcodec_alloc_context3(encoder);
@@ -1944,7 +1945,7 @@ struct AudioEncoder {
         // Only canonical mono/stereo layouts are accepted in this initial API.
         if(av_channel_layout_compare(&dec.ctx->ch_layout, &enc.ctx->ch_layout) != 0) return false;
         enc.ctx->sample_rate = 48000;
-        enc.ctx->sample_fmt = opus ? AV_SAMPLE_FMT_FLT : AV_SAMPLE_FMT_FLTP;
+        enc.ctx->sample_fmt = encoder->id==AV_CODEC_ID_OPUS ? AV_SAMPLE_FMT_FLT : AV_SAMPLE_FMT_FLTP;
         enc.ctx->time_base = AVRational{1,48000};
         enc.ctx->bit_rate = static_cast<int64_t>(kbps) * 1000;
         if(out->oformat->flags & AVFMT_GLOBALHEADER) enc.ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -2349,7 +2350,7 @@ bool transcode(const std::string &source, const std::string &dest,
         if(trimAudio && !pcm[i].setup(audio->codecpar, cutBegin, cutEnd, cutTB)) return false;
         if(audioKbps) {
             auto encoder = std::make_unique<AudioEncoder>();
-            if(!encoder->open(audio, out.ctx, vp9, audioKbps)) return false;
+            if(!encoder->open(audio, out.ctx, vp9?"libopus":"aac", audioKbps)) return false;
             mapping[i] = encoder->dst->index;
             audioEncoders[i] = std::move(encoder);
             continue;
@@ -2644,8 +2645,39 @@ CK_DLL_SFUN(video_convert_audio) {
         auto dest = GET_NEXT_STRING_SAFE(ARGS);
         auto track = GET_NEXT_INT(ARGS);
         Input in;
-        if(track >= 0 && track <= 2147483647 && in.open(source) &&
+        if(track >= 0 && track <= 2147483647 && in.open(source,false) &&
            convertAudio(in, dest, static_cast<int>(track))) RETURN->v_int = 1;
+    } catch(...) {}
+}
+CK_DLL_SFUN(video_transcode_audio_file) {
+    RETURN->v_int=0;
+    try {
+        const auto source=GET_NEXT_STRING_SAFE(ARGS);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        const auto track=GET_NEXT_INT(ARGS), kbps=GET_NEXT_INT(ARGS);
+        const auto dot=dest.find_last_of('.');
+        if(dot==std::string::npos || track<0 || track>2147483647 || kbps<32 || kbps>256) return;
+        const auto extension=dest.substr(dot);
+        const char *container=extension==".aac"?"adts":extension==".m4a"?"ipod":extension==".wma"?"asf":nullptr;
+        if(!container) return;
+        Input input;
+        if(!input.open(source,false)) return;
+        const int stream=audioTrackIndex(input,static_cast<int>(track));
+        if(stream<0) return;
+        Output output(dest);
+        AudioEncoder encoder;
+        if(!output.open(container) ||
+           !encoder.open(input.ctx->streams[stream],output.ctx,extension==".wma"?"wmav2":"aac",kbps) ||
+           av_dict_copy(&output.ctx->metadata,input.ctx->metadata,0)<0 ||
+           avformat_write_header(output.ctx,nullptr)<0) return;
+        Packet packet;
+        if(!packet.p) return;
+        int status=0;
+        while((status=av_read_frame(input.ctx,packet.p))>=0) {
+            if(packet.p->stream_index==stream && !encoder.push(packet.p)) return;
+            av_packet_unref(packet.p);
+        }
+        RETURN->v_int=status==AVERROR_EOF && encoder.finish() && output.finish();
     } catch(...) {}
 }
 CK_DLL_SFUN(video_transcode_av) {
@@ -3469,7 +3501,7 @@ struct VideoAudioState {
     std::vector<double> data;
     bool load(const std::string &path,int track) {
         Input in;
-        if(!in.open(path)) return false;
+        if(!in.open(path,false)) return false;
         VideoAudioState next;
         constexpr size_t maxSamples=32*1024*1024;
         if(!decodeAudioSamples(in,track,[&](int r,int c,const std::vector<double> &block) {
@@ -4244,6 +4276,11 @@ CK_DLL_QUERY(VideoIO) {
     QUERY->add_arg(QUERY, "string", "source");
     QUERY->add_arg(QUERY, "string", "destination");
     QUERY->add_arg(QUERY, "int", "track");
+    QUERY->add_sfun(QUERY,video_transcode_audio_file,"int","transcodeAudioFile");
+    QUERY->add_arg(QUERY,"string","source");
+    QUERY->add_arg(QUERY,"string","destination");
+    QUERY->add_arg(QUERY,"int","track");
+    QUERY->add_arg(QUERY,"int","kbps");
     QUERY->add_sfun(QUERY, video_transcode_av, "int", "transcodeAV");
     QUERY->add_arg(QUERY, "string", "source");
     QUERY->add_arg(QUERY, "string", "destination");
