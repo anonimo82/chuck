@@ -262,3 +262,25 @@ F03.41 gap recovery: `recursiveComposite(width,height,iterations,matrix,opacity,
 The F03 delivery plan is not a certificate of complete GIMP parity. Existing warpMatrix and warpDisplacement retain their original border 0/1 contract; new mapping APIs support wrap (2). Regression checks exercise rejection, unchanged state and premultiplied wrap sampling. Static manifest audit at base 916d3328: 156 Global groups, 47 raster-prefixed groups, no duplicate Global entries, every group name present in Python registry text; this is not execution evidence. Final group raster-final-consolidation appended to both manifests.
 
 Open limitations: exact GEGL/GIMP effect semantics and format parity; SLIC connectivity and Lab clustering; Waterpixels parity; external LIC vector/noise input; richer distortion variants, morphological metrics and kernels; UV/rendering interoperability; performance and representative visual fixtures. Earlier per-feature limitations remain in force unless specifically superseded. These are not new exclusions. HDR, ICC exclusions and graph exclusion unchanged. No new dependency or renderer. Full native validation required before closing the delivery checkpoint; capability-level certification requires separate evidence and must not be inferred from smoke PASS counts.
+
+### Ordered layer effects
+
+`RasterLayers.configureLayerEffect(layer,effect,gain,offset,opacity,mode)`
+appends a stage when `effect` is -1 and updates the stage at an existing index
+otherwise. The return value is the stage index or -1 on failure. Each stage
+applies a uniform RGB gain in [0,4], a normalized RGB offset in [-1,1], a
+blend mode in [0,14] from `compositeMode`, and an opacity in [0,1]. It preserves
+alpha. Stages run in order before layer image controls and compositing.
+
+Use `enableLayerEffect(layer,effect,enabled)`, `moveLayerEffect(layer,from,to)`
+and `removeLayerEffect(layer,effect)` to edit the stack. All indices are
+zero-based. `maskLayerEffect(layer,effect,values)` takes one normalized
+coverage value per source pixel in row-major order. Pass an empty array to
+clear the effect mask. A duplicated layer has an independent copy of the
+stack. A layer with effects accepts replacement pixels of the same dimensions.
+
+`render` and `renderFit` evaluate the stack whenever they render a leaf.
+`getLayerImage` reads the original layer image. `applyLayerEffects(layer,1)`
+writes the evaluated RGB pixels to the layer and clears its stack. The
+overwrite flag must be 1. Mutations require an unlocked leaf and return 1
+on success and 0 on failure, except for `configureLayerEffect`.
