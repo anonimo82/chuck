@@ -640,6 +640,175 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | KDN-50.03 | [addVideoLensFlare.ck](KDN-50/addVideoLensFlare.ck) |
 | KDN-50.04 | [offsetVideoColorChannels.ck](KDN-50/offsetVideoColorChannels.ck) |
 
+## KDN-51
+
+| Capability | Example |
+| --- | --- |
+| KDN-51.01 | [scaleVideoAroundCenter.ck](KDN-51/scaleVideoAroundCenter.ck) |
+| KDN-51.02 | [rotateVideoAroundCenter.ck](KDN-51/rotateVideoAroundCenter.ck) |
+| KDN-51.03 | [translateVideoWithOffsets.ck](KDN-51/translateVideoWithOffsets.ck) |
+| KDN-51.04 | [reflectVideoHorizontally.ck](KDN-51/reflectVideoHorizontally.ck) |
+| KDN-51.05 | [cropVideoFrame.ck](KDN-51/cropVideoFrame.ck) |
+| KDN-51.06 | [warpVideoPerspective.ck](KDN-51/warpVideoPerspective.ck) |
+
+## KDN-52
+
+| Capability | Example |
+| --- | --- |
+| KDN-52.01 | [waveVideoFrame.ck](KDN-52/waveVideoFrame.ck) |
+| KDN-52.02 | [rippleVideoFrame.ck](KDN-52/rippleVideoFrame.ck) |
+| KDN-52.03 | [deformVideoFrame.ck](KDN-52/deformVideoFrame.ck) |
+| KDN-52.04 | [displaceVideoFramePixels.ck](KDN-52/displaceVideoFramePixels.ck) |
+
+## KDN-53
+
+| Capability | Example |
+| --- | --- |
+| KDN-53.01 | [posterizeVideoFrame.ck](KDN-53/posterizeVideoFrame.ck) |
+| KDN-53.02 | [cartoonVideoFrame.ck](KDN-53/cartoonVideoFrame.ck) |
+| KDN-53.03 | [pixelateVideoFrame.ck](KDN-53/pixelateVideoFrame.ck) |
+| KDN-53.04 | [tintVideoSepia.ck](KDN-53/tintVideoSepia.ck) |
+| KDN-53.05 | [embossVideoFrame.ck](KDN-53/embossVideoFrame.ck) |
+| KDN-53.06 | [detectVideoFrameEdges.ck](KDN-53/detectVideoFrameEdges.ck) |
+
+## KDN-54
+
+| Capability | Example |
+| --- | --- |
+| KDN-54.01 | [trailVideoFrames.ck](KDN-54/trailVideoFrames.ck) |
+| KDN-54.02 | [persistVideoFrames.ck](KDN-54/persistVideoFrames.ck) |
+| KDN-54.03 | [strobeVideoFrames.ck](KDN-54/strobeVideoFrames.ck) |
+| KDN-54.04 | [blendVideoFrameHistory.ck](KDN-54/blendVideoFrameHistory.ck) |
+
+## KDN-55
+
+| Capability | Example |
+| --- | --- |
+| KDN-55.01 | [reconstructVideoScanlines.ck](KDN-55/reconstructVideoScanlines.ck) |
+| KDN-55.02 | [stabilizeVideoTranslation.ck](KDN-55/stabilizeVideoTranslation.ck) |
+| KDN-55.03 | [deflickerVideoFrames.ck](KDN-55/deflickerVideoFrames.ck) |
+
+## KDN-57
+
+| Capability | Example |
+| --- | --- |
+| KDN-57.01 | [keyVideoGreenScreen.ck](KDN-57/keyVideoGreenScreen.ck) |
+
+## KDN-58
+
+| Capability | Example |
+| --- | --- |
+| KDN-58.01 | [keyVideoByLuminance.ck](KDN-58/keyVideoByLuminance.ck) |
+
+## KDN-59
+
+| Capability | Example |
+| --- | --- |
+| KDN-59.01 | [maskVideoWithRectangle.ck](KDN-59/maskVideoWithRectangle.ck) |
+| KDN-59.02 | [maskVideoWithEllipse.ck](KDN-59/maskVideoWithEllipse.ck) |
+| KDN-59.03 | [maskVideoWithPolygon.ck](KDN-59/maskVideoWithPolygon.ck) |
+| KDN-59.04 | [maskVideoWithCustomCoverage.ck](KDN-59/maskVideoWithCustomCoverage.ck) |
+
+## KDN-60
+
+| Capability | Example |
+| --- | --- |
+| KDN-60.01 | [animateVectorVideoMatte.ck](KDN-60/animateVectorVideoMatte.ck) |
+
+## KDN-61
+
+| Capability | Example |
+| --- | --- |
+| KDN-61.01 | [detectVideoRegionMotion.ck](KDN-61/detectVideoRegionMotion.ck) |
+| KDN-61.02 | [trackVideoRegionAcrossFrames.ck](KDN-61/trackVideoRegionAcrossFrames.ck) |
+
+## KDN-63
+
+| Capability | Example |
+| --- | --- |
+| KDN-63.01 | [limitVideoEffectToMask.ck](KDN-63/limitVideoEffectToMask.ck) |
+
+## KDN-64
+
+| Capability | Example |
+| --- | --- |
+| KDN-64.01 | [renderVideoTitleText.ck](KDN-64/renderVideoTitleText.ck) |
+| KDN-64.02 | [positionVideoTitleText.ck](KDN-64/positionVideoTitleText.ck) |
+| KDN-64.03 | [chooseVideoTitleFont.ck](KDN-64/chooseVideoTitleFont.ck) |
+| KDN-64.04 | [formatVideoTitleText.ck](KDN-64/formatVideoTitleText.ck) |
+
+## KDN-65
+
+| Capability | Example |
+| --- | --- |
+| KDN-65.01 | [addVideoTitleShape.ck](KDN-65/addVideoTitleShape.ck) |
+| KDN-65.02 | [addVideoTitleBackground.ck](KDN-65/addVideoTitleBackground.ck) |
+| KDN-65.03 | [gradientVideoTitleGraphic.ck](KDN-65/gradientVideoTitleGraphic.ck) |
+| KDN-65.04 | [strokeVideoTitleGraphic.ck](KDN-65/strokeVideoTitleGraphic.ck) |
+| KDN-65.05 | [shadowVideoTitleGraphic.ck](KDN-65/shadowVideoTitleGraphic.ck) |
+
+## KDN-66
+
+| Capability | Example |
+| --- | --- |
+| KDN-66.01 | [scrollVideoTitleGraphic.ck](KDN-66/scrollVideoTitleGraphic.ck) |
+| KDN-66.02 | [transformVideoTitleOverTime.ck](KDN-66/transformVideoTitleOverTime.ck) |
+| KDN-66.03 | [fadeVideoTitleOverlay.ck](KDN-66/fadeVideoTitleOverlay.ck) |
+| KDN-66.04 | [animateVideoTitleOpacityCurve.ck](KDN-66/animateVideoTitleOpacityCurve.ck) |
+
+## KDN-68
+
+| Capability | Example |
+| --- | --- |
+| KDN-68.01 | [timeVideoCaptionInterval.ck](KDN-68/timeVideoCaptionInterval.ck) |
+| KDN-68.02 | [renderVideoCaptionText.ck](KDN-68/renderVideoCaptionText.ck) |
+| KDN-68.03 | [styleVideoCaptionText.ck](KDN-68/styleVideoCaptionText.ck) |
+| KDN-68.04 | [positionVideoCaptionCue.ck](KDN-68/positionVideoCaptionCue.ck) |
+| KDN-68.05 | [layerVideoCaptionCues.ck](KDN-68/layerVideoCaptionCues.ck) |
+
+## KDN-69
+
+| Capability | Example |
+| --- | --- |
+| KDN-69.01 | [readVideoSrtCaption.ck](KDN-69/readVideoSrtCaption.ck) |
+| KDN-69.02 | [readVideoAssCaption.ck](KDN-69/readVideoAssCaption.ck) |
+| KDN-69.03 | [readVideoVttCaption.ck](KDN-69/readVideoVttCaption.ck) |
+| KDN-69.04 | [extractEmbeddedVideoCaptions.ck](KDN-69/extractEmbeddedVideoCaptions.ck) |
+| KDN-69.05 | [convertVideoCaptionsWithLossReport.ck](KDN-69/convertVideoCaptionsWithLossReport.ck) |
+
+## KDN-74
+
+| Capability | Example |
+| --- | --- |
+| KDN-74.01 | [generateVideoColorBars.ck](KDN-74/generateVideoColorBars.ck) |
+| KDN-74.02 | [generateSeededVideoNoise.ck](KDN-74/generateSeededVideoNoise.ck) |
+| KDN-74.03 | [generateUniformVideoFrame.ck](KDN-74/generateUniformVideoFrame.ck) |
+
+## KDN-75
+
+| Capability | Example |
+| --- | --- |
+| KDN-75.01 | [formatVideoFrameCounter.ck](KDN-75/formatVideoFrameCounter.ck) |
+| KDN-75.02 | [formatVideoCountdown.ck](KDN-75/formatVideoCountdown.ck) |
+| KDN-75.03 | [overlayVideoFrameNumber.ck](KDN-75/overlayVideoFrameNumber.ck) |
+| KDN-75.04 | [formatVideoDropFrameTimecode.ck](KDN-75/formatVideoDropFrameTimecode.ck) |
+
+## KDN-77
+
+| Capability | Example |
+| --- | --- |
+| KDN-77.01 | [setVideoAudioGain.ck](KDN-77/setVideoAudioGain.ck) |
+| KDN-77.02 | [normalizeVideoAudio.ck](KDN-77/normalizeVideoAudio.ck) |
+| KDN-77.03 | [fadeVideoAudio.ck](KDN-77/fadeVideoAudio.ck) |
+
+## KDN-78
+
+| Capability | Example |
+| --- | --- |
+| KDN-78.01 | [compressVideoAudio.ck](KDN-78/compressVideoAudio.ck) |
+| KDN-78.02 | [limitVideoAudio.ck](KDN-78/limitVideoAudio.ck) |
+| KDN-78.03 | [gateVideoAudio.ck](KDN-78/gateVideoAudio.ck) |
+
 ## KDN-85
 
 | Capability | Example |
