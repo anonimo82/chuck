@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <circle cx="8" cy="8" r="7" fill="#ffcc33"/>
+  <circle cx="5" cy="6" r="1" fill="#202020"/>
+  <circle cx="11" cy="6" r="1" fill="#202020"/>
+  <path d="M 4 9 Q 8 14 12 9 Z" fill="#202020"/>
+</svg>

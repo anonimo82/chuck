@@ -1161,6 +1161,55 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | --- | --- |
 | AUD-67.03 | [recoverWaveFromBackup.ck](AUD-67/recoverWaveFromBackup.ck) |
 
+## GIM-01
+
+| Capability | Example |
+| --- | --- |
+| GIM-01.01 | [createRasterCanvas.ck](GIM-01/createRasterCanvas.ck) |
+| GIM-01.02 | [duplicateRasterCanvas.ck](GIM-01/duplicateRasterCanvas.ck) |
+| GIM-01.03 | [clearRasterCanvas.ck](GIM-01/clearRasterCanvas.ck) |
+| GIM-01.04 | [readRasterCanvasDimensions.ck](GIM-01/readRasterCanvasDimensions.ck) |
+| GIM-01.05 | [resizeRasterCanvas.ck](GIM-01/resizeRasterCanvas.ck) |
+| GIM-01.06 | [resampleRasterPixels.ck](GIM-01/resampleRasterPixels.ck) |
+| GIM-01.07 | [cropRasterRectangle.ck](GIM-01/cropRasterRectangle.ck) |
+| GIM-01.08 | [trimRasterTransparentBorder.ck](GIM-01/trimRasterTransparentBorder.ck) |
+| GIM-01.11 | [makeRasterThumbnail.ck](GIM-01/makeRasterThumbnail.ck) |
+| GIM-01.12 | [fitRasterCanvasToLayers.ck](GIM-01/fitRasterCanvasToLayers.ck) |
+
+## GIM-02
+
+| Capability | Example |
+| --- | --- |
+| GIM-02.01 | [addRasterLayer.ck](GIM-02/addRasterLayer.ck) |
+| GIM-02.02 | [removeRasterLayer.ck](GIM-02/removeRasterLayer.ck) |
+| GIM-02.03 | [duplicateRasterLayer.ck](GIM-02/duplicateRasterLayer.ck) |
+| GIM-02.04 | [renameRasterLayer.ck](GIM-02/renameRasterLayer.ck) |
+| GIM-02.05 | [reorderRasterLayers.ck](GIM-02/reorderRasterLayers.ck) |
+| GIM-02.06 | [hideRasterLayer.ck](GIM-02/hideRasterLayer.ck) |
+| GIM-02.07 | [lockRasterLayer.ck](GIM-02/lockRasterLayer.ck) |
+| GIM-02.08 | [positionRasterLayer.ck](GIM-02/positionRasterLayer.ck) |
+| GIM-02.09 | [groupRasterLayers.ck](GIM-02/groupRasterLayers.ck) |
+| GIM-02.10 | [nestRasterLayerGroups.ck](GIM-02/nestRasterLayerGroups.ck) |
+| GIM-02.11 | [mergeRasterLayerGroup.ck](GIM-02/mergeRasterLayerGroup.ck) |
+| GIM-02.12 | [mergeVisibleRasterLayers.ck](GIM-02/mergeVisibleRasterLayers.ck) |
+| GIM-02.13 | [flattenRasterLayerStack.ck](GIM-02/flattenRasterLayerStack.ck) |
+
+## GIM-03
+
+| Capability | Example |
+| --- | --- |
+| GIM-03.01 | [compositeRasterSourceOver.ck](GIM-03/compositeRasterSourceOver.ck) |
+| GIM-03.02 | [setRasterLayerOpacity.ck](GIM-03/setRasterLayerOpacity.ck) |
+| GIM-03.03 | [dissolveRasterPixelsWithSeed.ck](GIM-03/dissolveRasterPixelsWithSeed.ck) |
+| GIM-03.04 | [blendRasterMultiply.ck](GIM-03/blendRasterMultiply.ck) |
+| GIM-03.05 | [blendRasterScreen.ck](GIM-03/blendRasterScreen.ck) |
+| GIM-03.06 | [blendRasterOverlay.ck](GIM-03/blendRasterOverlay.ck) |
+| GIM-03.07 | [blendRasterSoftLight.ck](GIM-03/blendRasterSoftLight.ck) |
+| GIM-03.08 | [blendRasterHardLight.ck](GIM-03/blendRasterHardLight.ck) |
+| GIM-03.09 | [blendRasterDifference.ck](GIM-03/blendRasterDifference.ck) |
+| GIM-03.10 | [blendRasterAddition.ck](GIM-03/blendRasterAddition.ck) |
+| GIM-03.11 | [blendRasterSubtraction.ck](GIM-03/blendRasterSubtraction.ck) |
+
 ## GIM-30
 
 | Capability | Example |
@@ -1484,6 +1533,54 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GLX-22.04 | [vectorizeIndividualPixels.ck](GLX-22/vectorizeIndividualPixels.ck) |
 | GLX-22.05 | [detectVectorTracePalette.ck](GLX-22/detectVectorTracePalette.ck) |
 | GLX-22.06 | [countVectorTraceColors.ck](GLX-22/countVectorTraceColors.ck) |
+| GLX-22.07 | [editVectorTracePalette.ck](GLX-22/editVectorTracePalette.ck) |
+| GLX-22.08 | [sortVectorTraceColors.ck](GLX-22/sortVectorTraceColors.ck) |
+| GLX-22.09 | [setVectorTraceColorTolerance.ck](GLX-22/setVectorTraceColorTolerance.ck) |
+| GLX-22.10 | [expandVectorTraceContour.ck](GLX-22/expandVectorTraceContour.ck) |
+| GLX-22.11 | [colorVectorAlphaTrace.ck](GLX-22/colorVectorAlphaTrace.ck) |
+| GLX-22.12 | [invertVectorTraceAlpha.ck](GLX-22/invertVectorTraceAlpha.ck) |
+| GLX-22.13 | [thresholdVectorTraceAlpha.ck](GLX-22/thresholdVectorTraceAlpha.ck) |
+| GLX-22.14 | [smoothVectorTraceCorners.ck](GLX-22/smoothVectorTraceCorners.ck) |
+| GLX-22.15 | [filterSmallVectorTraceAreas.ck](GLX-22/filterSmallVectorTraceAreas.ck) |
+
+## GLX-23
+
+| Capability | Example |
+| --- | --- |
+| GLX-23.01 | [registerVectorSharedColor.ck](GLX-23/registerVectorSharedColor.ck) |
+| GLX-23.02 | [linkVectorObjectsToColor.ck](GLX-23/linkVectorObjectsToColor.ck) |
+| GLX-23.03 | [unlinkVectorObjectColor.ck](GLX-23/unlinkVectorObjectColor.ck) |
+| GLX-23.04 | [updateVectorSharedColor.ck](GLX-23/updateVectorSharedColor.ck) |
+| GLX-23.05 | [collectVectorDocumentPalette.ck](GLX-23/collectVectorDocumentPalette.ck) |
+| GLX-23.06 | [importVectorColorPalette.ck](GLX-23/importVectorColorPalette.ck) |
+| GLX-23.07 | [exportVectorColorPalette.ck](GLX-23/exportVectorColorPalette.ck) |
+| GLX-23.08 | [shareVectorGradient.ck](GLX-23/shareVectorGradient.ck) |
+| GLX-23.09 | [replaceVectorSharedFont.ck](GLX-23/replaceVectorSharedFont.ck) |
+| GLX-23.10 | [shareVectorImageResource.ck](GLX-23/shareVectorImageResource.ck) |
+| GLX-23.11 | [shareVectorCompositionResource.ck](GLX-23/shareVectorCompositionResource.ck) |
+| GLX-23.12 | [importLocalVectorEmoji.ck](GLX-23/importLocalVectorEmoji.ck) |
+
+## GLX-24
+
+| Capability | Example |
+| --- | --- |
+| GLX-24.01 | [alignVectorObjectsToCanvas.ck](GLX-24/alignVectorObjectsToCanvas.ck) |
+| GLX-24.02 | [alignVectorObjectsToSelectionBounds.ck](GLX-24/alignVectorObjectsToSelectionBounds.ck) |
+| GLX-24.03 | [alignVectorHorizontalEdges.ck](GLX-24/alignVectorHorizontalEdges.ck) |
+| GLX-24.04 | [alignVectorVerticalEdges.ck](GLX-24/alignVectorVerticalEdges.ck) |
+| GLX-24.05 | [distributeVectorObjectsHorizontally.ck](GLX-24/distributeVectorObjectsHorizontally.ck) |
+| GLX-24.06 | [distributeVectorObjectsVertically.ck](GLX-24/distributeVectorObjectsVertically.ck) |
+| GLX-24.07 | [shiftVectorSelectionTogether.ck](GLX-24/shiftVectorSelectionTogether.ck) |
+
+## GLX-25
+
+| Capability | Example |
+| --- | --- |
+| GLX-25.01 | [renderVectorStillFrame.ck](GLX-25/renderVectorStillFrame.ck) |
+| GLX-25.02 | [renderVectorAtChosenTime.ck](GLX-25/renderVectorAtChosenTime.ck) |
+| GLX-25.03 | [renderVectorAnimationFrames.ck](GLX-25/renderVectorAnimationFrames.ck) |
+| GLX-25.04 | [renderVectorAtOutputResolution.ck](GLX-25/renderVectorAtOutputResolution.ck) |
+| GLX-25.05 | [renderSelectedVectorObjects.ck](GLX-25/renderSelectedVectorObjects.ck) |
 
 ## GLX-26
 
@@ -1509,6 +1606,14 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GLX-27.01 | [checkVectorExportCompatibility.ck](GLX-27/checkVectorExportCompatibility.ck) |
 | GLX-27.02 | [checkVectorFormatRestrictions.ck](GLX-27/checkVectorFormatRestrictions.ck) |
 | GLX-27.03 | [reportVectorExportDiagnostic.ck](GLX-27/reportVectorExportDiagnostic.ck) |
+
+## GLX-29
+
+| Capability | Example |
+| --- | --- |
+| GLX-29.01 | [generateVectorShapesProgrammatically.ck](GLX-29/generateVectorShapesProgrammatically.ck) |
+| GLX-29.02 | [processVectorDocumentsInBatch.ck](GLX-29/processVectorDocumentsInBatch.ck) |
+| GLX-29.03 | [useVectorPixelsInRasterPipeline.ck](GLX-29/useVectorPixelsInRasterPipeline.ck) |
 
 ## KDN-01
 
