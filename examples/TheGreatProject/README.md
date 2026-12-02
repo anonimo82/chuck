@@ -1,6 +1,6 @@
 # The Great Project examples
 
-Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and video, and effect-chain phases.
+Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and video, and effect-chain phases, plus audio and MIDI session examples.
 
 Build the optional multimedia chugins using the [multimedia build guide](../../tools/multimedia/README.md). Run examples from the repository root with the installed chugin directory on the auto-load path. The Windows build uses the following path.
 
@@ -11,6 +11,107 @@ Capture examples use synthetic inputs and can run without physical audio, video 
     chuck --silent --chugin-path-auto-load:build/multimedia-windows/install/chugins examples/TheGreatProject/AUD-60/roundTripWav.ck:build/example.wav
 
 Image file examples use the installed ImageMagick coders. The Windows build script reports the coder directory under ImageMagick coders. In a separate shell, set MAGICK_CODER_MODULE_PATH to that directory, set MAGICK_HOME to the MSYS2 UCRT64 directory, and include its bin directory on PATH.
+
+## ARD-01
+
+| Capability | Example |
+| --- | --- |
+| ARD-01.01 | [createMediaTimelineSession.ck](ARD-01/createMediaTimelineSession.ck) |
+| ARD-01.04 | [copyMediaTimelineSession.ck](ARD-01/copyMediaTimelineSession.ck) |
+
+## ARD-02
+
+| Capability | Example |
+| --- | --- |
+| ARD-02.01 | [configureMediaSessionSampleRate.ck](ARD-02/configureMediaSessionSampleRate.ck) |
+| ARD-02.02 | [configureMediaSessionChannels.ck](ARD-02/configureMediaSessionChannels.ck) |
+| ARD-02.03 | [configureMediaSessionTempo.ck](ARD-02/configureMediaSessionTempo.ck) |
+
+## ARD-03
+
+| Capability | Example |
+| --- | --- |
+| ARD-03.01 | [snapshotMediaSession.ck](ARD-03/snapshotMediaSession.ck) |
+| ARD-03.02 | [restoreMediaSessionSnapshot.ck](ARD-03/restoreMediaSessionSnapshot.ck) |
+
+## ARD-05
+
+| Capability | Example |
+| --- | --- |
+| ARD-05.01 | [registerMediaSessionAudioSource.ck](ARD-05/registerMediaSessionAudioSource.ck) |
+| ARD-05.02 | [registerMediaSessionMidiSource.ck](ARD-05/registerMediaSessionMidiSource.ck) |
+| ARD-05.03 | [referenceMediaSessionSource.ck](ARD-05/referenceMediaSessionSource.ck) |
+| ARD-05.04 | [linkRegionsToSharedAudioSource.ck](ARD-05/linkRegionsToSharedAudioSource.ck) |
+
+## ARD-08
+
+| Capability | Example |
+| --- | --- |
+| ARD-08.01 | [addMediaAudioTrack.ck](ARD-08/addMediaAudioTrack.ck) |
+| ARD-08.02 | [addMediaMidiTrack.ck](ARD-08/addMediaMidiTrack.ck) |
+| ARD-08.03 | [addMediaMonoTrack.ck](ARD-08/addMediaMonoTrack.ck) |
+| ARD-08.04 | [addMediaStereoTrack.ck](ARD-08/addMediaStereoTrack.ck) |
+| ARD-08.05 | [addMediaMultichannelTrack.ck](ARD-08/addMediaMultichannelTrack.ck) |
+
+## ARD-09
+
+| Capability | Example |
+| --- | --- |
+| ARD-09.01 | [placeMediaAudioRegion.ck](ARD-09/placeMediaAudioRegion.ck) |
+| ARD-09.02 | [placeMediaMidiRegion.ck](ARD-09/placeMediaMidiRegion.ck) |
+| ARD-09.03 | [setMediaRegionDuration.ck](ARD-09/setMediaRegionDuration.ck) |
+| ARD-09.04 | [positionMediaRegion.ck](ARD-09/positionMediaRegion.ck) |
+
+## ARD-10
+
+| Capability | Example |
+| --- | --- |
+| ARD-10.01 | [editAlternateMediaPlaylist.ck](ARD-10/editAlternateMediaPlaylist.ck) |
+| ARD-10.02 | [copyMediaPlaylist.ck](ARD-10/copyMediaPlaylist.ck) |
+| ARD-10.03 | [switchMediaPlaylists.ck](ARD-10/switchMediaPlaylists.ck) |
+
+## ARD-11
+
+| Capability | Example |
+| --- | --- |
+| ARD-11.01 | [splitMediaRegion.ck](ARD-11/splitMediaRegion.ck) |
+| ARD-11.02 | [trimMediaRegion.ck](ARD-11/trimMediaRegion.ck) |
+| ARD-11.03 | [concatenateMediaRegions.ck](ARD-11/concatenateMediaRegions.ck) |
+| ARD-11.04 | [deleteMediaRegion.ck](ARD-11/deleteMediaRegion.ck) |
+| ARD-11.05 | [insertMediaRegion.ck](ARD-11/insertMediaRegion.ck) |
+
+## ARD-12
+
+| Capability | Example |
+| --- | --- |
+| ARD-12.01 | [rippleDeleteMediaInterval.ck](ARD-12/rippleDeleteMediaInterval.ck) |
+
+## ARD-13
+
+| Capability | Example |
+| --- | --- |
+| ARD-13.01 | [overlapMediaRegions.ck](ARD-13/overlapMediaRegions.ck) |
+| ARD-13.02 | [mixOverlappingMediaRegions.ck](ARD-13/mixOverlappingMediaRegions.ck) |
+| ARD-13.03 | [prioritizeMediaRegion.ck](ARD-13/prioritizeMediaRegion.ck) |
+| ARD-13.04 | [setMediaRegionOpacity.ck](ARD-13/setMediaRegionOpacity.ck) |
+
+## ARD-14
+
+| Capability | Example |
+| --- | --- |
+| ARD-14.01 | [setMediaRegionGain.ck](ARD-14/setMediaRegionGain.ck) |
+| ARD-14.02 | [automateMediaRegionEnvelope.ck](ARD-14/automateMediaRegionEnvelope.ck) |
+| ARD-14.03 | [fadeMediaRegionIn.ck](ARD-14/fadeMediaRegionIn.ck) |
+| ARD-14.04 | [reverseMediaRegion.ck](ARD-14/reverseMediaRegion.ck) |
+| ARD-14.05 | [changeMediaRegionTempo.ck](ARD-14/changeMediaRegionTempo.ck) |
+| ARD-14.06 | [changeMediaRegionPitch.ck](ARD-14/changeMediaRegionPitch.ck) |
+
+## ARD-15
+
+| Capability | Example |
+| --- | --- |
+| ARD-15.01 | [groupMediaRegions.ck](ARD-15/groupMediaRegions.ck) |
+| ARD-15.02 | [ungroupMediaRegions.ck](ARD-15/ungroupMediaRegions.ck) |
 
 ## ARD-16
 
@@ -55,6 +156,91 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | ARD-21.01 | [monitorDryInput.ck](ARD-21/monitorDryInput.ck) |
 | ARD-21.02 | [monitorRecordedTake.ck](ARD-21/monitorRecordedTake.ck) |
 | ARD-21.03 | [monitorProcessedInput.ck](ARD-21/monitorProcessedInput.ck) |
+
+## ARD-22
+
+| Capability | Example |
+| --- | --- |
+| ARD-22.01 | [captureRawMixerInput.ck](ARD-22/captureRawMixerInput.ck) |
+| ARD-22.02 | [captureProcessedMixerInput.ck](ARD-22/captureProcessedMixerInput.ck) |
+
+## ARD-23
+
+| Capability | Example |
+| --- | --- |
+| ARD-23.01 | [patchSoftwareMidiPort.ck](ARD-23/patchSoftwareMidiPort.ck) |
+| ARD-23.02 | [repatchMixerConnection.ck](ARD-23/repatchMixerConnection.ck) |
+| ARD-23.03 | [routeHostAudioThroughMixer.ck](ARD-23/routeHostAudioThroughMixer.ck) |
+
+## ARD-24
+
+| Capability | Example |
+| --- | --- |
+| ARD-24.01 | [routeMixerAuxiliaryBus.ck](ARD-24/routeMixerAuxiliaryBus.ck) |
+| ARD-24.02 | [routeMixerSubgroupBus.ck](ARD-24/routeMixerSubgroupBus.ck) |
+| ARD-24.03 | [routeMixerMasterBus.ck](ARD-24/routeMixerMasterBus.ck) |
+| ARD-24.04 | [routeMixerMonitorBus.ck](ARD-24/routeMixerMonitorBus.ck) |
+
+## ARD-25
+
+| Capability | Example |
+| --- | --- |
+| ARD-25.01 | [routeOneMixerSourceToOneBus.ck](ARD-25/routeOneMixerSourceToOneBus.ck) |
+| ARD-25.02 | [fanOutMixerSource.ck](ARD-25/fanOutMixerSource.ck) |
+| ARD-25.03 | [sumManyMixerSources.ck](ARD-25/sumManyMixerSources.ck) |
+| ARD-25.04 | [routeManyMixerSourcesToManyBuses.ck](ARD-25/routeManyMixerSourcesToManyBuses.ck) |
+
+## ARD-26
+
+| Capability | Example |
+| --- | --- |
+| ARD-26.01 | [sendMixerSignalPreFader.ck](ARD-26/sendMixerSignalPreFader.ck) |
+| ARD-26.02 | [sendMixerSignalPostFader.ck](ARD-26/sendMixerSignalPostFader.ck) |
+| ARD-26.03 | [returnMixerAuxToMaster.ck](ARD-26/returnMixerAuxToMaster.ck) |
+| ARD-26.04 | [routeParallelMixerPaths.ck](ARD-26/routeParallelMixerPaths.ck) |
+
+## ARD-27
+
+| Capability | Example |
+| --- | --- |
+| ARD-27.01 | [changeMixerGroupGain.ck](ARD-27/changeMixerGroupGain.ck) |
+| ARD-27.02 | [muteMixerGroup.ck](ARD-27/muteMixerGroup.ck) |
+| ARD-27.03 | [soloMixerGroup.ck](ARD-27/soloMixerGroup.ck) |
+| ARD-27.04 | [armMixerGroup.ck](ARD-27/armMixerGroup.ck) |
+
+## ARD-28
+
+| Capability | Example |
+| --- | --- |
+| ARD-28.01 | [multiplyMixerFaderByVca.ck](ARD-28/multiplyMixerFaderByVca.ck) |
+
+## ARD-29
+
+| Capability | Example |
+| --- | --- |
+| ARD-29.01 | [panMonoMixerTrack.ck](ARD-29/panMonoMixerTrack.ck) |
+| ARD-29.02 | [balanceStereoMixerTrack.ck](ARD-29/balanceStereoMixerTrack.ck) |
+| ARD-29.03 | [positionMixerTrackInStereo.ck](ARD-29/positionMixerTrackInStereo.ck) |
+| ARD-29.04 | [setMixerStereoWidth.ck](ARD-29/setMixerStereoWidth.ck) |
+
+## ARD-30
+
+| Capability | Example |
+| --- | --- |
+| ARD-30.01 | [buildIndependentMixerOutputs.ck](ARD-30/buildIndependentMixerOutputs.ck) |
+| ARD-30.02 | [buildPreFaderFoldbackMix.ck](ARD-30/buildPreFaderFoldbackMix.ck) |
+| ARD-30.03 | [listenToMixerAfterFader.ck](ARD-30/listenToMixerAfterFader.ck) |
+| ARD-30.04 | [listenToMixerBeforeFader.ck](ARD-30/listenToMixerBeforeFader.ck) |
+| ARD-30.05 | [isolateMixerTrackForListening.ck](ARD-30/isolateMixerTrackForListening.ck) |
+
+## ARD-31
+
+| Capability | Example |
+| --- | --- |
+| ARD-31.01 | [insertMixerAutomationPoints.ck](ARD-31/insertMixerAutomationPoints.ck) |
+| ARD-31.02 | [removeMixerAutomationPoint.ck](ARD-31/removeMixerAutomationPoint.ck) |
+| ARD-31.03 | [editMixerAutomationValue.ck](ARD-31/editMixerAutomationValue.ck) |
+| ARD-31.04 | [reorderMixerAutomationPoints.ck](ARD-31/reorderMixerAutomationPoints.ck) |
 
 ## ARD-72
 
