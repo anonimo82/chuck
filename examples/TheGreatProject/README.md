@@ -958,11 +958,116 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | AUD-42.03 | [feedBackWaveDelay.ck](AUD-42/feedBackWaveDelay.ck) |
 | AUD-42.04 | [repeatWaveImpulseRhythmically.ck](AUD-42/repeatWaveImpulseRhythmically.ck) |
 
+## AUD-43
+
+| Capability | Example |
+| --- | --- |
+| AUD-43.01 | [renderWaveReverb.ck](AUD-43/renderWaveReverb.ck) |
+| AUD-43.02 | [setWaveReverbPreDelay.ck](AUD-43/setWaveReverbPreDelay.ck) |
+| AUD-43.03 | [setWaveReverbDecay.ck](AUD-43/setWaveReverbDecay.ck) |
+| AUD-43.04 | [dampWaveReverb.ck](AUD-43/dampWaveReverb.ck) |
+| AUD-43.05 | [mixDryAndWetWaveReverb.ck](AUD-43/mixDryAndWetWaveReverb.ck) |
+
+## AUD-44
+
+| Capability | Example |
+| --- | --- |
+| AUD-44.01 | [clipWavePeaks.ck](AUD-44/clipWavePeaks.ck) |
+| AUD-44.02 | [saturateWaveSoftly.ck](AUD-44/saturateWaveSoftly.ck) |
+| AUD-44.03 | [shapeWaveWithCubicCurve.ck](AUD-44/shapeWaveWithCubicCurve.ck) |
+| AUD-44.04 | [generateWaveHarmonics.ck](AUD-44/generateWaveHarmonics.ck) |
+
+## AUD-45
+
+| Capability | Example |
+| --- | --- |
+| AUD-45.01 | [applyWavePhaser.ck](AUD-45/applyWavePhaser.ck) |
+| AUD-45.02 | [applyWaveWah.ck](AUD-45/applyWaveWah.ck) |
+| AUD-45.03 | [renderWaveVocoder.ck](AUD-45/renderWaveVocoder.ck) |
+| AUD-45.04 | [applyWaveTremolo.ck](AUD-45/applyWaveTremolo.ck) |
+
+## AUD-46
+
+| Capability | Example |
+| --- | --- |
+| AUD-46.01 | [measureWaveMinimum.ck](AUD-46/measureWaveMinimum.ck) |
+| AUD-46.02 | [measureWaveMaximum.ck](AUD-46/measureWaveMaximum.ck) |
+| AUD-46.03 | [measureWaveAbsolutePeak.ck](AUD-46/measureWaveAbsolutePeak.ck) |
+| AUD-46.04 | [measureWaveMean.ck](AUD-46/measureWaveMean.ck) |
+| AUD-46.05 | [measureWaveIntervalRms.ck](AUD-46/measureWaveIntervalRms.ck) |
+| AUD-46.06 | [measureWaveDcOffset.ck](AUD-46/measureWaveDcOffset.ck) |
+
+## AUD-47
+
+| Capability | Example |
+| --- | --- |
+| AUD-47.01 | [findWaveFrequencyWithFft.ck](AUD-47/findWaveFrequencyWithFft.ck) |
+| AUD-47.02 | [measureWaveSpectrumAmplitude.ck](AUD-47/measureWaveSpectrumAmplitude.ck) |
+| AUD-47.03 | [measureWaveSpectrumPower.ck](AUD-47/measureWaveSpectrumPower.ck) |
+| AUD-47.04 | [measureWaveAutocorrelation.ck](AUD-47/measureWaveAutocorrelation.ck) |
+| AUD-47.05 | [computeWaveRealCepstrum.ck](AUD-47/computeWaveRealCepstrum.ck) |
+
+## AUD-48
+
+| Capability | Example |
+| --- | --- |
+| AUD-48.01 | [detectWaveAttacks.ck](AUD-48/detectWaveAttacks.ck) |
+| AUD-48.02 | [estimateWaveBeatGrid.ck](AUD-48/estimateWaveBeatGrid.ck) |
+| AUD-48.03 | [listWaveRhythmEvents.ck](AUD-48/listWaveRhythmEvents.ck) |
+
+## AUD-49
+
+| Capability | Example |
+| --- | --- |
+| AUD-49.01 | [segmentWaveByActivity.ck](AUD-49/segmentWaveByActivity.ck) |
+| AUD-49.02 | [findWaveSilentRegions.ck](AUD-49/findWaveSilentRegions.ck) |
+| AUD-49.03 | [findWaveActiveRegions.ck](AUD-49/findWaveActiveRegions.ck) |
+
+## AUD-50
+
+| Capability | Example |
+| --- | --- |
+| AUD-50.02 | [measureWaveVoiceToNoiseContrast.ck](AUD-50/measureWaveVoiceToNoiseContrast.ck) |
+
+## AUD-51
+
+| Capability | Example |
+| --- | --- |
+| AUD-51.01 | [exportWaveSamplesTsv.ck](AUD-51/exportWaveSamplesTsv.ck) |
+| AUD-51.02 | [exportWaveMarkersTsv.ck](AUD-51/exportWaveMarkersTsv.ck) |
+| AUD-51.03 | [exportWaveIntervalsTsv.ck](AUD-51/exportWaveIntervalsTsv.ck) |
+| AUD-51.04 | [exportWaveNumericResultsTsv.ck](AUD-51/exportWaveNumericResultsTsv.ck) |
+
+## AUD-52
+
+| Capability | Example |
+| --- | --- |
+| AUD-52.01 | [mapWaveTimeAndFrequency.ck](AUD-52/mapWaveTimeAndFrequency.ck) |
+| AUD-52.02 | [compareWaveSpectralWindows.ck](AUD-52/compareWaveSpectralWindows.ck) |
+| AUD-52.03 | [mapWaveSpectrumOnLinearAxis.ck](AUD-52/mapWaveSpectrumOnLinearAxis.ck) |
+| AUD-52.04 | [mapWaveSpectrumOnLogAxis.ck](AUD-52/mapWaveSpectrumOnLogAxis.ck) |
+
+## AUD-53
+
+| Capability | Example |
+| --- | --- |
+| AUD-53.01 | [editWaveTimeFrequencyRectangle.ck](AUD-53/editWaveTimeFrequencyRectangle.ck) |
+
+## AUD-54
+
+| Capability | Example |
+| --- | --- |
+| AUD-54.01 | [deleteWaveSpectralRegion.ck](AUD-54/deleteWaveSpectralRegion.ck) |
+| AUD-54.02 | [attenuateWaveSpectralRegion.ck](AUD-54/attenuateWaveSpectralRegion.ck) |
+| AUD-54.03 | [amplifyWaveSpectralRegion.ck](AUD-54/amplifyWaveSpectralRegion.ck) |
+| AUD-54.04 | [filterWaveSpectralRegions.ck](AUD-54/filterWaveSpectralRegions.ck) |
+
 ## AUD-55
 
 | Capability | Example |
 | --- | --- |
 | AUD-55.01 | [resynthesizeAudio.ck](AUD-55/resynthesizeAudio.ck) |
+| AUD-55.02 | [chooseWaveResynthesisWindow.ck](AUD-55/chooseWaveResynthesisWindow.ck) |
 | AUD-55.03 | [changeSpectralOverlap.ck](AUD-55/changeSpectralOverlap.ck) |
 
 ## AUD-56
@@ -987,6 +1092,8 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | Capability | Example |
 | --- | --- |
 | AUD-58.01 | [playAudioInterval.ck](AUD-58/playAudioInterval.ck) |
+| AUD-58.02 | [loopWavePlayback.ck](AUD-58/loopWavePlayback.ck) |
+| AUD-58.03 | [setWavePlaybackSpeed.ck](AUD-58/setWavePlaybackSpeed.ck) |
 | AUD-58.04 | [soloAudioChannel.ck](AUD-58/soloAudioChannel.ck) |
 
 ## AUD-59
@@ -1034,6 +1141,7 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | Capability | Example |
 | --- | --- |
 | AUD-63.01 | [export24BitPcm.ck](AUD-63/export24BitPcm.ck) |
+| AUD-63.02 | [exportWaveAtSelectedSampleRate.ck](AUD-63/exportWaveAtSelectedSampleRate.ck) |
 | AUD-63.03 | [ditherPcmExport.ck](AUD-63/ditherPcmExport.ck) |
 | AUD-63.04 | [exportAudioRanges.ck](AUD-63/exportAudioRanges.ck) |
 | AUD-63.05 | [exportAudioSelection.ck](AUD-63/exportAudioSelection.ck) |
@@ -1046,6 +1154,12 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | AUD-64.02 | [chainAudioEffects.ck](AUD-64/chainAudioEffects.ck) |
 | AUD-64.03 | [bypassAudioEffect.ck](AUD-64/bypassAudioEffect.ck) |
 | AUD-64.04 | [reorderAudioEffects.ck](AUD-64/reorderAudioEffects.ck) |
+
+## AUD-67
+
+| Capability | Example |
+| --- | --- |
+| AUD-67.03 | [recoverWaveFromBackup.ck](AUD-67/recoverWaveFromBackup.ck) |
 
 ## GIM-30
 
@@ -1099,6 +1213,42 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GIM-32.10 | [setRasterEffectOpacity.ck](GIM-32/setRasterEffectOpacity.ck) |
 | GIM-32.11 | [blendRasterEffect.ck](GIM-32/blendRasterEffect.ck) |
 | GIM-32.12 | [maskRasterEffect.ck](GIM-32/maskRasterEffect.ck) |
+
+## GLX-01
+
+| Capability | Example |
+| --- | --- |
+| GLX-01.01 | [createVectorDocument.ck](GLX-01/createVectorDocument.ck) |
+| GLX-01.02 | [duplicateVectorDocument.ck](GLX-01/duplicateVectorDocument.ck) |
+| GLX-01.03 | [setInitialVectorDimensions.ck](GLX-01/setInitialVectorDimensions.ck) |
+| GLX-01.04 | [resizeVectorCanvas.ck](GLX-01/resizeVectorCanvas.ck) |
+| GLX-01.05 | [resizeVectorContent.ck](GLX-01/resizeVectorContent.ck) |
+| GLX-01.06 | [setVectorFrameRate.ck](GLX-01/setVectorFrameRate.ck) |
+| GLX-01.07 | [setVectorDuration.ck](GLX-01/setVectorDuration.ck) |
+| GLX-01.08 | [readVectorMetadata.ck](GLX-01/readVectorMetadata.ck) |
+| GLX-01.09 | [writeVectorMetadata.ck](GLX-01/writeVectorMetadata.ck) |
+
+## GLX-02
+
+| Capability | Example |
+| --- | --- |
+| GLX-02.01 | [drawVectorRectangle.ck](GLX-02/drawVectorRectangle.ck) |
+| GLX-02.02 | [drawVectorRoundedRectangle.ck](GLX-02/drawVectorRoundedRectangle.ck) |
+| GLX-02.03 | [drawVectorCircle.ck](GLX-02/drawVectorCircle.ck) |
+| GLX-02.04 | [drawVectorEllipse.ck](GLX-02/drawVectorEllipse.ck) |
+| GLX-02.05 | [drawVectorRegularPolygon.ck](GLX-02/drawVectorRegularPolygon.ck) |
+| GLX-02.06 | [drawVectorStar.ck](GLX-02/drawVectorStar.ck) |
+| GLX-02.07 | [setVectorStarRadii.ck](GLX-02/setVectorStarRadii.ck) |
+| GLX-02.08 | [setVectorPolygonVertexCount.ck](GLX-02/setVectorPolygonVertexCount.ck) |
+
+## GLX-03
+
+| Capability | Example |
+| --- | --- |
+| GLX-03.01 | [drawOpenVectorPath.ck](GLX-03/drawOpenVectorPath.ck) |
+| GLX-03.02 | [drawClosedVectorPath.ck](GLX-03/drawClosedVectorPath.ck) |
+| GLX-03.03 | [addVectorLineSegment.ck](GLX-03/addVectorLineSegment.ck) |
+| GLX-03.04 | [addVectorBezierSegment.ck](GLX-03/addVectorBezierSegment.ck) |
 
 ## GLX-26
 
