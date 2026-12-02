@@ -639,6 +639,24 @@ CK_DLL_MFUN(folio_pdf_options) {
         if(f&&p) RETURN->v_int=saveFolioPdf(*f,path,*p);
     } catch(...) {}
 }
+CK_DLL_MFUN(folio_validate) {
+    auto *f=folio(SELF,API);
+    RETURN->v_int=0;
+    if(!f||f->pages.empty()) return;
+    try {
+        for(size_t i=0;i<f->pages.size();++i) {
+            for(bool print:{false,true}) {
+                SurfacePtr surface(cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,nullptr),
+                                   cairo_surface_destroy);
+                std::unique_ptr<cairo_t,decltype(&cairo_destroy)> cr(cairo_create(surface.get()),cairo_destroy);
+                if(cairo_status(cr.get())!=CAIRO_STATUS_SUCCESS||
+                   !drawFolioPage(cr.get(),f->pages[i],i,f->pages.size(),print)||
+                   cairo_surface_status(surface.get())!=CAIRO_STATUS_SUCCESS) return;
+            }
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
 CK_DLL_MFUN(folio_save) {
     RETURN->v_int=0;
     try {
@@ -784,6 +802,7 @@ static bool registerFolio(Chuck_DL_Query *QUERY) {
     QUERY->add_arg(QUERY,"TextPdfOptions","options");
     QUERY->add_mfun(QUERY,folio_pdf,"int","savePDF");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,folio_validate,"int","validate");
     QUERY->add_mfun(QUERY,folio_save,"int","saveNative");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,folio_load,"int","loadNative");
