@@ -1304,6 +1304,101 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GIM-08.08 | [scaleRasterAxesIndependently.ck](GIM-08/scaleRasterAxesIndependently.ck) |
 | GIM-08.09 | [shearRasterPixels.ck](GIM-08/shearRasterPixels.ck) |
 | GIM-08.10 | [applyRasterAffineTransform.ck](GIM-08/applyRasterAffineTransform.ck) |
+| GIM-08.11 | [warpRasterPerspective.ck](GIM-08/warpRasterPerspective.ck) |
+| GIM-08.12 | [project3dPointsOntoRaster.ck](GIM-08/project3dPointsOntoRaster.ck) |
+| GIM-08.13 | [interpolateRasterWarpSamples.ck](GIM-08/interpolateRasterWarpSamples.ck) |
+| GIM-08.14 | [chooseRasterWarpBorders.ck](GIM-08/chooseRasterWarpBorders.ck) |
+| GIM-08.15 | [invertRasterWarpTransform.ck](GIM-08/invertRasterWarpTransform.ck) |
+
+## GIM-09
+
+| Capability | Example |
+| --- | --- |
+| GIM-09.01 | [moveRasterDeformationLocally.ck](GIM-09/moveRasterDeformationLocally.ck) |
+| GIM-09.02 | [expandRasterDeformationLocally.ck](GIM-09/expandRasterDeformationLocally.ck) |
+| GIM-09.03 | [contractRasterDeformationLocally.ck](GIM-09/contractRasterDeformationLocally.ck) |
+| GIM-09.04 | [twistRasterDeformationClockwise.ck](GIM-09/twistRasterDeformationClockwise.ck) |
+| GIM-09.05 | [twistRasterDeformationCounterclockwise.ck](GIM-09/twistRasterDeformationCounterclockwise.ck) |
+| GIM-09.06 | [smoothRasterDeformation.ck](GIM-09/smoothRasterDeformation.ck) |
+| GIM-09.07 | [eraseRasterDeformationLocally.ck](GIM-09/eraseRasterDeformationLocally.ck) |
+| GIM-09.08 | [sampleRasterDeformationGrid.ck](GIM-09/sampleRasterDeformationGrid.ck) |
+| GIM-09.09 | [editRasterDeformationControlPoint.ck](GIM-09/editRasterDeformationControlPoint.ck) |
+| GIM-09.10 | [warpRasterWithDisplacementMap.ck](GIM-09/warpRasterWithDisplacementMap.ck) |
+
+## GIM-10
+
+| Capability | Example |
+| --- | --- |
+| GIM-10.01 | [drawRasterPencilStroke.ck](GIM-10/drawRasterPencilStroke.ck) |
+| GIM-10.02 | [paintRasterBrushStroke.ck](GIM-10/paintRasterBrushStroke.ck) |
+| GIM-10.03 | [buildRasterAirbrushCoverage.ck](GIM-10/buildRasterAirbrushCoverage.ck) |
+| GIM-10.04 | [paintRasterInkStroke.ck](GIM-10/paintRasterInkStroke.ck) |
+| GIM-10.05 | [eraseRasterBrushStroke.ck](GIM-10/eraseRasterBrushStroke.ck) |
+| GIM-10.06 | [smudgeRasterColors.ck](GIM-10/smudgeRasterColors.ck) |
+| GIM-10.07 | [drawRasterLine.ck](GIM-10/drawRasterLine.ck) |
+| GIM-10.08 | [drawRasterFilledRectangle.ck](GIM-10/drawRasterFilledRectangle.ck) |
+| GIM-10.09 | [drawRasterFilledCircle.ck](GIM-10/drawRasterFilledCircle.ck) |
+| GIM-10.10 | [drawRasterFilledEllipse.ck](GIM-10/drawRasterFilledEllipse.ck) |
+| GIM-10.11 | [drawRasterFilledPolygon.ck](GIM-10/drawRasterFilledPolygon.ck) |
+| GIM-10.12 | [outlineRasterRectangleWithBrush.ck](GIM-10/outlineRasterRectangleWithBrush.ck) |
+| GIM-10.13 | [paintBrushAlongVectorPath.ck](GIM-10/paintBrushAlongVectorPath.ck) |
+| GIM-10.14 | [paintRasterCoordinateSequence.ck](GIM-10/paintRasterCoordinateSequence.ck) |
+| GIM-10.15 | [paintRasterCustomBrushTip.ck](GIM-10/paintRasterCustomBrushTip.ck) |
+
+## GIM-11
+
+| Capability | Example |
+| --- | --- |
+| GIM-11.01 | [varyRasterBrushSize.ck](GIM-11/varyRasterBrushSize.ck) |
+| GIM-11.02 | [varyRasterBrushOpacity.ck](GIM-11/varyRasterBrushOpacity.ck) |
+| GIM-11.03 | [varyRasterBrushHardness.ck](GIM-11/varyRasterBrushHardness.ck) |
+| GIM-11.04 | [varyRasterBrushForce.ck](GIM-11/varyRasterBrushForce.ck) |
+| GIM-11.05 | [rotateRasterBrushTip.ck](GIM-11/rotateRasterBrushTip.ck) |
+| GIM-11.06 | [varyRasterBrushAspectRatio.ck](GIM-11/varyRasterBrushAspectRatio.ck) |
+| GIM-11.07 | [spaceRasterBrushStamps.ck](GIM-11/spaceRasterBrushStamps.ck) |
+| GIM-11.08 | [scatterRasterBrushStamps.ck](GIM-11/scatterRasterBrushStamps.ck) |
+| GIM-11.09 | [varyRasterBrushFlow.ck](GIM-11/varyRasterBrushFlow.ck) |
+| GIM-11.10 | [varyRasterBrushColor.ck](GIM-11/varyRasterBrushColor.ck) |
+| GIM-11.11 | [driveRasterBrushFromSpeed.ck](GIM-11/driveRasterBrushFromSpeed.ck) |
+| GIM-11.12 | [simulateRasterBrushPressure.ck](GIM-11/simulateRasterBrushPressure.ck) |
+| GIM-11.13 | [orientRasterBrushWithStrokeDirection.ck](GIM-11/orientRasterBrushWithStrokeDirection.ck) |
+| GIM-11.14 | [progressRasterBrushOpacity.ck](GIM-11/progressRasterBrushOpacity.ck) |
+| GIM-11.15 | [repeatRasterBrushRandomness.ck](GIM-11/repeatRasterBrushRandomness.ck) |
+
+## GIM-12
+
+| Capability | Example |
+| --- | --- |
+| GIM-12.01 | [fillRasterSelectionUniformly.ck](GIM-12/fillRasterSelectionUniformly.ck) |
+| GIM-12.02 | [fillRasterContiguousRegion.ck](GIM-12/fillRasterContiguousRegion.ck) |
+| GIM-12.03 | [fillRasterMatchingColor.ck](GIM-12/fillRasterMatchingColor.ck) |
+| GIM-12.04 | [fillRasterSelectionWithPattern.ck](GIM-12/fillRasterSelectionWithPattern.ck) |
+| GIM-12.05 | [repeatRasterPattern.ck](GIM-12/repeatRasterPattern.ck) |
+| GIM-12.06 | [createRasterCheckerPattern.ck](GIM-12/createRasterCheckerPattern.ck) |
+| GIM-12.07 | [paintRasterLinearGradient.ck](GIM-12/paintRasterLinearGradient.ck) |
+| GIM-12.08 | [paintRasterBilinearGradient.ck](GIM-12/paintRasterBilinearGradient.ck) |
+| GIM-12.09 | [paintRasterRadialGradient.ck](GIM-12/paintRasterRadialGradient.ck) |
+| GIM-12.10 | [paintRasterSquareGradient.ck](GIM-12/paintRasterSquareGradient.ck) |
+| GIM-12.11 | [paintRasterSymmetricConicalGradient.ck](GIM-12/paintRasterSymmetricConicalGradient.ck) |
+| GIM-12.12 | [paintRasterAsymmetricConicalGradient.ck](GIM-12/paintRasterAsymmetricConicalGradient.ck) |
+| GIM-12.13 | [paintRasterSpiralGradient.ck](GIM-12/paintRasterSpiralGradient.ck) |
+| GIM-12.14 | [conformRasterGradientToSelection.ck](GIM-12/conformRasterGradientToSelection.ck) |
+| GIM-12.15 | [repeatRasterGradientRamp.ck](GIM-12/repeatRasterGradientRamp.ck) |
+| GIM-12.16 | [reverseRasterGradientRamp.ck](GIM-12/reverseRasterGradientRamp.ck) |
+| GIM-12.17 | [paintRasterMultiStopGradient.ck](GIM-12/paintRasterMultiStopGradient.ck) |
+| GIM-12.18 | [compareRasterGradientColorInterpolation.ck](GIM-12/compareRasterGradientColorInterpolation.ck) |
+| GIM-12.19 | [transformRasterFillPattern.ck](GIM-12/transformRasterFillPattern.ck) |
+
+## GIM-13
+
+| Capability | Example |
+| --- | --- |
+| GIM-13.01 | [cloneRasterImageRegion.ck](GIM-13/cloneRasterImageRegion.ck) |
+| GIM-13.02 | [cloneRasterPatternWithWrapping.ck](GIM-13/cloneRasterPatternWithWrapping.ck) |
+| GIM-13.03 | [cloneRasterWithPerspective.ck](GIM-13/cloneRasterWithPerspective.ck) |
+| GIM-13.04 | [healRasterSelectionFromDonor.ck](GIM-13/healRasterSelectionFromDonor.ck) |
+| GIM-13.05 | [reduceRasterRedEyeLocally.ck](GIM-13/reduceRasterRedEyeLocally.ck) |
+| GIM-13.06 | [lightenRasterSelectionLocally.ck](GIM-13/lightenRasterSelectionLocally.ck) |
 
 ## GIM-30
 
