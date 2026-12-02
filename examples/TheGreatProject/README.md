@@ -1249,6 +1249,116 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GLX-03.02 | [drawClosedVectorPath.ck](GLX-03/drawClosedVectorPath.ck) |
 | GLX-03.03 | [addVectorLineSegment.ck](GLX-03/addVectorLineSegment.ck) |
 | GLX-03.04 | [addVectorBezierSegment.ck](GLX-03/addVectorBezierSegment.ck) |
+| GLX-03.05 | [moveVectorPathNode.ck](GLX-03/moveVectorPathNode.ck) |
+| GLX-03.06 | [setVectorPathTangent.ck](GLX-03/setVectorPathTangent.ck) |
+| GLX-03.07 | [setVectorCornerNode.ck](GLX-03/setVectorCornerNode.ck) |
+| GLX-03.08 | [setVectorSmoothNode.ck](GLX-03/setVectorSmoothNode.ck) |
+| GLX-03.09 | [setVectorSymmetricNode.ck](GLX-03/setVectorSymmetricNode.ck) |
+| GLX-03.10 | [removeVectorPathTangent.ck](GLX-03/removeVectorPathTangent.ck) |
+
+## GLX-04
+
+| Capability | Example |
+| --- | --- |
+| GLX-04.01 | [insertVectorPathNode.ck](GLX-04/insertVectorPathNode.ck) |
+| GLX-04.02 | [removeVectorPathNode.ck](GLX-04/removeVectorPathNode.ck) |
+| GLX-04.03 | [splitVectorBezierSegment.ck](GLX-04/splitVectorBezierSegment.ck) |
+| GLX-04.04 | [reverseVectorPathDirection.ck](GLX-04/reverseVectorPathDirection.ck) |
+| GLX-04.05 | [convertVectorPrimitiveToPath.ck](GLX-04/convertVectorPrimitiveToPath.ck) |
+
+## GLX-05
+
+| Capability | Example |
+| --- | --- |
+| GLX-05.01 | [createVectorGroup.ck](GLX-05/createVectorGroup.ck) |
+| GLX-05.02 | [deleteVectorGroup.ck](GLX-05/deleteVectorGroup.ck) |
+| GLX-05.03 | [groupSelectedVectorShapes.ck](GLX-05/groupSelectedVectorShapes.ck) |
+| GLX-05.04 | [ungroupVectorShapes.ck](GLX-05/ungroupVectorShapes.ck) |
+| GLX-05.05 | [nestVectorGroups.ck](GLX-05/nestVectorGroups.ck) |
+| GLX-05.06 | [duplicateVectorGroup.ck](GLX-05/duplicateVectorGroup.ck) |
+| GLX-05.07 | [transferVectorObjectToGroup.ck](GLX-05/transferVectorObjectToGroup.ck) |
+| GLX-05.08 | [reorderVectorGroupObjects.ck](GLX-05/reorderVectorGroupObjects.ck) |
+| GLX-05.09 | [renameVectorGroup.ck](GLX-05/renameVectorGroup.ck) |
+
+## GLX-06
+
+| Capability | Example |
+| --- | --- |
+| GLX-06.01 | [createVectorLayer.ck](GLX-06/createVectorLayer.ck) |
+| GLX-06.02 | [deleteVectorLayer.ck](GLX-06/deleteVectorLayer.ck) |
+| GLX-06.03 | [nestVectorLayers.ck](GLX-06/nestVectorLayers.ck) |
+| GLX-06.04 | [reorderVectorLayers.ck](GLX-06/reorderVectorLayers.ck) |
+| GLX-06.05 | [hideVectorLayer.ck](GLX-06/hideVectorLayer.ck) |
+| GLX-06.06 | [lockVectorLayer.ck](GLX-06/lockVectorLayer.ck) |
+| GLX-06.07 | [timeVectorLayerVisibility.ck](GLX-06/timeVectorLayerVisibility.ck) |
+| GLX-06.08 | [convertVectorGroupToLayer.ck](GLX-06/convertVectorGroupToLayer.ck) |
+| GLX-06.09 | [convertVectorLayerToGroup.ck](GLX-06/convertVectorLayerToGroup.ck) |
+| GLX-06.10 | [reparentVectorLayer.ck](GLX-06/reparentVectorLayer.ck) |
+
+## GLX-07
+
+| Capability | Example |
+| --- | --- |
+| GLX-07.01 | [translateVectorShape.ck](GLX-07/translateVectorShape.ck) |
+| GLX-07.02 | [rotateVectorShape.ck](GLX-07/rotateVectorShape.ck) |
+| GLX-07.03 | [scaleVectorAxes.ck](GLX-07/scaleVectorAxes.ck) |
+| GLX-07.04 | [reflectVectorShape.ck](GLX-07/reflectVectorShape.ck) |
+| GLX-07.05 | [anchorVectorRotation.ck](GLX-07/anchorVectorRotation.ck) |
+| GLX-07.06 | [inheritVectorGroupTransform.ck](GLX-07/inheritVectorGroupTransform.ck) |
+| GLX-07.07 | [composeVectorTransforms.ck](GLX-07/composeVectorTransforms.ck) |
+
+## GLX-08
+
+| Capability | Example |
+| --- | --- |
+| GLX-08.01 | [setVectorSolidFill.ck](GLX-08/setVectorSolidFill.ck) |
+| GLX-08.02 | [setVectorFillOpacity.ck](GLX-08/setVectorFillOpacity.ck) |
+| GLX-08.03 | [toggleVectorFill.ck](GLX-08/toggleVectorFill.ck) |
+| GLX-08.04 | [fillVectorWithNonzeroRule.ck](GLX-08/fillVectorWithNonzeroRule.ck) |
+| GLX-08.05 | [fillVectorWithEvenOddRule.ck](GLX-08/fillVectorWithEvenOddRule.ck) |
+| GLX-08.06 | [animateVectorFillColor.ck](GLX-08/animateVectorFillColor.ck) |
+| GLX-08.07 | [animateVectorFillOpacity.ck](GLX-08/animateVectorFillOpacity.ck) |
+
+## GLX-09
+
+| Capability | Example |
+| --- | --- |
+| GLX-09.01 | [setVectorStrokeColor.ck](GLX-09/setVectorStrokeColor.ck) |
+| GLX-09.02 | [setVectorStrokeOpacity.ck](GLX-09/setVectorStrokeOpacity.ck) |
+| GLX-09.03 | [setVectorStrokeWidth.ck](GLX-09/setVectorStrokeWidth.ck) |
+| GLX-09.04 | [toggleVectorStroke.ck](GLX-09/toggleVectorStroke.ck) |
+| GLX-09.05 | [setVectorStrokeCaps.ck](GLX-09/setVectorStrokeCaps.ck) |
+| GLX-09.06 | [setVectorStrokeJoins.ck](GLX-09/setVectorStrokeJoins.ck) |
+| GLX-09.07 | [setVectorMiterLimit.ck](GLX-09/setVectorMiterLimit.ck) |
+| GLX-09.08 | [animateVectorStrokeWidth.ck](GLX-09/animateVectorStrokeWidth.ck) |
+| GLX-09.09 | [animateVectorStrokePaint.ck](GLX-09/animateVectorStrokePaint.ck) |
+
+## GLX-10
+
+| Capability | Example |
+| --- | --- |
+| GLX-10.01 | [fillVectorWithLinearGradient.ck](GLX-10/fillVectorWithLinearGradient.ck) |
+| GLX-10.02 | [fillVectorWithRadialGradient.ck](GLX-10/fillVectorWithRadialGradient.ck) |
+| GLX-10.03 | [moveVectorGradientEndpoints.ck](GLX-10/moveVectorGradientEndpoints.ck) |
+| GLX-10.04 | [moveVectorRadialGradientFocus.ck](GLX-10/moveVectorRadialGradientFocus.ck) |
+| GLX-10.05 | [insertVectorGradientStop.ck](GLX-10/insertVectorGradientStop.ck) |
+| GLX-10.06 | [removeVectorGradientStop.ck](GLX-10/removeVectorGradientStop.ck) |
+| GLX-10.07 | [moveVectorGradientStop.ck](GLX-10/moveVectorGradientStop.ck) |
+| GLX-10.08 | [recolorVectorGradientStop.ck](GLX-10/recolorVectorGradientStop.ck) |
+| GLX-10.09 | [sampleVectorGradientColorInterpolation.ck](GLX-10/sampleVectorGradientColorInterpolation.ck) |
+| GLX-10.10 | [assignVectorFillAndStrokeGradients.ck](GLX-10/assignVectorFillAndStrokeGradients.ck) |
+| GLX-10.11 | [animateVectorGradientParameter.ck](GLX-10/animateVectorGradientParameter.ck) |
+
+## GLX-11
+
+| Capability | Example |
+| --- | --- |
+| GLX-11.01 | [clipVectorWithPathMask.ck](GLX-11/clipVectorWithPathMask.ck) |
+| GLX-11.02 | [maskVectorWithAlpha.ck](GLX-11/maskVectorWithAlpha.ck) |
+| GLX-11.03 | [maskVectorWithLuminance.ck](GLX-11/maskVectorWithLuminance.ck) |
+| GLX-11.04 | [invertVectorPathMask.ck](GLX-11/invertVectorPathMask.ck) |
+| GLX-11.05 | [animateVectorMaskGeometry.ck](GLX-11/animateVectorMaskGeometry.ck) |
+| GLX-11.06 | [animateVectorMaskOpacity.ck](GLX-11/animateVectorMaskOpacity.ck) |
 
 ## GLX-26
 
