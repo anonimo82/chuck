@@ -2992,6 +2992,39 @@ CK_DLL_MFUN(video_clip_height) {
     auto *p=clipState(SELF,API);
     RETURN->v_int=p && p->reader?p->reader->current.p->height:0;
 }
+CK_DLL_MFUN(video_clip_profile) {
+    auto *p=clipState(SELF,API);
+    RETURN->v_vec4={0,0,0,0};
+    if(!p||!p->reader) return;
+    auto &source=*p->reader;
+    auto rate=av_guess_frame_rate(source.in.ctx,source.stream,source.current.p);
+    auto aspect=av_guess_sample_aspect_ratio(source.in.ctx,source.stream,source.current.p);
+    if(aspect.num<=0||aspect.den<=0) aspect={1,1};
+    RETURN->v_vec4={static_cast<double>(rate.num),static_cast<double>(rate.den),
+        static_cast<double>(aspect.num),static_cast<double>(aspect.den)};
+}
+CK_DLL_MFUN(video_clip_scan) {
+    auto *p=clipState(SELF,API);
+    RETURN->v_int=-1;
+    if(!p||!p->reader) return;
+    const AVFrame *frame=p->reader->current.p;
+#if defined(AV_FRAME_FLAG_INTERLACED) && defined(AV_FRAME_FLAG_TOP_FIELD_FIRST)
+    RETURN->v_int=!(frame->flags&AV_FRAME_FLAG_INTERLACED)?0:
+        (frame->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)?1:2;
+#else
+    RETURN->v_int=!frame->interlaced_frame?0:frame->top_field_first?1:2;
+#endif
+}
+CK_DLL_MFUN(video_clip_file_tag) {
+    const char *value="";
+    auto *p=clipState(SELF,API);
+    auto *key=GET_NEXT_STRING(ARGS);
+    if(p&&p->reader&&key) {
+        const auto *tag=av_dict_get(p->reader->in.ctx->metadata,API->object->str(key),nullptr,0);
+        if(tag&&tag->value&&g_utf8_validate(tag->value,-1,nullptr)) value=tag->value;
+    }
+    RETURN->v_string=API->object->create_string(VM,value,FALSE);
+}
 CK_DLL_MFUN(video_clip_eof) {
     auto *p=clipState(SELF,API);
     RETURN->v_int=p && p->reader && p->reader->eof;
@@ -4272,6 +4305,10 @@ CK_DLL_QUERY(VideoIO) {
     QUERY->add_mfun(QUERY,video_clip_time,"float","timeSeconds");
     QUERY->add_mfun(QUERY,video_clip_width,"int","width");
     QUERY->add_mfun(QUERY,video_clip_height,"int","height");
+    QUERY->add_mfun(QUERY,video_clip_profile,"vec4","profile");
+    QUERY->add_mfun(QUERY,video_clip_scan,"int","scanMode");
+    QUERY->add_mfun(QUERY,video_clip_file_tag,"string","fileTag");
+    QUERY->add_arg(QUERY,"string","key");
     QUERY->add_mfun(QUERY,video_clip_eof,"int","eof");
     QUERY->add_mfun(QUERY,video_clip_save,"int","saveFrame");
     QUERY->add_arg(QUERY,"string","path");
