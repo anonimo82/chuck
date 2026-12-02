@@ -21,6 +21,7 @@
     "video-frame-effects",
     "video-frame-temporal",
     "video-frame-graphics",
-    "video-timeline-export"
+    "video-timeline-export",
+    "video-timeline-final"
   ]
 }
