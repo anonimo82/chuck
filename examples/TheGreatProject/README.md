@@ -12,7 +12,6 @@ Capture examples use synthetic inputs and can run without physical audio, video 
 
 Image file examples use the installed ImageMagick coders. The Windows build script reports the coder directory under ImageMagick coders. In a separate shell, set MAGICK_CODER_MODULE_PATH to that directory, set MAGICK_HOME to the MSYS2 UCRT64 directory, and include its bin directory on PATH.
 
-
 ## ARD-16
 
 | Capability | Example |
@@ -518,6 +517,172 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | SCR-10.02 | [setFolioOuterMargins.ck](SCR-10/setFolioOuterMargins.ck) |
 | SCR-10.03 | [spaceFolioFrameContents.ck](SCR-10/spaceFolioFrameContents.ck) |
 | SCR-10.04 | [indentFolioParagraph.ck](SCR-10/indentFolioParagraph.ck) |
+
+## SCR-11
+
+| Capability | Example |
+| --- | --- |
+| SCR-11.01 | [setFolioColumnCount.ck](SCR-11/setFolioColumnCount.ck) |
+| SCR-11.02 | [sizeFolioColumns.ck](SCR-11/sizeFolioColumns.ck) |
+| SCR-11.03 | [spaceFolioColumns.ck](SCR-11/spaceFolioColumns.ck) |
+| SCR-11.04 | [flowTextAcrossFolioColumns.ck](SCR-11/flowTextAcrossFolioColumns.ck) |
+
+## SCR-12
+
+| Capability | Example |
+| --- | --- |
+| SCR-12.01 | [makeFolioGeometryGrid.ck](SCR-12/makeFolioGeometryGrid.ck) |
+| SCR-12.02 | [makeFolioTypeGrid.ck](SCR-12/makeFolioTypeGrid.ck) |
+| SCR-12.03 | [snapFolioTextBaselines.ck](SCR-12/snapFolioTextBaselines.ck) |
+
+## SCR-13
+
+| Capability | Example |
+| --- | --- |
+| SCR-13.01 | [placeFolioGuide.ck](SCR-13/placeFolioGuide.ck) |
+| SCR-13.02 | [alignFolioObjectToGuide.ck](SCR-13/alignFolioObjectToGuide.ck) |
+| SCR-13.03 | [snapFolioCoordinate.ck](SCR-13/snapFolioCoordinate.ck) |
+
+## SCR-14
+
+| Capability | Example |
+| --- | --- |
+| SCR-14.01 | [centerFolioObject.ck](SCR-14/centerFolioObject.ck) |
+| SCR-14.02 | [rightAlignFolioObject.ck](SCR-14/rightAlignFolioObject.ck) |
+| SCR-14.03 | [distributeFolioObjects.ck](SCR-14/distributeFolioObjects.ck) |
+
+## SCR-15
+
+| Capability | Example |
+| --- | --- |
+| SCR-15.01 | [fitFolioFrameToImage.ck](SCR-15/fitFolioFrameToImage.ck) |
+| SCR-15.02 | [fitFolioImageToFrame.ck](SCR-15/fitFolioImageToFrame.ck) |
+
+## SCR-16
+
+| Capability | Example |
+| --- | --- |
+| SCR-16.01 | [registerFolioFontFile.ck](SCR-16/registerFolioFontFile.ck) |
+| SCR-16.02 | [listFolioFontFamilies.ck](SCR-16/listFolioFontFamilies.ck) |
+| SCR-16.03 | [selectFolioFontFamily.ck](SCR-16/selectFolioFontFamily.ck) |
+| SCR-16.04 | [inspectFolioFontFamily.ck](SCR-16/inspectFolioFontFamily.ck) |
+| SCR-16.05 | [styleFolioFontVariant.ck](SCR-16/styleFolioFontVariant.ck) |
+
+## SCR-17
+
+| Capability | Example |
+| --- | --- |
+| SCR-17.01 | [measureFolioTextHeight.ck](SCR-17/measureFolioTextHeight.ck) |
+| SCR-17.02 | [measureFolioFontAscent.ck](SCR-17/measureFolioFontAscent.ck) |
+| SCR-17.03 | [measureFolioFontDescent.ck](SCR-17/measureFolioFontDescent.ck) |
+| SCR-17.04 | [measureFolioTextWidth.ck](SCR-17/measureFolioTextWidth.ck) |
+| SCR-17.05 | [measureFolioTextBaseline.ck](SCR-17/measureFolioTextBaseline.ck) |
+
+## SCR-18
+
+| Capability | Example |
+| --- | --- |
+| SCR-18.01 | [setFolioKerning.ck](SCR-18/setFolioKerning.ck) |
+| SCR-18.02 | [trackFolioLetters.ck](SCR-18/trackFolioLetters.ck) |
+| SCR-18.03 | [setFolioLineSpacing.ck](SCR-18/setFolioLineSpacing.ck) |
+| SCR-18.04 | [spaceFolioWords.ck](SCR-18/spaceFolioWords.ck) |
+
+## SCR-19
+
+| Capability | Example |
+| --- | --- |
+| SCR-19.01 | [shapeFolioLigatures.ck](SCR-19/shapeFolioLigatures.ck) |
+| SCR-19.02 | [shapeFolioContextualAlternates.ck](SCR-19/shapeFolioContextualAlternates.ck) |
+| SCR-19.03 | [shapeFolioSmallCaps.ck](SCR-19/shapeFolioSmallCaps.ck) |
+| SCR-19.04 | [shapeFolioAlternateGlyphs.ck](SCR-19/shapeFolioAlternateGlyphs.ck) |
+
+## SCR-20
+
+| Capability | Example |
+| --- | --- |
+| SCR-20.01 | [raiseFolioSuperscript.ck](SCR-20/raiseFolioSuperscript.ck) |
+| SCR-20.02 | [lowerFolioSubscript.ck](SCR-20/lowerFolioSubscript.ck) |
+| SCR-20.03 | [underlineFolioGlyphs.ck](SCR-20/underlineFolioGlyphs.ck) |
+| SCR-20.04 | [strikeFolioGlyphs.ck](SCR-20/strikeFolioGlyphs.ck) |
+| SCR-20.05 | [outlineFolioGlyphs.ck](SCR-20/outlineFolioGlyphs.ck) |
+| SCR-20.06 | [shadowFolioGlyphs.ck](SCR-20/shadowFolioGlyphs.ck) |
+
+## SCR-21
+
+| Capability | Example |
+| --- | --- |
+| SCR-21.01 | [alignFolioParagraph.ck](SCR-21/alignFolioParagraph.ck) |
+| SCR-21.02 | [justifyFolioParagraph.ck](SCR-21/justifyFolioParagraph.ck) |
+| SCR-21.03 | [indentFolioFirstLine.ck](SCR-21/indentFolioFirstLine.ck) |
+| SCR-21.04 | [setFolioTabStops.ck](SCR-21/setFolioTabStops.ck) |
+| SCR-21.05 | [spaceFolioParagraphs.ck](SCR-21/spaceFolioParagraphs.ck) |
+
+## SCR-22
+
+| Capability | Example |
+| --- | --- |
+| SCR-22.03 | [breakFolioWordAtSoftHyphen.ck](SCR-22/breakFolioWordAtSoftHyphen.ck) |
+
+## SCR-23
+
+| Capability | Example |
+| --- | --- |
+| SCR-23.01 | [renderFolioUnicodeText.ck](SCR-23/renderFolioUnicodeText.ck) |
+| SCR-23.02 | [renderFolioBidirectionalText.ck](SCR-23/renderFolioBidirectionalText.ck) |
+| SCR-23.03 | [shapeFolioComplexScript.ck](SCR-23/shapeFolioComplexScript.ck) |
+| SCR-23.04 | [setFolioParagraphLanguage.ck](SCR-23/setFolioParagraphLanguage.ck) |
+
+## SCR-24
+
+| Capability | Example |
+| --- | --- |
+| SCR-24.01 | [continueTextInFolioFrame.ck](SCR-24/continueTextInFolioFrame.ck) |
+| SCR-24.02 | [continueTextOnFolioPage.ck](SCR-24/continueTextOnFolioPage.ck) |
+
+## SCR-25
+
+| Capability | Example |
+| --- | --- |
+| SCR-25.01 | [detectFolioTextOverflow.ck](SCR-25/detectFolioTextOverflow.ck) |
+| SCR-25.02 | [recoverFolioFlowSpace.ck](SCR-25/recoverFolioFlowSpace.ck) |
+
+## SCR-26
+
+| Capability | Example |
+| --- | --- |
+| SCR-26.01 | [wrapFolioTextAroundPolygon.ck](SCR-26/wrapFolioTextAroundPolygon.ck) |
+
+## SCR-27
+
+| Capability | Example |
+| --- | --- |
+| SCR-27.01 | [reuseFolioCharacterStyle.ck](SCR-27/reuseFolioCharacterStyle.ck) |
+
+## SCR-28
+
+| Capability | Example |
+| --- | --- |
+| SCR-28.01 | [composeFolioParagraphStyle.ck](SCR-28/composeFolioParagraphStyle.ck) |
+| SCR-28.02 | [inheritFolioParagraphStyle.ck](SCR-28/inheritFolioParagraphStyle.ck) |
+| SCR-28.03 | [updateManyFolioParagraphs.ck](SCR-28/updateManyFolioParagraphs.ck) |
+
+## SCR-29
+
+| Capability | Example |
+| --- | --- |
+| SCR-29.01 | [numberFolioListItems.ck](SCR-29/numberFolioListItems.ck) |
+| SCR-29.02 | [bulletFolioListItems.ck](SCR-29/bulletFolioListItems.ck) |
+| SCR-29.03 | [nestFolioLists.ck](SCR-29/nestFolioLists.ck) |
+| SCR-29.04 | [enlargeFolioInitial.ck](SCR-29/enlargeFolioInitial.ck) |
+
+## SCR-30
+
+| Capability | Example |
+| --- | --- |
+| SCR-30.01 | [placeFolioFootnotes.ck](SCR-30/placeFolioFootnotes.ck) |
+| SCR-30.02 | [assembleFolioEndnotes.ck](SCR-30/assembleFolioEndnotes.ck) |
+| SCR-30.03 | [resolveFolioNoteReferences.ck](SCR-30/resolveFolioNoteReferences.ck) |
+| SCR-30.04 | [renumberFolioNoteMarkers.ck](SCR-30/renumberFolioNoteMarkers.ck) |
 
 ## SCR-51
 
