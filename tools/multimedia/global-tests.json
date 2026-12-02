@@ -229,6 +229,7 @@
     "text-table-image",
     "text-pdf-publication",
     "text-folio-codes",
-    "text-folio-final"
+    "text-folio-final",
+    "video-timeline"
   ]
 }

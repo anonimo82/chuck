@@ -384,3 +384,28 @@ startRecordingIndexed(path,fps,originSample) opens FFV1/PCM recording for active
 ## Graphics recording diagnostics
 
 indexedPending() indicates exactly one newly accepted snapshot awaiting indexed recording. indexedReady() additionally checks the required PCM range and opaque alpha contract; encoder/I/O errors can still occur. indexedLost() indicates that a second accepted snapshot has overwritten an unrecorded one, making the strict sequence unrecoverable; abort and restart. All three return false when no indexed recorder is active. These diagnostics do not change prior ingestion or recording behavior. See capture_indexed.ck for a GPU-independent deterministic audiovisual example. Actual GL, ChuGL and OSMesa integration checks remain separate from the default headless suite.
+
+## In-memory timeline profile and tracks
+
+Import `VideoTimeline.ck` for frame-based editing. `create` sets the
+canvas, rational frame rate, pixel aspect ratio and scan preference.
+`timeAt` and `frameAt` convert between frame coordinates and seconds.
+`VideoClip.profile()` reports the guessed source frame-rate numerator
+and denominator followed by pixel aspect-ratio numerator and denominator.
+`scanMode()` reports progressive (0), top-first (1) or bottom-first (2)
+for the current decoded frame. `fileTag(key)` reads a container-level
+input tag, returning an empty string when absent.
+
+Image, decoded video and animated vector sources get reusable numeric IDs.
+Use `folder` and `setFolder` to organize IDs. Decoded video is addressed by
+source frame ordinal. A compound snapshots the rendered interval while the
+original tracks remain editable. `makeProxy` builds reduced image or
+vector frames. `render(frame,useProxy,result)` composites visible tracks
+in order and writes the output raster after successful composition.
+
+Audio uses the common session at 48 kHz with mono or stereo tracks.
+Add source audio and regions through `sound`, and use `audioState`,
+`moveAudioTrack` and `mixAudio` for ordered offline mixing. The result
+uses the existing mixer and requires at least one enabled selected track.
+The video and audio render methods return independent snapshots for use
+with existing encoders. The project lives in memory.
