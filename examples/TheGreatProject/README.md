@@ -768,6 +768,196 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | AUD-17.03 | [sequenceWavePercussionSample.ck](AUD-17/sequenceWavePercussionSample.ck) |
 | AUD-17.04 | [implementCustomWaveGenerator.ck](AUD-17/implementCustomWaveGenerator.ck) |
 
+## AUD-18
+
+| Capability | Example |
+| --- | --- |
+| AUD-18.01 | [applyLinearWaveGain.ck](AUD-18/applyLinearWaveGain.ck) |
+| AUD-18.02 | [applyWaveGainInDecibels.ck](AUD-18/applyWaveGainInDecibels.ck) |
+| AUD-18.03 | [invertWavePolarity.ck](AUD-18/invertWavePolarity.ck) |
+
+## AUD-19
+
+| Capability | Example |
+| --- | --- |
+| AUD-19.01 | [normalizeWavePeak.ck](AUD-19/normalizeWavePeak.ck) |
+| AUD-19.02 | [removeWaveDcOffset.ck](AUD-19/removeWaveDcOffset.ck) |
+| AUD-19.03 | [normalizeWaveChannelsIndependently.ck](AUD-19/normalizeWaveChannelsIndependently.ck) |
+
+## AUD-20
+
+| Capability | Example |
+| --- | --- |
+| AUD-20.01 | [measureWaveIntegratedLoudness.ck](AUD-20/measureWaveIntegratedLoudness.ck) |
+| AUD-20.02 | [measureWaveRms.ck](AUD-20/measureWaveRms.ck) |
+| AUD-20.03 | [normalizeWavePerceivedLoudness.ck](AUD-20/normalizeWavePerceivedLoudness.ck) |
+
+## AUD-21
+
+| Capability | Example |
+| --- | --- |
+| AUD-21.01 | [setWaveCompressorThreshold.ck](AUD-21/setWaveCompressorThreshold.ck) |
+| AUD-21.02 | [setWaveCompressorRatio.ck](AUD-21/setWaveCompressorRatio.ck) |
+| AUD-21.03 | [setWaveCompressorAttack.ck](AUD-21/setWaveCompressorAttack.ck) |
+| AUD-21.04 | [setWaveCompressorRelease.ck](AUD-21/setWaveCompressorRelease.ck) |
+| AUD-21.05 | [softenWaveCompressorKnee.ck](AUD-21/softenWaveCompressorKnee.ck) |
+| AUD-21.06 | [addWaveCompressorMakeupGain.ck](AUD-21/addWaveCompressorMakeupGain.ck) |
+
+## AUD-22
+
+| Capability | Example |
+| --- | --- |
+| AUD-22.01 | [limitWavePeaks.ck](AUD-22/limitWavePeaks.ck) |
+| AUD-22.02 | [setWaveLimiterCeiling.ck](AUD-22/setWaveLimiterCeiling.ck) |
+| AUD-22.03 | [setWaveLimiterRelease.ck](AUD-22/setWaveLimiterRelease.ck) |
+
+## AUD-23
+
+| Capability | Example |
+| --- | --- |
+| AUD-23.01 | [gateWaveNoise.ck](AUD-23/gateWaveNoise.ck) |
+| AUD-23.02 | [duckWaveUnderSidechain.ck](AUD-23/duckWaveUnderSidechain.ck) |
+| AUD-23.03 | [chooseWaveDuckingControl.ck](AUD-23/chooseWaveDuckingControl.ck) |
+
+## AUD-24
+
+| Capability | Example |
+| --- | --- |
+| AUD-24.01 | [lowPassWave.ck](AUD-24/lowPassWave.ck) |
+| AUD-24.02 | [highPassWave.ck](AUD-24/highPassWave.ck) |
+| AUD-24.03 | [bandPassWave.ck](AUD-24/bandPassWave.ck) |
+| AUD-24.04 | [bandStopWave.ck](AUD-24/bandStopWave.ck) |
+
+## AUD-25
+
+| Capability | Example |
+| --- | --- |
+| AUD-25.01 | [filterWaveButterworth.ck](AUD-25/filterWaveButterworth.ck) |
+| AUD-25.02 | [filterWaveChebyshevOne.ck](AUD-25/filterWaveChebyshevOne.ck) |
+| AUD-25.03 | [filterWaveChebyshevTwo.ck](AUD-25/filterWaveChebyshevTwo.ck) |
+| AUD-25.04 | [chooseWaveFilterOrder.ck](AUD-25/chooseWaveFilterOrder.ck) |
+
+## AUD-26
+
+| Capability | Example |
+| --- | --- |
+| AUD-26.01 | [chooseWaveEqBands.ck](AUD-26/chooseWaveEqBands.ck) |
+| AUD-26.02 | [setWaveGraphicEqGain.ck](AUD-26/setWaveGraphicEqGain.ck) |
+| AUD-26.03 | [interpolateWaveGraphicEqCurve.ck](AUD-26/interpolateWaveGraphicEqCurve.ck) |
+
+## AUD-27
+
+| Capability | Example |
+| --- | --- |
+| AUD-27.01 | [tuneWaveParametricCenter.ck](AUD-27/tuneWaveParametricCenter.ck) |
+| AUD-27.02 | [cutWaveParametricGain.ck](AUD-27/cutWaveParametricGain.ck) |
+| AUD-27.03 | [narrowWaveParametricQ.ck](AUD-27/narrowWaveParametricQ.ck) |
+| AUD-27.04 | [applyWaveShelvingEq.ck](AUD-27/applyWaveShelvingEq.ck) |
+
+## AUD-28
+
+| Capability | Example |
+| --- | --- |
+| AUD-28.01 | [applyArbitraryWaveResponse.ck](AUD-28/applyArbitraryWaveResponse.ck) |
+| AUD-28.02 | [importWaveFrequencyResponse.ck](AUD-28/importWaveFrequencyResponse.ck) |
+| AUD-28.03 | [reuseWaveFrequencyResponse.ck](AUD-28/reuseWaveFrequencyResponse.ck) |
+
+## AUD-29
+
+| Capability | Example |
+| --- | --- |
+| AUD-29.01 | [learnWaveNoiseProfile.ck](AUD-29/learnWaveNoiseProfile.ck) |
+| AUD-29.02 | [reduceWaveProfiledNoise.ck](AUD-29/reduceWaveProfiledNoise.ck) |
+| AUD-29.03 | [setWaveNoiseSensitivity.ck](AUD-29/setWaveNoiseSensitivity.ck) |
+| AUD-29.04 | [smoothWaveNoiseReduction.ck](AUD-29/smoothWaveNoiseReduction.ck) |
+
+## AUD-30
+
+| Capability | Example |
+| --- | --- |
+| AUD-30.01 | [removeWaveClick.ck](AUD-30/removeWaveClick.ck) |
+| AUD-30.02 | [removeWaveCrackle.ck](AUD-30/removeWaveCrackle.ck) |
+| AUD-30.03 | [repairWaveDiscontinuity.ck](AUD-30/repairWaveDiscontinuity.ck) |
+
+## AUD-31
+
+| Capability | Example |
+| --- | --- |
+| AUD-31.01 | [reconstructMissingWaveSamples.ck](AUD-31/reconstructMissingWaveSamples.ck) |
+
+## AUD-33
+
+| Capability | Example |
+| --- | --- |
+| AUD-33.01 | [removeWaveMainsHum.ck](AUD-33/removeWaveMainsHum.ck) |
+| AUD-33.02 | [notchWaveFrequency.ck](AUD-33/notchWaveFrequency.ck) |
+| AUD-33.03 | [suppressUnwantedWaveHarmonics.ck](AUD-33/suppressUnwantedWaveHarmonics.ck) |
+
+## AUD-34
+
+| Capability | Example |
+| --- | --- |
+| AUD-34.01 | [attenuateWaveSibilance.ck](AUD-34/attenuateWaveSibilance.ck) |
+
+## AUD-35
+
+| Capability | Example |
+| --- | --- |
+| AUD-35.01 | [transposeWaveAtFixedDuration.ck](AUD-35/transposeWaveAtFixedDuration.ck) |
+
+## AUD-36
+
+| Capability | Example |
+| --- | --- |
+| AUD-36.01 | [stretchWaveAtFixedPitch.ck](AUD-36/stretchWaveAtFixedPitch.ck) |
+
+## AUD-37
+
+| Capability | Example |
+| --- | --- |
+| AUD-37.01 | [changeWaveSpeedAndPitch.ck](AUD-37/changeWaveSpeedAndPitch.ck) |
+
+## AUD-38
+
+| Capability | Example |
+| --- | --- |
+| AUD-38.01 | [rampWaveTempo.ck](AUD-38/rampWaveTempo.ck) |
+| AUD-38.02 | [rampWavePitch.ck](AUD-38/rampWavePitch.ck) |
+
+## AUD-39
+
+| Capability | Example |
+| --- | --- |
+| AUD-39.01 | [reverseWaveFrames.ck](AUD-39/reverseWaveFrames.ck) |
+| AUD-39.02 | [repeatWaveBuffer.ck](AUD-39/repeatWaveBuffer.ck) |
+| AUD-39.03 | [resampleWaveBuffer.ck](AUD-39/resampleWaveBuffer.ck) |
+| AUD-39.04 | [convertWaveSampleRate.ck](AUD-39/convertWaveSampleRate.ck) |
+
+## AUD-40
+
+| Capability | Example |
+| --- | --- |
+| AUD-40.01 | [fadeWaveIn.ck](AUD-40/fadeWaveIn.ck) |
+| AUD-40.02 | [fadeWaveOut.ck](AUD-40/fadeWaveOut.ck) |
+| AUD-40.03 | [shapeWaveFadeCurve.ck](AUD-40/shapeWaveFadeCurve.ck) |
+
+## AUD-41
+
+| Capability | Example |
+| --- | --- |
+| AUD-41.01 | [overlapWaveClips.ck](AUD-41/overlapWaveClips.ck) |
+| AUD-41.02 | [overlapWaveTracks.ck](AUD-41/overlapWaveTracks.ck) |
+| AUD-41.03 | [useComplementaryWaveCrossfadeGains.ck](AUD-41/useComplementaryWaveCrossfadeGains.ck) |
+
+## AUD-42
+
+| Capability | Example |
+| --- | --- |
+| AUD-42.01 | [echoWaveImpulse.ck](AUD-42/echoWaveImpulse.ck) |
+| AUD-42.02 | [applyMultipleWaveDelayTaps.ck](AUD-42/applyMultipleWaveDelayTaps.ck) |
+| AUD-42.03 | [feedBackWaveDelay.ck](AUD-42/feedBackWaveDelay.ck) |
+| AUD-42.04 | [repeatWaveImpulseRhythmically.ck](AUD-42/repeatWaveImpulseRhythmically.ck) |
+
 ## AUD-55
 
 | Capability | Example |
