@@ -1,9 +1,10 @@
 @import "VideoIO";
 @import "./VideoTimelineSource.ck";
+@import "./VideoTimelineMarker.ck";
 @import "../midi/MediaTimelineSession.ck";
 @import "../midi/MediaTimelineBounce.ck";
 
-public class VideoTimeline {
+public class VideoTimeline extends VideoTimelineProvider {
     int width, height, fpsNumerator, fpsDenominator, pixelX, pixelY, scan;
     MediaTimelineSession sound;
     VideoTimelineSource @ sources[0];
@@ -11,6 +12,7 @@ public class VideoTimeline {
     int visible[0], folders[0], audioMute[0], audioSolo[0];
     string folderNames[0];
     int parents[0];
+    VideoTimelineMarker @ marks[0];
 
     fun int create(int w, int h, int numerator, int denominator, int parX, int parY, int fieldMode) {
         if(w<1 || w>4096 || h<1 || h>4096 || w*h>4194304 ||
@@ -19,7 +21,7 @@ public class VideoTimeline {
            parY<1 || parY>10000 || fieldMode<0 || fieldMode>2) return 0;
         sources.clear(); tracks.clear(); visible.clear();
         folders.clear(); parents.clear(); folderNames.clear();
-        audioMute.clear(); audioSolo.clear();
+        audioMute.clear(); audioSolo.clear(); marks.clear();
         w=>width; h=>height; numerator=>fpsNumerator; denominator=>fpsDenominator;
         parX=>pixelX; parY=>pixelY; fieldMode=>scan;
         return sound.create(48000,2,480,120);
@@ -111,6 +113,7 @@ public class VideoTimeline {
         if(id<0 || id>=sources.size() || maxWidth<1 || maxHeight<1 ||
            maxWidth>4096 || maxHeight>4096 || (filter!=0 && filter!=1)) return 0;
         sources[id] @=> VideoTimelineSource source;
+        if(source.nested!=null) return 0;
         RasterImage @ replacement[0];
         if(source.generator!=null) {
             Math.min(1.0,Math.min(maxWidth$float/width,maxHeight$float/height))=>float scale;
@@ -118,7 +121,7 @@ public class VideoTimeline {
             Math.max(1,Math.round(height*scale))$int=>int h;
             if(source.length>256 || w*h*source.length>16777216) return 0;
             for(0=>int i;i<source.length;i++) {
-                source.frame(i,0,w,h,timeAt(i)) @=> RasterImage proxy;
+                source.frame(i,0,w,h,timeAt(i),0) @=> RasterImage proxy;
                 if(proxy==null) return 0;
                 replacement << proxy;
             }
@@ -130,6 +133,41 @@ public class VideoTimeline {
         replacement @=> source.proxies;
         return 1;
     }
+
+    fun int addMarker(int first, int end, int category) {
+        if(first<0 || end<first || end>1000000000 || category<0 || marks.size()>=4096) return -1;
+        VideoTimelineMarker marker;
+        first=>marker.first; end=>marker.end; category=>marker.category;
+        marks << marker;
+        return marks.size()-1;
+    }
+
+    fun int contains(VideoTimelineProvider provider, int depth) {
+        if(this==provider || depth>=16) return 1;
+        for(auto source : sources)
+            if(source.nested!=null && source.nested.contains(provider,depth+1)) return 1;
+        return 0;
+    }
+
+    fun int nestingDepth(int depth) {
+        if(depth>=16) return depth;
+        depth=>int level;
+        for(auto source : sources) if(source.nested!=null)
+            Math.max(level,source.nested.nestingDepth(depth+1))$int=>level;
+        return level;
+    }
+
+    fun int nest(VideoTimeline child) {
+        if(child==null || child.width<1 || child.durationFrames()<1 ||
+           fpsNumerator*child.fpsDenominator!=child.fpsNumerator*fpsDenominator ||
+           child.contains(this,0) || child.nestingDepth(0)>=15) return -1;
+        VideoTimelineSource source;
+        child @=> source.nested;
+        child.durationFrames()=>source.length;
+        return addSource(source);
+    }
+
+    fun VideoTimelineProvider providerCopy() { return duplicate(); }
 
     fun int addTrack() {
         if(width<1 || tracks.size()>=64) return -1;
@@ -178,7 +216,11 @@ public class VideoTimeline {
     }
 
     fun int render(int frameIndex, int useProxy, RasterImage result) {
-        if(result==null || frameIndex<0 || frameIndex>=durationFrames() ||
+        return providerRender(frameIndex,useProxy,result,0);
+    }
+
+    fun int providerRender(int frameIndex, int useProxy, RasterImage result, int depth) {
+        if(depth<0 || depth>=16 || result==null || frameIndex<0 || frameIndex>=durationFrames() ||
            (useProxy!=0 && useProxy!=1)) return 0;
         RasterImage canvas;
         if(!canvas.create(width,height) || !canvas.fill(0,0,0,0)) return 0;
@@ -188,7 +230,7 @@ public class VideoTimeline {
                 if(frameIndex<region.start || frameIndex>=region.start+region.length) continue;
                 if(region.source<0 || region.source>=sources.size()) return 0;
                 frameIndex-region.start+region.offset=>int sourceFrame;
-                sources[region.source].frame(sourceFrame,useProxy,width,height,timeAt(sourceFrame)) @=> RasterImage source;
+                sources[region.source].frame(sourceFrame,useProxy,width,height,timeAt(sourceFrame),depth) @=> RasterImage source;
                 RasterImage layer;
                 if(source==null || !layer.copyFrom(source,0) || !layer.resize(width,height) ||
                    !layer.exportPixels(pixels) || !canvas.composite(0,0,width,height,pixels,region.opacity)) return 0;
@@ -253,6 +295,7 @@ public class VideoTimeline {
     }
 
     fun VideoTimeline duplicate() {
+        if(nestingDepth(0)>=16) return null;
         new VideoTimeline @=> VideoTimeline copy;
         if(!copy.create(width,height,fpsNumerator,fpsDenominator,pixelX,pixelY,scan)) return null;
         sound.duplicate() @=> MediaTimelineSession cloned;
@@ -274,6 +317,7 @@ public class VideoTimeline {
         for(auto item : folderNames) copy.folderNames << item;
         for(auto item : audioMute) copy.audioMute << item;
         for(auto item : audioSolo) copy.audioSolo << item;
+        for(auto mark : marks) copy.addMarker(mark.first,mark.end,mark.category);
         return copy;
     }
 }
