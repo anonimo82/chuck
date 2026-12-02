@@ -1209,6 +1209,101 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GIM-03.09 | [blendRasterDifference.ck](GIM-03/blendRasterDifference.ck) |
 | GIM-03.10 | [blendRasterAddition.ck](GIM-03/blendRasterAddition.ck) |
 | GIM-03.11 | [blendRasterSubtraction.ck](GIM-03/blendRasterSubtraction.ck) |
+| GIM-03.12 | [blendRasterLighten.ck](GIM-03/blendRasterLighten.ck) |
+| GIM-03.13 | [blendRasterDarken.ck](GIM-03/blendRasterDarken.ck) |
+| GIM-03.14 | [blendRasterHue.ck](GIM-03/blendRasterHue.ck) |
+| GIM-03.15 | [blendRasterSaturation.ck](GIM-03/blendRasterSaturation.ck) |
+| GIM-03.16 | [blendRasterLuminosity.ck](GIM-03/blendRasterLuminosity.ck) |
+| GIM-03.17 | [blendRasterColor.ck](GIM-03/blendRasterColor.ck) |
+
+## GIM-04
+
+| Capability | Example |
+| --- | --- |
+| GIM-04.01 | [readRasterChannelAtPixel.ck](GIM-04/readRasterChannelAtPixel.ck) |
+| GIM-04.02 | [writeRasterChannel.ck](GIM-04/writeRasterChannel.ck) |
+| GIM-04.03 | [extractRasterChannel.ck](GIM-04/extractRasterChannel.ck) |
+| GIM-04.04 | [combineRasterChannels.ck](GIM-04/combineRasterChannels.ck) |
+| GIM-04.05 | [createAuxiliaryRasterChannel.ck](GIM-04/createAuxiliaryRasterChannel.ck) |
+| GIM-04.06 | [duplicateRasterChannel.ck](GIM-04/duplicateRasterChannel.ck) |
+| GIM-04.07 | [removeAuxiliaryRasterChannel.ck](GIM-04/removeAuxiliaryRasterChannel.ck) |
+| GIM-04.08 | [initializeRasterAlphaChannel.ck](GIM-04/initializeRasterAlphaChannel.ck) |
+| GIM-04.09 | [flattenRasterAlphaOverBackground.ck](GIM-04/flattenRasterAlphaOverBackground.ck) |
+| GIM-04.10 | [convertRasterColorToAlpha.ck](GIM-04/convertRasterColorToAlpha.ck) |
+| GIM-04.11 | [invertRasterChannel.ck](GIM-04/invertRasterChannel.ck) |
+
+## GIM-05
+
+| Capability | Example |
+| --- | --- |
+| GIM-05.01 | [createRasterLayerMask.ck](GIM-05/createRasterLayerMask.ck) |
+| GIM-05.02 | [applyRasterLayerMask.ck](GIM-05/applyRasterLayerMask.ck) |
+| GIM-05.03 | [invertRasterLayerMask.ck](GIM-05/invertRasterLayerMask.ck) |
+| GIM-05.04 | [copyRasterLayerMask.ck](GIM-05/copyRasterLayerMask.ck) |
+| GIM-05.05 | [deleteRasterLayerMask.ck](GIM-05/deleteRasterLayerMask.ck) |
+| GIM-05.06 | [enableRasterLayerMask.ck](GIM-05/enableRasterLayerMask.ck) |
+| GIM-05.07 | [disableRasterLayerMask.ck](GIM-05/disableRasterLayerMask.ck) |
+| GIM-05.08 | [copyRasterAlphaToMask.ck](GIM-05/copyRasterAlphaToMask.ck) |
+| GIM-05.09 | [copyRasterSelectionToLayerMask.ck](GIM-05/copyRasterSelectionToLayerMask.ck) |
+
+## GIM-06
+
+| Capability | Example |
+| --- | --- |
+| GIM-06.01 | [selectRasterRectangle.ck](GIM-06/selectRasterRectangle.ck) |
+| GIM-06.02 | [selectRasterEllipse.ck](GIM-06/selectRasterEllipse.ck) |
+| GIM-06.03 | [selectRasterPolygon.ck](GIM-06/selectRasterPolygon.ck) |
+| GIM-06.04 | [selectRasterPixelsByColor.ck](GIM-06/selectRasterPixelsByColor.ck) |
+| GIM-06.05 | [selectContiguousRasterPixels.ck](GIM-06/selectContiguousRasterPixels.ck) |
+| GIM-06.06 | [selectWholeRasterCanvas.ck](GIM-06/selectWholeRasterCanvas.ck) |
+| GIM-06.07 | [clearRasterSelection.ck](GIM-06/clearRasterSelection.ck) |
+| GIM-06.08 | [invertRasterSelection.ck](GIM-06/invertRasterSelection.ck) |
+| GIM-06.09 | [unionRasterSelections.ck](GIM-06/unionRasterSelections.ck) |
+| GIM-06.10 | [intersectRasterSelections.ck](GIM-06/intersectRasterSelections.ck) |
+| GIM-06.11 | [subtractRasterSelections.ck](GIM-06/subtractRasterSelections.ck) |
+| GIM-06.12 | [expandRasterSelection.ck](GIM-06/expandRasterSelection.ck) |
+| GIM-06.13 | [contractRasterSelection.ck](GIM-06/contractRasterSelection.ck) |
+| GIM-06.14 | [featherRasterSelectionEdge.ck](GIM-06/featherRasterSelectionEdge.ck) |
+| GIM-06.15 | [outlineRasterSelection.ck](GIM-06/outlineRasterSelection.ck) |
+| GIM-06.16 | [saveRasterSelectionSnapshot.ck](GIM-06/saveRasterSelectionSnapshot.ck) |
+| GIM-06.17 | [restoreRasterSelectionSnapshot.ck](GIM-06/restoreRasterSelectionSnapshot.ck) |
+| GIM-06.18 | [xorRasterSelections.ck](GIM-06/xorRasterSelections.ck) |
+
+## GIM-07
+
+| Capability | Example |
+| --- | --- |
+| GIM-07.01 | [createRasterWorkPath.ck](GIM-07/createRasterWorkPath.ck) |
+| GIM-07.02 | [duplicateRasterWorkPath.ck](GIM-07/duplicateRasterWorkPath.ck) |
+| GIM-07.03 | [deleteRasterWorkPath.ck](GIM-07/deleteRasterWorkPath.ck) |
+| GIM-07.04 | [joinRasterWorkPaths.ck](GIM-07/joinRasterWorkPaths.ck) |
+| GIM-07.05 | [splitRasterPathLineSegment.ck](GIM-07/splitRasterPathLineSegment.ck) |
+| GIM-07.06 | [createRasterBezierPath.ck](GIM-07/createRasterBezierPath.ck) |
+| GIM-07.07 | [editRasterPathControlPoint.ck](GIM-07/editRasterPathControlPoint.ck) |
+| GIM-07.08 | [closeRasterWorkPath.ck](GIM-07/closeRasterWorkPath.ck) |
+| GIM-07.09 | [reverseRasterWorkPath.ck](GIM-07/reverseRasterWorkPath.ck) |
+| GIM-07.10 | [transformRasterWorkPath.ck](GIM-07/transformRasterWorkPath.ck) |
+| GIM-07.11 | [convertRasterSelectionToPath.ck](GIM-07/convertRasterSelectionToPath.ck) |
+| GIM-07.12 | [convertVectorPathToRasterSelection.ck](GIM-07/convertVectorPathToRasterSelection.ck) |
+| GIM-07.13 | [strokeRasterWorkPath.ck](GIM-07/strokeRasterWorkPath.ck) |
+| GIM-07.14 | [fillRasterWorkPath.ck](GIM-07/fillRasterWorkPath.ck) |
+| GIM-07.15 | [importSvgRasterWorkPath.ck](GIM-07/importSvgRasterWorkPath.ck) |
+| GIM-07.16 | [exportSvgRasterWorkPath.ck](GIM-07/exportSvgRasterWorkPath.ck) |
+
+## GIM-08
+
+| Capability | Example |
+| --- | --- |
+| GIM-08.01 | [translateRasterPixels.ck](GIM-08/translateRasterPixels.ck) |
+| GIM-08.02 | [rotateRasterByArbitraryAngle.ck](GIM-08/rotateRasterByArbitraryAngle.ck) |
+| GIM-08.03 | [rotateRasterByQuarterTurn.ck](GIM-08/rotateRasterByQuarterTurn.ck) |
+| GIM-08.04 | [rotateRasterByHalfTurn.ck](GIM-08/rotateRasterByHalfTurn.ck) |
+| GIM-08.05 | [reflectRasterHorizontally.ck](GIM-08/reflectRasterHorizontally.ck) |
+| GIM-08.06 | [reflectRasterVertically.ck](GIM-08/reflectRasterVertically.ck) |
+| GIM-08.07 | [scaleRasterUniformly.ck](GIM-08/scaleRasterUniformly.ck) |
+| GIM-08.08 | [scaleRasterAxesIndependently.ck](GIM-08/scaleRasterAxesIndependently.ck) |
+| GIM-08.09 | [shearRasterPixels.ck](GIM-08/shearRasterPixels.ck) |
+| GIM-08.10 | [applyRasterAffineTransform.ck](GIM-08/applyRasterAffineTransform.ck) |
 
 ## GIM-30
 

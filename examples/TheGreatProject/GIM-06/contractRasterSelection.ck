@@ -1,0 +1,17 @@
+// GIM-06.13: erode a selection by one pixel.
+@import "RasterIO";
+
+fun void check(int ok, string action) {
+    if(!ok) {
+        <<< "ERROR", action >>>;
+        me.exit();
+    }
+}
+
+float selection[9];
+check(RasterIO.fillSelection(3,3,1.0,selection),"start with full coverage");
+float result[9];
+check(RasterIO.filterSelection(3,3,selection,result,1,1),"filter with a one-pixel radius");
+check(Math.fabs(result[0]-0.0)<0.00001 && Math.fabs(result[4]-1.0)<0.00001,
+      "verify the corner and center coverage");
+<<< "filtered corner and center",result[0],result[4] >>>;
