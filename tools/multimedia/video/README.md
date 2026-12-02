@@ -409,3 +409,29 @@ Add source audio and regions through `sound`, and use `audioState`,
 uses the existing mixer and requires at least one enabled selected track.
 The video and audio render methods return independent snapshots for use
 with existing encoders. The project lives in memory.
+
+## Nested timelines and frame edits
+
+`VideoTimeline.nest(child)` references the rendered frames of a child
+timeline with the same rational frame rate. The source interval is
+limited to the child's duration at attachment. Child edits affect later
+renders. The duplication method copies nested timelines independently.
+Cycles are rejected and render depth is bounded. Child audio stays in
+the child's own session.
+
+`addMarker(first,end,category)` stores a point when the two coordinates
+match or a half-open marker range otherwise. Category IDs are
+caller-defined. Markers retain their explicit coordinates after edits.
+
+Import `VideoTimelineEdit.ck` for operations on visual regions. Cut and
+copy return an independent descriptor using the timeline's source IDs.
+Paste within the same source table inserts by default and shifts the
+tail. Pass 1 for explicit overwrite. Split, slip, ripple deletion and
+rolling edits use frame coordinates. Rolling edits require adjacent
+regions. Source in/out accepts an exclusive out point and keeps the
+region's timeline start.
+
+Link an audio region and a visual region using a shared positive group
+ID. `moveLinked` validates every member before moving the group and
+converts the frame displacement to the corresponding audio sample
+displacement. Other clip edits act on the specified visual track.
