@@ -43,6 +43,24 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | ARD-05.03 | [referenceMediaSessionSource.ck](ARD-05/referenceMediaSessionSource.ck) |
 | ARD-05.04 | [linkRegionsToSharedAudioSource.ck](ARD-05/linkRegionsToSharedAudioSource.ck) |
 
+## ARD-06
+
+| Capability | Example |
+| --- | --- |
+| ARD-06.01 | [inspectMediaSessionAuthor.ck](ARD-06/inspectMediaSessionAuthor.ck) |
+| ARD-06.02 | [inspectMediaSessionTitle.ck](ARD-06/inspectMediaSessionTitle.ck) |
+| ARD-06.03 | [inspectMediaSessionIdentifier.ck](ARD-06/inspectMediaSessionIdentifier.ck) |
+| ARD-06.04 | [inspectMediaSessionDescription.ck](ARD-06/inspectMediaSessionDescription.ck) |
+
+## ARD-07
+
+| Capability | Example |
+| --- | --- |
+| ARD-07.01 | [inspectMediaAssetBackup.ck](ARD-07/inspectMediaAssetBackup.ck) |
+| ARD-07.02 | [verifyConsolidatedMediaAssets.ck](ARD-07/verifyConsolidatedMediaAssets.ck) |
+| ARD-07.03 | [inspectMediaAssetCompression.ck](ARD-07/inspectMediaAssetCompression.ck) |
+| ARD-07.04 | [checkTransferredMediaAsset.ck](ARD-07/checkTransferredMediaAsset.ck) |
+
 ## ARD-08
 
 | Capability | Example |
@@ -412,11 +430,166 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | ARD-51.03 | [subdivideMediaMetronomeBeats.ck](ARD-51/subdivideMediaMetronomeBeats.ck) |
 | ARD-51.04 | [configureMediaMetronome.ck](ARD-51/configureMediaMetronome.ck) |
 
+## ARD-52
+
+| Capability | Example |
+| --- | --- |
+| ARD-52.01 | [emitMediaMidiClock.ck](ARD-52/emitMediaMidiClock.ck) |
+| ARD-52.02 | [decodeMediaMidiTimecode.ck](ARD-52/decodeMediaMidiTimecode.ck) |
+| ARD-52.03 | [roundTripMediaLtc.ck](ARD-52/roundTripMediaLtc.ck) |
+| ARD-52.04 | [encodeMediaMachineCommand.ck](ARD-52/encodeMediaMachineCommand.ck) |
+
+## ARD-53
+
+| Capability | Example |
+| --- | --- |
+| ARD-53.01 | [alignMediaSignalPaths.ck](ARD-53/alignMediaSignalPaths.ck) |
+| ARD-53.02 | [compensateRecordedMediaOffset.ck](ARD-53/compensateRecordedMediaOffset.ck) |
+
+## ARD-54
+
+| Capability | Example |
+| --- | --- |
+| ARD-54.01 | [bindReusableAudioClipCue.ck](ARD-54/bindReusableAudioClipCue.ck) |
+| ARD-54.02 | [bindReusableMidiClipCue.ck](ARD-54/bindReusableMidiClipCue.ck) |
+
+## ARD-55
+
+| Capability | Example |
+| --- | --- |
+| ARD-55.01 | [launchSingleMediaClip.ck](ARD-55/launchSingleMediaClip.ck) |
+| ARD-55.02 | [launchSynchronizedMediaScene.ck](ARD-55/launchSynchronizedMediaScene.ck) |
+
+## ARD-56
+
+| Capability | Example |
+| --- | --- |
+| ARD-56.01 | [launchClipOnNextBeat.ck](ARD-56/launchClipOnNextBeat.ck) |
+| ARD-56.02 | [launchClipOnNextBar.ck](ARD-56/launchClipOnNextBar.ck) |
+| ARD-56.03 | [launchClipOnBeatSubdivision.ck](ARD-56/launchClipOnBeatSubdivision.ck) |
+
+## ARD-57
+
+| Capability | Example |
+| --- | --- |
+| ARD-57.01 | [repeatLaunchedMediaCues.ck](ARD-57/repeatLaunchedMediaCues.ck) |
+| ARD-57.02 | [stopMediaClipFollow.ck](ARD-57/stopMediaClipFollow.ck) |
+| ARD-57.03 | [chainMediaClipFollow.ck](ARD-57/chainMediaClipFollow.ck) |
+| ARD-57.04 | [chooseWeightedMediaClipFollow.ck](ARD-57/chooseWeightedMediaClipFollow.ck) |
+
+## ARD-58
+
+| Capability | Example |
+| --- | --- |
+| ARD-58.01 | [fitMediaCueToMusicalTime.ck](ARD-58/fitMediaCueToMusicalTime.ck) |
+| ARD-58.02 | [placeMediaSceneIntoLinearPlaylists.ck](ARD-58/placeMediaSceneIntoLinearPlaylists.ck) |
+| ARD-58.03 | [preservePitchWhenFittingMediaCue.ck](ARD-58/preservePitchWhenFittingMediaCue.ck) |
+
+## ARD-59
+
+| Capability | Example |
+| --- | --- |
+| ARD-59.01 | [measureAudioSamplePeak.ck](ARD-59/measureAudioSamplePeak.ck) |
+| ARD-59.02 | [measureAudioRmsLevel.ck](ARD-59/measureAudioRmsLevel.ck) |
+| ARD-59.03 | [holdAudioMeterPeak.ck](ARD-59/holdAudioMeterPeak.ck) |
+| ARD-59.04 | [readAudioVuMeter.ck](ARD-59/readAudioVuMeter.ck) |
+| ARD-59.05 | [readAudioPpmMeter.ck](ARD-59/readAudioPpmMeter.ck) |
+| ARD-59.06 | [measureAudioIntersamplePeak.ck](ARD-59/measureAudioIntersamplePeak.ck) |
+
+## ARD-60
+
+| Capability | Example |
+| --- | --- |
+| ARD-60.01 | [measureMomentaryAudioLoudness.ck](ARD-60/measureMomentaryAudioLoudness.ck) |
+| ARD-60.02 | [measureShortTermAudioLoudness.ck](ARD-60/measureShortTermAudioLoudness.ck) |
+| ARD-60.03 | [measureIntegratedAudioLoudness.ck](ARD-60/measureIntegratedAudioLoudness.ck) |
+| ARD-60.04 | [measureAudioLoudnessRange.ck](ARD-60/measureAudioLoudnessRange.ck) |
+
+## ARD-61
+
+| Capability | Example |
+| --- | --- |
+| ARD-61.01 | [analyzeMediaAudioFft.ck](ARD-61/analyzeMediaAudioFft.ck) |
+| ARD-61.02 | [exportMediaAudioSpectrogram.ck](ARD-61/exportMediaAudioSpectrogram.ck) |
+| ARD-61.03 | [compareMediaAudioSignals.ck](ARD-61/compareMediaAudioSignals.ck) |
+
+## ARD-62
+
+| Capability | Example |
+| --- | --- |
+| ARD-62.01 | [findMediaAudioAttacks.ck](ARD-62/findMediaAudioAttacks.ck) |
+| ARD-62.02 | [segmentMediaAudioRhythm.ck](ARD-62/segmentMediaAudioRhythm.ck) |
+
+## ARD-63
+
+| Capability | Example |
+| --- | --- |
+| ARD-63.01 | [normalizeMediaSamplePeak.ck](ARD-63/normalizeMediaSamplePeak.ck) |
+| ARD-63.02 | [normalizeMediaIntegratedLoudness.ck](ARD-63/normalizeMediaIntegratedLoudness.ck) |
+| ARD-63.03 | [normalizeMediaTruePeak.ck](ARD-63/normalizeMediaTruePeak.ck) |
+
+## ARD-64
+
+| Capability | Example |
+| --- | --- |
+| ARD-64.01 | [auditMediaAudioStatistics.ck](ARD-64/auditMediaAudioStatistics.ck) |
+| ARD-64.02 | [compareMediaExportToReference.ck](ARD-64/compareMediaExportToReference.ck) |
+| ARD-64.03 | [verifyMediaExportTolerances.ck](ARD-64/verifyMediaExportTolerances.ck) |
+
+## ARD-65
+
+| Capability | Example |
+| --- | --- |
+| ARD-65.01 | [bindVideoToMediaSession.ck](ARD-65/bindVideoToMediaSession.ck) |
+
+## ARD-66
+
+| Capability | Example |
+| --- | --- |
+| ARD-66.01 | [extractMediaVideoAudio.ck](ARD-66/extractMediaVideoAudio.ck) |
+
+## ARD-67
+
+| Capability | Example |
+| --- | --- |
+| ARD-67.01 | [writeVideoWithFrameAlignedAudio.ck](ARD-67/writeVideoWithFrameAlignedAudio.ck) |
+| ARD-67.02 | [renderMidiAtVideoSessionTempo.ck](ARD-67/renderMidiAtVideoSessionTempo.ck) |
+
+## ARD-68
+
+| Capability | Example |
+| --- | --- |
+| ARD-68.01 | [replaceMediaVideoAudioStream.ck](ARD-68/replaceMediaVideoAudioStream.ck) |
+| ARD-68.02 | [writeMediaVideoDubbingAtOffset.ck](ARD-68/writeMediaVideoDubbingAtOffset.ck) |
+| ARD-68.03 | [overlayMediaVideoSoundtracks.ck](ARD-68/overlayMediaVideoSoundtracks.ck) |
+
+## ARD-69
+
+| Capability | Example |
+| --- | --- |
+| ARD-69.01 | [muxMediaTimelineFinalSoundtrack.ck](ARD-69/muxMediaTimelineFinalSoundtrack.ck) |
+
+## ARD-70
+
+| Capability | Example |
+| --- | --- |
+| ARD-70.01 | [playMediaTimelineInRealTime.ck](ARD-70/playMediaTimelineInRealTime.ck) |
+| ARD-70.02 | [mixMediaTimelineOffline.ck](ARD-70/mixMediaTimelineOffline.ck) |
+
+## ARD-71
+
+| Capability | Example |
+| --- | --- |
+| ARD-71.01 | [captureMediaTrackStem.ck](ARD-71/captureMediaTrackStem.ck) |
+| ARD-71.02 | [captureMediaGroupStem.ck](ARD-71/captureMediaGroupStem.ck) |
+| ARD-71.03 | [captureMediaBusStem.ck](ARD-71/captureMediaBusStem.ck) |
+
 ## ARD-72
 
 | Capability | Example |
 | --- | --- |
 | ARD-72.01 | [exportTimelineAudioFormat.ck](ARD-72/exportTimelineAudioFormat.ck) |
+| ARD-72.02 | [resampleMediaAudioForExport.ck](ARD-72/resampleMediaAudioForExport.ck) |
 | ARD-72.03 | [normalizeTimelineAudioExport.ck](ARD-72/normalizeTimelineAudioExport.ck) |
 | ARD-72.04 | [ditherTimelineAudioExport.ck](ARD-72/ditherTimelineAudioExport.ck) |
 
@@ -432,6 +605,15 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | Capability | Example |
 | --- | --- |
 | ARD-74.01 | [importTimelineAudioAndMidi.ck](ARD-74/importTimelineAudioAndMidi.ck) |
+
+## ARD-76
+
+| Capability | Example |
+| --- | --- |
+| ARD-76.01 | [editMediaSessionProgrammatically.ck](ARD-76/editMediaSessionProgrammatically.ck) |
+| ARD-76.02 | [notifyScheduledMediaSessionEdit.ck](ARD-76/notifyScheduledMediaSessionEdit.ck) |
+| ARD-76.03 | [applyAtomicMediaSessionBatch.ck](ARD-76/applyAtomicMediaSessionBatch.ck) |
+| ARD-76.04 | [dispatchLocalMediaSessionOscEdit.ck](ARD-76/dispatchLocalMediaSessionOscEdit.ck) |
 
 ## AUD-55
 
