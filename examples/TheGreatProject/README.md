@@ -1,6 +1,6 @@
 # The Great Project examples
 
-Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and effect-chain phases, plus video timeline examples.
+Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and video, and effect-chain phases.
 
 Build the optional multimedia chugins using the [multimedia build guide](../../tools/multimedia/README.md). Run examples from the repository root with the installed chugin directory on the auto-load path. The Windows build uses the following path.
 
@@ -809,6 +809,54 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | KDN-78.02 | [limitVideoAudio.ck](KDN-78/limitVideoAudio.ck) |
 | KDN-78.03 | [gateVideoAudio.ck](KDN-78/gateVideoAudio.ck) |
 
+## KDN-79
+
+| Capability | Example |
+| --- | --- |
+| KDN-79.01 | [equalizeVideoSoundtrack.ck](KDN-79/equalizeVideoSoundtrack.ck) |
+| KDN-79.02 | [filterVideoSoundtrack.ck](KDN-79/filterVideoSoundtrack.ck) |
+
+## KDN-80
+
+| Capability | Example |
+| --- | --- |
+| KDN-80.01 | [reverbVideoSoundtrack.ck](KDN-80/reverbVideoSoundtrack.ck) |
+| KDN-80.02 | [echoVideoSoundtrack.ck](KDN-80/echoVideoSoundtrack.ck) |
+| KDN-80.03 | [delayVideoSoundtrack.ck](KDN-80/delayVideoSoundtrack.ck) |
+| KDN-80.04 | [modulateVideoSoundtrack.ck](KDN-80/modulateVideoSoundtrack.ck) |
+
+## KDN-81
+
+| Capability | Example |
+| --- | --- |
+| KDN-81.01 | [panVideoSoundtrack.ck](KDN-81/panVideoSoundtrack.ck) |
+| KDN-81.02 | [balanceVideoSoundtrack.ck](KDN-81/balanceVideoSoundtrack.ck) |
+| KDN-81.03 | [setVideoStereoWidth.ck](KDN-81/setVideoStereoWidth.ck) |
+| KDN-81.04 | [spatializeVideoAudioBinaurally.ck](KDN-81/spatializeVideoAudioBinaurally.ck) |
+
+## KDN-82
+
+| Capability | Example |
+| --- | --- |
+| KDN-82.01 | [extractVideoAudioChannel.ck](KDN-82/extractVideoAudioChannel.ck) |
+| KDN-82.02 | [remapVideoAudioChannels.ck](KDN-82/remapVideoAudioChannels.ck) |
+| KDN-82.03 | [duplicateVideoAudioChannel.ck](KDN-82/duplicateVideoAudioChannel.ck) |
+| KDN-82.04 | [convertVideoAudioChannelCount.ck](KDN-82/convertVideoAudioChannelCount.ck) |
+
+## KDN-83
+
+| Capability | Example |
+| --- | --- |
+| KDN-83.01 | [exportEntireVideoTimeline.ck](KDN-83/exportEntireVideoTimeline.ck) |
+| KDN-83.02 | [exportPartialVideoTimeline.ck](KDN-83/exportPartialVideoTimeline.ck) |
+
+## KDN-84
+
+| Capability | Example |
+| --- | --- |
+| KDN-84.01 | [renderMultipleVideoIntervals.ck](KDN-84/renderMultipleVideoIntervals.ck) |
+| KDN-84.02 | [exportIndependentVideoSequences.ck](KDN-84/exportIndependentVideoSequences.ck) |
+
 ## KDN-85
 
 | Capability | Example |
@@ -857,6 +905,29 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | Capability | Example |
 | --- | --- |
 | KDN-91.01 | [keyframeVideoEffect.ck](KDN-91/keyframeVideoEffect.ck) |
+| KDN-91.02 | [interpolateVideoEffectParameter.ck](KDN-91/interpolateVideoEffectParameter.ck) |
+
+## KDN-93
+
+| Capability | Example |
+| --- | --- |
+| KDN-93.01 | [cacheProcessedVideoFrame.ck](KDN-93/cacheProcessedVideoFrame.ck) |
+| KDN-93.02 | [reuseCachedVideoFrame.ck](KDN-93/reuseCachedVideoFrame.ck) |
+
+## KDN-94
+
+| Capability | Example |
+| --- | --- |
+| KDN-94.03 | [backupVideoFile.ck](KDN-94/backupVideoFile.ck) |
+| KDN-94.04 | [restoreVideoBackup.ck](KDN-94/restoreVideoBackup.ck) |
+
+## KDN-95
+
+| Capability | Example |
+| --- | --- |
+| KDN-95.01 | [queueVideoRenders.ck](KDN-95/queueVideoRenders.ck) |
+| KDN-95.02 | [generateVideoRenderJobs.ck](KDN-95/generateVideoRenderJobs.ck) |
+| KDN-95.03 | [transcodeVideoFilesInBatch.ck](KDN-95/transcodeVideoFilesInBatch.ck) |
 
 ## MXML-01
 
