@@ -1,6 +1,6 @@
 # The Great Project examples
 
-Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and effect-chain phases.
+Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and effect-chain phases, plus video timeline examples.
 
 Build the optional multimedia chugins using the [multimedia build guide](../../tools/multimedia/README.md). Run examples from the repository root with the installed chugin directory on the auto-load path. The Windows build uses the following path.
 
@@ -243,6 +243,227 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GLX-27.01 | [checkVectorExportCompatibility.ck](GLX-27/checkVectorExportCompatibility.ck) |
 | GLX-27.02 | [checkVectorFormatRestrictions.ck](GLX-27/checkVectorFormatRestrictions.ck) |
 | GLX-27.03 | [reportVectorExportDiagnostic.ck](GLX-27/reportVectorExportDiagnostic.ck) |
+
+## KDN-01
+
+| Capability | Example |
+| --- | --- |
+| KDN-01.01 | [createVideoProject.ck](KDN-01/createVideoProject.ck) |
+| KDN-01.04 | [duplicateVideoProject.ck](KDN-01/duplicateVideoProject.ck) |
+
+## KDN-02
+
+| Capability | Example |
+| --- | --- |
+| KDN-02.01 | [setVideoProfileResolution.ck](KDN-02/setVideoProfileResolution.ck) |
+| KDN-02.02 | [setVideoPixelAspectRatio.ck](KDN-02/setVideoPixelAspectRatio.ck) |
+| KDN-02.03 | [useRationalVideoFrameRate.ck](KDN-02/useRationalVideoFrameRate.ck) |
+| KDN-02.04 | [inspectVideoFieldOrder.ck](KDN-02/inspectVideoFieldOrder.ck) |
+
+## KDN-03
+
+| Capability | Example |
+| --- | --- |
+| KDN-03.01 | [importVideoTimelineClip.ck](KDN-03/importVideoTimelineClip.ck) |
+| KDN-03.02 | [addVideoTimelineAudioAsset.ck](KDN-03/addVideoTimelineAudioAsset.ck) |
+| KDN-03.03 | [addVideoTimelineStill.ck](KDN-03/addVideoTimelineStill.ck) |
+| KDN-03.04 | [sampleVectorAnimationForVideo.ck](KDN-03/sampleVectorAnimationForVideo.ck) |
+| KDN-03.05 | [addVideoTimelineImageSequence.ck](KDN-03/addVideoTimelineImageSequence.ck) |
+| KDN-03.06 | [generateVideoTimelineGraphic.ck](KDN-03/generateVideoTimelineGraphic.ck) |
+
+## KDN-04
+
+| Capability | Example |
+| --- | --- |
+| KDN-04.01 | [organizeVideoTimelineSources.ck](KDN-04/organizeVideoTimelineSources.ck) |
+| KDN-04.02 | [useStableVideoSourceIds.ck](KDN-04/useStableVideoSourceIds.ck) |
+| KDN-04.05 | [readVideoContainerTag.ck](KDN-04/readVideoContainerTag.ck) |
+
+## KDN-05
+
+| Capability | Example |
+| --- | --- |
+| KDN-05.01 | [reuseVideoTimelineSource.ck](KDN-05/reuseVideoTimelineSource.ck) |
+| KDN-05.02 | [saveVideoIntervalAsCompound.ck](KDN-05/saveVideoIntervalAsCompound.ck) |
+
+## KDN-06
+
+| Capability | Example |
+| --- | --- |
+| KDN-06.01 | [generateVideoTimelineProxy.ck](KDN-06/generateVideoTimelineProxy.ck) |
+| KDN-06.02 | [useVideoTimelineProxy.ck](KDN-06/useVideoTimelineProxy.ck) |
+
+## KDN-07
+
+| Capability | Example |
+| --- | --- |
+| KDN-07.01 | [assembleVideoTimeline.ck](KDN-07/assembleVideoTimeline.ck) |
+| KDN-07.02 | [measureVideoTimelineDuration.ck](KDN-07/measureVideoTimelineDuration.ck) |
+| KDN-07.03 | [placeVideoTimelineInterval.ck](KDN-07/placeVideoTimelineInterval.ck) |
+| KDN-07.04 | [convertVideoFramesToTime.ck](KDN-07/convertVideoFramesToTime.ck) |
+
+## KDN-08
+
+| Capability | Example |
+| --- | --- |
+| KDN-08.01 | [addVideoTimelineTrack.ck](KDN-08/addVideoTimelineTrack.ck) |
+| KDN-08.02 | [reorderVideoTimelineTracks.ck](KDN-08/reorderVideoTimelineTracks.ck) |
+| KDN-08.03 | [hideVideoTimelineTrack.ck](KDN-08/hideVideoTimelineTrack.ck) |
+| KDN-08.04 | [compositeVideoTimelineTracks.ck](KDN-08/compositeVideoTimelineTracks.ck) |
+
+## KDN-09
+
+| Capability | Example |
+| --- | --- |
+| KDN-09.01 | [createVideoTimelineAudioTrack.ck](KDN-09/createVideoTimelineAudioTrack.ck) |
+| KDN-09.02 | [reorderVideoTimelineAudioTracks.ck](KDN-09/reorderVideoTimelineAudioTracks.ck) |
+| KDN-09.03 | [muteVideoTimelineAudioTrack.ck](KDN-09/muteVideoTimelineAudioTrack.ck) |
+| KDN-09.04 | [soloVideoTimelineAudioTrack.ck](KDN-09/soloVideoTimelineAudioTrack.ck) |
+| KDN-09.05 | [mixVideoTimelineAudioTracks.ck](KDN-09/mixVideoTimelineAudioTracks.ck) |
+
+## KDN-10
+
+| Capability | Example |
+| --- | --- |
+| KDN-10.01 | [positionVideoTimelineRegion.ck](KDN-10/positionVideoTimelineRegion.ck) |
+| KDN-10.02 | [measureVideoTimelineRegion.ck](KDN-10/measureVideoTimelineRegion.ck) |
+| KDN-10.03 | [offsetVideoTimelineRegionSource.ck](KDN-10/offsetVideoTimelineRegionSource.ck) |
+| KDN-10.04 | [setVideoTimelineRegionOpacity.ck](KDN-10/setVideoTimelineRegionOpacity.ck) |
+
+## KDN-11
+
+| Capability | Example |
+| --- | --- |
+| KDN-11.01 | [keepVideoTimelinesIndependent.ck](KDN-11/keepVideoTimelinesIndependent.ck) |
+
+## KDN-12
+
+| Capability | Example |
+| --- | --- |
+| KDN-12.01 | [nestVideoTimeline.ck](KDN-12/nestVideoTimeline.ck) |
+
+## KDN-13
+
+| Capability | Example |
+| --- | --- |
+| KDN-13.01 | [moveLinkedVideoAndAudio.ck](KDN-13/moveLinkedVideoAndAudio.ck) |
+
+## KDN-14
+
+| Capability | Example |
+| --- | --- |
+| KDN-14.01 | [markVideoTimelinePoint.ck](KDN-14/markVideoTimelinePoint.ck) |
+| KDN-14.02 | [markVideoTimelineRange.ck](KDN-14/markVideoTimelineRange.ck) |
+| KDN-14.03 | [categorizeVideoTimelineMarker.ck](KDN-14/categorizeVideoTimelineMarker.ck) |
+
+## KDN-15
+
+| Capability | Example |
+| --- | --- |
+| KDN-15.01 | [cutVideoTimelineRegion.ck](KDN-15/cutVideoTimelineRegion.ck) |
+| KDN-15.02 | [copyVideoTimelineRegion.ck](KDN-15/copyVideoTimelineRegion.ck) |
+| KDN-15.03 | [pasteVideoTimelineRegion.ck](KDN-15/pasteVideoTimelineRegion.ck) |
+| KDN-15.04 | [removeVideoTimelineRegion.ck](KDN-15/removeVideoTimelineRegion.ck) |
+| KDN-15.05 | [duplicateVideoTimelineRegion.ck](KDN-15/duplicateVideoTimelineRegion.ck) |
+
+## KDN-16
+
+| Capability | Example |
+| --- | --- |
+| KDN-16.01 | [changeVideoSourceInPoint.ck](KDN-16/changeVideoSourceInPoint.ck) |
+| KDN-16.02 | [changeVideoSourceOutPoint.ck](KDN-16/changeVideoSourceOutPoint.ck) |
+
+## KDN-17
+
+| Capability | Example |
+| --- | --- |
+| KDN-17.01 | [rippleDeleteVideoFrames.ck](KDN-17/rippleDeleteVideoFrames.ck) |
+
+## KDN-18
+
+| Capability | Example |
+| --- | --- |
+| KDN-18.01 | [rollVideoEditPoint.ck](KDN-18/rollVideoEditPoint.ck) |
+
+## KDN-19
+
+| Capability | Example |
+| --- | --- |
+| KDN-19.01 | [slipVideoSourceWindow.ck](KDN-19/slipVideoSourceWindow.ck) |
+
+## KDN-20
+
+| Capability | Example |
+| --- | --- |
+| KDN-20.01 | [insertVideoFramesIntoRegion.ck](KDN-20/insertVideoFramesIntoRegion.ck) |
+| KDN-20.02 | [overwriteVideoFramesWithinRegion.ck](KDN-20/overwriteVideoFramesWithinRegion.ck) |
+
+## KDN-21
+
+| Capability | Example |
+| --- | --- |
+| KDN-21.01 | [extractTimelineAudioFromVideo.ck](KDN-21/extractTimelineAudioFromVideo.ck) |
+| KDN-21.02 | [remuxVideoWithSeparateAudio.ck](KDN-21/remuxVideoWithSeparateAudio.ck) |
+| KDN-21.03 | [replaceVideoSoundtrack.ck](KDN-21/replaceVideoSoundtrack.ck) |
+| KDN-21.04 | [replacePictureKeepAudio.ck](KDN-21/replacePictureKeepAudio.ck) |
+
+## KDN-22
+
+| Capability | Example |
+| --- | --- |
+| KDN-22.01 | [synchronizeVideoCameraOrigins.ck](KDN-22/synchronizeVideoCameraOrigins.ck) |
+| KDN-22.02 | [selectVideoCameraOverTime.ck](KDN-22/selectVideoCameraOverTime.ck) |
+
+## KDN-23
+
+| Capability | Example |
+| --- | --- |
+| KDN-23.01 | [alignCamerasByAudio.ck](KDN-23/alignCamerasByAudio.ck) |
+| KDN-23.02 | [alignCamerasByTimecode.ck](KDN-23/alignCamerasByTimecode.ck) |
+
+## KDN-24
+
+| Capability | Example |
+| --- | --- |
+| KDN-24.01 | [speedUpVideo.ck](KDN-24/speedUpVideo.ck) |
+| KDN-24.02 | [slowDownVideo.ck](KDN-24/slowDownVideo.ck) |
+
+## KDN-25
+
+| Capability | Example |
+| --- | --- |
+| KDN-25.01 | [reverseVideoFrames.ck](KDN-25/reverseVideoFrames.ck) |
+
+## KDN-26
+
+| Capability | Example |
+| --- | --- |
+| KDN-26.01 | [remapVideoTimeWithKeyframes.ck](KDN-26/remapVideoTimeWithKeyframes.ck) |
+
+## KDN-27
+
+| Capability | Example |
+| --- | --- |
+| KDN-27.01 | [freezeVideoFrame.ck](KDN-27/freezeVideoFrame.ck) |
+
+## KDN-28
+
+| Capability | Example |
+| --- | --- |
+| KDN-28.01 | [convertVideoSourceFrameRate.ck](KDN-28/convertVideoSourceFrameRate.ck) |
+
+## KDN-29
+
+| Capability | Example |
+| --- | --- |
+| KDN-29.01 | [holdSourceVideoFrames.ck](KDN-29/holdSourceVideoFrames.ck) |
+| KDN-29.02 | [blendAdjacentVideoFrames.ck](KDN-29/blendAdjacentVideoFrames.ck) |
+
+## KDN-30
+
+| Capability | Example |
+| --- | --- |
+| KDN-30.01 | [stretchVideoAudioAtFixedPitch.ck](KDN-30/stretchVideoAudioAtFixedPitch.ck) |
 
 ## KDN-85
 
