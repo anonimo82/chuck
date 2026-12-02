@@ -242,6 +242,7 @@
     "raster-file-sequences",
     "raster-file-metadata",
     "raster-file-layers",
-    "audio-file-exchange"
+    "audio-file-exchange",
+    "capture-transport-integration"
   ]
 }
