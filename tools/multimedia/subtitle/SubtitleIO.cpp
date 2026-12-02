@@ -50,6 +50,18 @@ CK_DLL_SFUN(sub_convert) {
         if(subtitles::load(source,cues) && subtitles::save(dest,cues)) RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_SFUN(sub_convert_with_loss) {
+    RETURN->v_int=0;
+    try {
+        const auto source=GET_NEXT_STRING_SAFE(ARGS);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        bool loss=false;
+        std::vector<subtitles::Cue> cues;
+        if(subtitles::load(source,cues,&loss) && subtitles::save(dest,cues,&loss))
+            RETURN->v_int=loss?2:1;
+    } catch(...) {}
+}
+
 CK_DLL_SFUN(sub_write) {
     RETURN->v_int=0;
     try {
@@ -222,6 +234,9 @@ CK_DLL_QUERY(SubtitleIO) {
     QUERY->add_sfun(QUERY,sub_text,"string","text");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","index");
+    QUERY->add_sfun(QUERY,sub_convert_with_loss,"int","convertWithLoss");
+    QUERY->add_arg(QUERY,"string","source");
+    QUERY->add_arg(QUERY,"string","destination");
     QUERY->add_sfun(QUERY,sub_convert,"int","convert");
     QUERY->add_arg(QUERY,"string","source");
     QUERY->add_arg(QUERY,"string","destination");

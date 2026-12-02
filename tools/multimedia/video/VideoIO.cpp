@@ -2823,6 +2823,51 @@ CK_DLL_SFUN(video_title) {
         if(multilayerVideo(source,dest,w,h,fps,rate,channels,layers)) RETURN->v_int=1;
     } catch(...) {}
 }
+CK_DLL_SFUN(video_extract_text_subtitles) {
+    RETURN->v_int=0;
+    try {
+        const auto source=GET_NEXT_STRING_SAFE(ARGS);
+        const auto ordinal=GET_NEXT_INT(ARGS);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        if(ordinal<0 || !subtitles::format(dest)) return;
+        Input input;
+        if(!input.open(source)) return;
+        int stream=-1;
+        for(unsigned i=0, index=0;i<input.ctx->nb_streams;++i) {
+            if(input.ctx->streams[i]->codecpar->codec_type!=AVMEDIA_TYPE_SUBTITLE) continue;
+            if(index++==ordinal) { stream=static_cast<int>(i); break; }
+        }
+        if(stream<0) return;
+        const auto *selected=input.ctx->streams[stream];
+        if(selected->codecpar->codec_id!=AV_CODEC_ID_SUBRIP) return;
+        Packet packet;
+        if(!packet.p) return;
+        std::vector<subtitles::Cue> cues;
+        size_t bytes=0;
+        int status=0;
+        while((status=av_read_frame(input.ctx,packet.p))>=0) {
+            if(packet.p->stream_index==stream) {
+                if(cues.size()>=100000 || packet.p->pts==AV_NOPTS_VALUE ||
+                   packet.p->duration<=0 || packet.p->size<1 || packet.p->size>16384 ||
+                   packet.p->pts>INT64_MAX-packet.p->duration ||
+                   packet.p->pts<0 || !packet.p->data) return;
+                const AVRational milliseconds{1,1000};
+                const auto begin=av_rescale_q(packet.p->pts,selected->time_base,milliseconds);
+                const auto end=av_rescale_q(packet.p->pts+packet.p->duration,selected->time_base,milliseconds);
+                std::string text(reinterpret_cast<const char *>(packet.p->data),packet.p->size);
+                if(begin<0 || end<=begin || end>=360000000 || !subtitles::plainText(text)) return;
+                bytes+=text.size()+64;
+                if(bytes>16*1024*1024) return;
+                cues.push_back({begin,end,std::move(text)});
+            }
+            av_packet_unref(packet.p);
+        }
+        if(status!=AVERROR_EOF) return;
+        std::stable_sort(cues.begin(),cues.end(),[](const auto &a,const auto &b){return a.start<b.start;});
+        RETURN->v_int=subtitles::save(dest,cues);
+    } catch(...) {}
+}
+
 CK_DLL_SFUN(video_burn_subtitles) {
     RETURN->v_int=0;
     try {
@@ -4277,6 +4322,10 @@ CK_DLL_QUERY(VideoIO) {
     QUERY->add_arg(QUERY,"int","y");
     QUERY->add_arg(QUERY,"float","beginSeconds");
     QUERY->add_arg(QUERY,"float","endSeconds");
+    QUERY->add_sfun(QUERY,video_extract_text_subtitles,"int","extractTextSubtitles");
+    QUERY->add_arg(QUERY,"string","source");
+    QUERY->add_arg(QUERY,"int","subtitleIndex");
+    QUERY->add_arg(QUERY,"string","destination");
     QUERY->add_sfun(QUERY,video_burn_subtitles,"int","burnSubtitles");
     QUERY->add_arg(QUERY,"string","source");
     QUERY->add_arg(QUERY,"string","captions");

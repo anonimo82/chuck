@@ -73,6 +73,25 @@ public class VideoTimelineSync {
                (code==2?2*(minutes-minutes/10):0);
     }
 
+    fun static string timecodeLabel(int frame, int code) {
+        if(frame<0 || code<0 || code>3) return "";
+        (code==0?24:code==1?25:30)=>int nominal;
+        if(code==2) {
+            frame%2589408=>frame;
+            frame/17982=>int blocks;
+            frame%17982=>int remainder;
+            18*blocks+=>frame;
+            if(remainder>=2) 2*((remainder-2)/1798)+=>frame;
+        } else (frame % (86400*nominal))=>frame;
+        frame/nominal=>int elapsed;
+        return twoDigits(elapsed/3600)+":"+twoDigits(elapsed/60%60)+":"+
+               twoDigits(elapsed%60)+(code==2?";":":")+twoDigits(frame%nominal);
+    }
+
+    fun static string twoDigits(int value) {
+        return (value<10?"0":"")+Std.itoa(value);
+    }
+
     // Relative position on a shared time-of-day clock, with midnight wrap.
     fun static int timecodeOffset(string reference, string camera, int code, int result[]) {
         if(result==null || result.size()!=1) return 0;
