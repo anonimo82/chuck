@@ -4201,9 +4201,156 @@ CK_DLL_MFUN(raster_sequence_save) {
     } catch(...) {}
 }
 
+namespace {
+Wand metadataImage(const std::string &path) {
+    auto image=makeWand();
+    const auto codec=format(path);
+    if((codec!="TIFF" && codec!="JPEG" && codec!="PNG") ||
+       !read(image.get(),path) || MagickGetNumberImages(image.get())!=1) image.reset();
+    return image;
+}
+bool saveMetadataImage(MagickWand *image,const std::string &path,const std::string &source) {
+    const auto codec=format(source);
+    if(codec!=format(path) || MagickSetFormat(image,codec.c_str())==MagickFalse ||
+       MagickSetImageFormat(image,codec.c_str())==MagickFalse) return false;
+    size_t size=0;
+    std::unique_ptr<unsigned char,decltype(&MagickRelinquishMemory)> bytes(
+        MagickGetImageBlob(image,&size),MagickRelinquishMemory);
+    SequenceOutput output;
+    if(!bytes || !size || !output.write(path,bytes.get(),size)) return false;
+    output.committed=true;
+    return true;
+}
+const char *metadataProfile(t_CKINT kind) {
+    static constexpr const char *names[]={"exif","iptc","xmp"};
+    return kind>=0 && kind<3?names[kind]:nullptr;
+}
+}
+
+CK_DLL_SFUN(raster_file_profile_read) {
+    RETURN->v_int=-1;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto *name=metadataProfile(GET_NEXT_INT(ARGS));
+        auto out=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        if(!name || !out) return;
+        auto image=metadataImage(path);
+        if(!image) return;
+        size_t size=0;
+        std::unique_ptr<unsigned char,decltype(&MagickRelinquishMemory)> profile(
+            MagickGetImageProfile(image.get(),name,&size),MagickRelinquishMemory);
+        if(size>1048576) return;
+        const auto length=API->object->array_int_size(out);
+        if(length!=0 && static_cast<size_t>(length)!=size) return;
+        if(length)
+            for(size_t i=0;i<size;++i) API->object->array_int_set_idx(out,i,profile.get()[i]);
+        RETURN->v_int=size;
+    } catch(...) {}
+}
+CK_DLL_SFUN(raster_file_profile_write) {
+    RETURN->v_int=0;
+    try {
+        const auto source=GET_NEXT_STRING_SAFE(ARGS);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        const auto *name=metadataProfile(GET_NEXT_INT(ARGS));
+        auto input=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        // JPEG supports the three selected profile containers.
+        if(!name || !input || format(source)!="JPEG" || format(dest)!="JPEG") return;
+        const auto length=API->object->array_int_size(input);
+        if(length>65000) return;
+        auto image=metadataImage(source);
+        if(!image) return;
+        if(length) {
+            std::vector<unsigned char> bytes(length);
+            for(int i=0;i<length;++i) {
+                const auto value=API->object->array_int_get_idx(input,i);
+                if(value<0 || value>255) return;
+                bytes[i]=static_cast<unsigned char>(value);
+            }
+            if(MagickSetImageProfile(image.get(),name,bytes.data(),bytes.size())==MagickFalse) return;
+        } else {
+            size_t size=0;
+            std::unique_ptr<unsigned char,decltype(&MagickRelinquishMemory)> removed(
+                MagickRemoveImageProfile(image.get(),name,&size),MagickRelinquishMemory);
+        }
+        RETURN->v_int=saveMetadataImage(image.get(),dest,source);
+    } catch(...) {}
+}
+CK_DLL_SFUN(raster_file_resolution) {
+    RETURN->v_int=0;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto result=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        if(!result || API->object->array_float_size(result)!=3) return;
+        auto image=metadataImage(path);
+        double x=0,y=0;
+        if(!image || MagickGetImageResolution(image.get(),&x,&y)==MagickFalse) return;
+        API->object->array_float_set_idx(result,0,x);
+        API->object->array_float_set_idx(result,1,y);
+        API->object->array_float_set_idx(result,2,MagickGetImageUnits(image.get()));
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+CK_DLL_SFUN(raster_file_set_resolution) {
+    RETURN->v_int=0;
+    try {
+        const auto source=GET_NEXT_STRING_SAFE(ARGS);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        const auto x=GET_NEXT_FLOAT(ARGS), y=GET_NEXT_FLOAT(ARGS);
+        const auto units=GET_NEXT_INT(ARGS);
+        if(!(x>0 && x<=65535 && y>0 && y<=65535) || units<1 || units>2) return;
+        auto image=metadataImage(source);
+        if(!image || MagickSetImageResolution(image.get(),x,y)==MagickFalse ||
+           MagickSetImageUnits(image.get(),static_cast<ResolutionType>(units))==MagickFalse) return;
+        RETURN->v_int=saveMetadataImage(image.get(),dest,source);
+    } catch(...) {}
+}
+CK_DLL_SFUN(raster_file_orientation) {
+    RETURN->v_int=-1;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto image=metadataImage(path);
+        if(image) RETURN->v_int=MagickGetImageOrientation(image.get());
+    } catch(...) {}
+}
+CK_DLL_SFUN(raster_file_orient) {
+    RETURN->v_int=0;
+    try {
+        const auto source=GET_NEXT_STRING_SAFE(ARGS);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        auto image=metadataImage(source);
+        if(!image || MagickAutoOrientImage(image.get())==MagickFalse ||
+           MagickSetImageOrientation(image.get(),TopLeftOrientation)==MagickFalse) return;
+        RETURN->v_int=saveMetadataImage(image.get(),dest,source);
+    } catch(...) {}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
+    QUERY->add_sfun(QUERY,raster_file_profile_read,"int","readProfile");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","profileKind");
+    QUERY->add_arg(QUERY,"int[]","bytes");
+    QUERY->add_sfun(QUERY,raster_file_profile_write,"int","writeProfile");
+    QUERY->add_arg(QUERY,"string","source");
+    QUERY->add_arg(QUERY,"string","destination");
+    QUERY->add_arg(QUERY,"int","profileKind");
+    QUERY->add_arg(QUERY,"int[]","bytes");
+    QUERY->add_sfun(QUERY,raster_file_resolution,"int","fileResolution");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"float[]","resolution");
+    QUERY->add_sfun(QUERY,raster_file_set_resolution,"int","writeFileResolution");
+    QUERY->add_arg(QUERY,"string","source");
+    QUERY->add_arg(QUERY,"string","destination");
+    QUERY->add_arg(QUERY,"float","x");
+    QUERY->add_arg(QUERY,"float","y");
+    QUERY->add_arg(QUERY,"int","units");
+    QUERY->add_sfun(QUERY,raster_file_orientation,"int","fileOrientation");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_sfun(QUERY,raster_file_orient,"int","autoOrientFile");
+    QUERY->add_arg(QUERY,"string","source");
+    QUERY->add_arg(QUERY,"string","destination");
     QUERY->add_sfun(QUERY,raster_selection_to_bytes,"int","selectionToBytes");
     QUERY->add_arg(QUERY,"int","width");
     QUERY->add_arg(QUERY,"int","height");

@@ -23,6 +23,7 @@
     "video-frame-graphics",
     "video-timeline-export",
     "video-timeline-final",
-    "raster-file-sequences"
+    "raster-file-sequences",
+    "raster-file-metadata"
   ]
 }
