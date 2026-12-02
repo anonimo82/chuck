@@ -27,6 +27,7 @@
     "raster-file-metadata",
     "raster-file-layers",
     "audio-file-exchange",
-    "capture-transport-integration"
+    "capture-transport-integration",
+    "raster-layer-effects"
   ]
 }

@@ -1451,6 +1451,12 @@ CK_DLL_MFUN(raster_image_import_capture) {
     } catch(...) {}
 }
 namespace {
+struct RasterLayerEffect {
+    double gain=1, offset=0, opacity=1;
+    int mode=0;
+    bool enabled=true;
+    std::vector<unsigned char> mask;
+};
 struct RasterLayerEntry {
     RasterImageState image;
     std::string name;
@@ -1462,12 +1468,18 @@ struct RasterLayerEntry {
     t_CKINT dissolveSeed=0;
     std::vector<unsigned char> mask;
     bool maskEnabled=true;
+    std::vector<RasterLayerEffect> effects;
+    size_t bytes() const {
+        size_t total=image.input.rgba.size()+mask.size();
+        for(const auto &effect:effects) total+=effect.mask.size();
+        return total;
+    }
 };
 struct RasterLayerState {
     uint64_t nextId=1;
     std::vector<RasterLayerEntry> layers;
     size_t bytes() const {
-        size_t n=0;for(const auto &layer:layers)n+=layer.image.input.rgba.size()+layer.mask.size();return n;
+        size_t n=0;for(const auto &layer:layers)n+=layer.bytes();return n;
     }
 };
 constexpr size_t layerByteLimit=256u*1024u*1024u;
@@ -1539,7 +1551,7 @@ CK_DLL_MFUN(raster_layers_duplicate){
     try{
         auto *p=layerState(SELF,API);auto i=GET_NEXT_INT(ARGS);
         if(!layerIndex(p,i)||p->layers[i].group||layerAncestorLocked(p,i)||p->layers.size()>=layerCountLimit||p->nextId==std::numeric_limits<uint64_t>::max()||
-           p->layers[i].image.input.rgba.size()+p->layers[i].mask.size()>layerByteLimit-p->bytes())return;
+           p->layers[i].bytes()>layerByteLimit-p->bytes())return;
         RasterLayerEntry next=p->layers[i];next.id=p->nextId;p->layers.push_back(std::move(next));++p->nextId;
         RETURN->v_int=static_cast<t_CKINT>(p->layers.size()-1);
     }catch(...){}
@@ -1616,7 +1628,7 @@ CK_DLL_MFUN(raster_layers_set_image){
         auto overwrite=GET_NEXT_INT(ARGS);auto *src=obj?imageState(obj,API):nullptr;
         if(layerEffectiveLocked(p,i)||p->layers[i].group||!src||!src->input.loaded()||overwrite!=1||
            src->input.rgba.size()>layerByteLimit-p->bytes()+p->layers[i].image.input.rgba.size())return;
-        if(!p->layers[i].mask.empty()&&(src->input.width!=p->layers[i].image.input.width||src->input.height!=p->layers[i].image.input.height))return;
+        if((!p->layers[i].mask.empty()||!p->layers[i].effects.empty())&&(src->input.width!=p->layers[i].image.input.width||src->input.height!=p->layers[i].image.input.height))return;
         RasterImageState next=*src;p->layers[i].image=std::move(next);RETURN->v_int=1;
     }catch(...){}
 }
@@ -1716,6 +1728,22 @@ bool layerBounds(const RasterLayerState &p,const std::vector<LayerPlacement> &le
     b={x0,y0,x1-x0,y1-y0};return true;
 }
 unsigned char layerByte(double v){return static_cast<unsigned char>(std::lround(std::clamp(v,0.0,255.0)));}
+BlendRGB layerEffectColor(const RasterLayerEntry &entry, size_t pixel) {
+    BlendRGB color{};
+    const auto *raw=entry.image.input.rgba.data()+4*pixel;
+    for(int channel=0;channel<3;++channel) color[channel]=raw[channel]/255.0;
+    for(const auto &effect:entry.effects) {
+        if(!effect.enabled) continue;
+        const double mix=effect.opacity*(effect.mask.empty()?1.0:effect.mask[pixel]/255.0);
+        BlendRGB adjusted{};
+        for(int channel=0;channel<3;++channel)
+            adjusted[channel]=std::clamp(color[channel]*effect.gain+effect.offset,0.0,1.0);
+        const auto blended=blendColor(color,adjusted,effect.mode);
+        for(int channel=0;channel<3;++channel)
+            color[channel]=layerByte(255*(color[channel]+mix*(blended[channel]-color[channel])))/255.0;
+    }
+    return color;
+}
 bool renderLayerLeaves(const RasterLayerState &p,const std::vector<LayerPlacement> &leaves,
                        int64_t ox,int64_t oy,t_CKINT w,t_CKINT h,RasterImageState &out){
     if(!rasterDimensions(w,h))return false;
@@ -1733,8 +1761,8 @@ bool renderLayerLeaves(const RasterLayerState &p,const std::vector<LayerPlacemen
             if(entry.maskEnabled&&!entry.mask.empty())a*=entry.mask[i/4]/255.0;
             if(entry.blendMode==15)a=dissolveAlpha(a,x,y,static_cast<uint64_t>(entry.dissolveSeed));
             if(a==0)continue;
-            BlendRGB src{};
-            for(int c=0;c<3;++c)src[c]=layerByte(im.input.rgba[i+c]*im.controls[c]+255*im.controls[4])/255.0;
+            auto src=layerEffectColor(entry,i/4);
+            for(int c=0;c<3;++c)src[c]=layerByte(src[c]*255*im.controls[c]+255*im.controls[4])/255.0;
             blendPixel(next.input.rgba.data()+j,src,a,entry.blendMode==15?0:entry.blendMode);
         }
     }
@@ -1749,6 +1777,109 @@ bool layerInSubtree(const RasterLayerState &p,size_t i,uint64_t root){
     }
     return false;
 }
+}
+namespace {
+RasterLayerEntry *editableEffectLayer(RasterLayerState *state,t_CKINT index) {
+    if(layerEffectiveLocked(state,index)||state->layers[index].group) return nullptr;
+    return &state->layers[index];
+}
+bool effectIndex(const RasterLayerEntry *layer,t_CKINT index) {
+    return layer && index>=0 && static_cast<size_t>(index)<layer->effects.size();
+}
+}
+
+CK_DLL_MFUN(raster_layers_configure_effect) {
+    RETURN->v_int=-1;
+    try {
+        auto *state=layerState(SELF,API);
+        auto layerIndex=GET_NEXT_INT(ARGS), index=GET_NEXT_INT(ARGS);
+        auto gain=GET_NEXT_FLOAT(ARGS), offset=GET_NEXT_FLOAT(ARGS), opacity=GET_NEXT_FLOAT(ARGS);
+        auto mode=GET_NEXT_INT(ARGS);
+        auto *layer=editableEffectLayer(state,layerIndex);
+        if(!layer || !(gain>=0 && gain<=4 && offset>=-1 && offset<=1 && opacity>=0 && opacity<=1) ||
+           mode<0 || mode>14) return;
+        if(index==-1) {
+            if(layer->effects.size()>=256) return;
+            index=static_cast<t_CKINT>(layer->effects.size());
+            layer->effects.emplace_back();
+        }
+        if(!effectIndex(layer,index)) return;
+        auto &effect=layer->effects[index];
+        effect.gain=gain;
+        effect.offset=offset;
+        effect.opacity=opacity;
+        effect.mode=static_cast<int>(mode);
+        RETURN->v_int=index;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(raster_layers_enable_effect) {
+    RETURN->v_int=0;
+    auto layerIndex=GET_NEXT_INT(ARGS), index=GET_NEXT_INT(ARGS), enabled=GET_NEXT_INT(ARGS);
+    auto *layer=editableEffectLayer(layerState(SELF,API),layerIndex);
+    if(!effectIndex(layer,index)||!layerFlag(enabled)) return;
+    layer->effects[index].enabled=enabled!=0;
+    RETURN->v_int=1;
+}
+
+CK_DLL_MFUN(raster_layers_move_effect) {
+    RETURN->v_int=0;
+    auto layerIndex=GET_NEXT_INT(ARGS), from=GET_NEXT_INT(ARGS), to=GET_NEXT_INT(ARGS);
+    auto *layer=editableEffectLayer(layerState(SELF,API),layerIndex);
+    if(!effectIndex(layer,from)||!effectIndex(layer,to)) return;
+    auto start=layer->effects.begin();
+    if(from<to) std::rotate(start+from,start+from+1,start+to+1);
+    if(from>to) std::rotate(start+to,start+from,start+from+1);
+    RETURN->v_int=1;
+}
+
+CK_DLL_MFUN(raster_layers_remove_effect) {
+    RETURN->v_int=0;
+    auto layerIndex=GET_NEXT_INT(ARGS), index=GET_NEXT_INT(ARGS);
+    auto *layer=editableEffectLayer(layerState(SELF,API),layerIndex);
+    if(!effectIndex(layer,index)) return;
+    layer->effects.erase(layer->effects.begin()+index);
+    RETURN->v_int=1;
+}
+
+CK_DLL_MFUN(raster_layers_mask_effect) {
+    RETURN->v_int=0;
+    try {
+        auto *state=layerState(SELF,API);
+        auto layerIndex=GET_NEXT_INT(ARGS), index=GET_NEXT_INT(ARGS);
+        auto values=reinterpret_cast<Chuck_DL_Api::ArrayFloat>(GET_NEXT_OBJECT(ARGS));
+        auto *layer=editableEffectLayer(state,layerIndex);
+        if(!effectIndex(layer,index)||!values) return;
+        auto &mask=layer->effects[index].mask;
+        const auto count=API->object->array_float_size(values);
+        if(count==0) {
+            mask.clear();
+        } else {
+            if(count!=layer->image.input.rgba.size()/4 || count>layerByteLimit-state->bytes()+mask.size()) return;
+            std::vector<unsigned char> staged(count);
+            for(size_t pixel=0;pixel<count;++pixel) {
+                const auto value=API->object->array_float_get_idx(values,pixel);
+                if(!(value>=0 && value<=1)) return;
+                staged[pixel]=layerByte(255*value);
+            }
+            mask=std::move(staged);
+        }
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(raster_layers_apply_effects) {
+    RETURN->v_int=0;
+    auto layerIndex=GET_NEXT_INT(ARGS), overwrite=GET_NEXT_INT(ARGS);
+    auto *layer=editableEffectLayer(layerState(SELF,API),layerIndex);
+    if(!layer||overwrite!=1) return;
+    for(size_t pixel=0;pixel<layer->image.input.rgba.size()/4;++pixel) {
+        const auto color=layerEffectColor(*layer,pixel);
+        for(int channel=0;channel<3;++channel)
+            layer->image.input.rgba[4*pixel+channel]=layerByte(color[channel]*255);
+    }
+    layer->effects.clear();
+    RETURN->v_int=1;
 }
 CK_DLL_MFUN(raster_layers_bounds){
     RETURN->v_int=0;
@@ -1798,7 +1929,7 @@ CK_DLL_MFUN(raster_layers_merge_group){
         size_t removedBytes=0;
         for(size_t j=0;j<p->layers.size();++j)if(layerInSubtree(*p,j,id)){
             if(p->layers[j].locked)return;
-            removedBytes+=p->layers[j].image.input.rgba.size()+p->layers[j].mask.size();
+            removedBytes+=p->layers[j].bytes();
         }
         std::vector<LayerPlacement> leaves;collectLayerLeaves(*p,id,0,0,leaves,true);
         for(const auto &l:leaves)if(p->layers[l.index].blendMode>0&&p->layers[l.index].blendMode<15)return;
@@ -1838,7 +1969,7 @@ CK_DLL_MFUN(raster_layers_duplicate_group){
         const uint64_t root=p->layers[i].id;
         std::vector<size_t> indices;size_t bytes=0;
         for(size_t j=0;j<p->layers.size();++j)if(layerInSubtree(*p,j,root)){
-            indices.push_back(j);bytes+=p->layers[j].image.input.rgba.size()+p->layers[j].mask.size();
+            indices.push_back(j);bytes+=p->layers[j].bytes();
         }
         if(indices.size()>layerCountLimit-p->layers.size()||bytes>layerByteLimit-p->bytes()||
            indices.size()>std::numeric_limits<uint64_t>::max()-p->nextId)return;
@@ -1873,7 +2004,7 @@ CK_DLL_MFUN(raster_layers_merge_visible){
         size_t removedBytes=0;
         for(const auto &l:leaves){
             if(layerEffectiveLocked(p,static_cast<t_CKINT>(l.index)))return;
-            remove[l.index]=true;removedBytes+=p->layers[l.index].image.input.rgba.size()+p->layers[l.index].mask.size();
+            remove[l.index]=true;removedBytes+=p->layers[l.index].bytes();
         }
         if(p->layers.size()-leaves.size()+1>layerCountLimit||
            static_cast<size_t>(b.w*b.h*4)>layerByteLimit-p->bytes()+removedBytes)return;
@@ -5148,6 +5279,31 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_mfun(QUERY,raster_layers_set_image,"int","setLayerImage");
     QUERY->add_arg(QUERY,"int","index");
     QUERY->add_arg(QUERY,"RasterImage","sourceImage");
+    QUERY->add_arg(QUERY,"int","overwrite");
+    QUERY->add_mfun(QUERY,raster_layers_configure_effect,"int","configureLayerEffect");
+    QUERY->add_arg(QUERY,"int","layer");
+    QUERY->add_arg(QUERY,"int","effect");
+    QUERY->add_arg(QUERY,"float","gain");
+    QUERY->add_arg(QUERY,"float","offset");
+    QUERY->add_arg(QUERY,"float","opacity");
+    QUERY->add_arg(QUERY,"int","mode");
+    QUERY->add_mfun(QUERY,raster_layers_enable_effect,"int","enableLayerEffect");
+    QUERY->add_arg(QUERY,"int","layer");
+    QUERY->add_arg(QUERY,"int","effect");
+    QUERY->add_arg(QUERY,"int","enabled");
+    QUERY->add_mfun(QUERY,raster_layers_move_effect,"int","moveLayerEffect");
+    QUERY->add_arg(QUERY,"int","layer");
+    QUERY->add_arg(QUERY,"int","fromIndex");
+    QUERY->add_arg(QUERY,"int","toIndex");
+    QUERY->add_mfun(QUERY,raster_layers_remove_effect,"int","removeLayerEffect");
+    QUERY->add_arg(QUERY,"int","layer");
+    QUERY->add_arg(QUERY,"int","effect");
+    QUERY->add_mfun(QUERY,raster_layers_mask_effect,"int","maskLayerEffect");
+    QUERY->add_arg(QUERY,"int","layer");
+    QUERY->add_arg(QUERY,"int","effect");
+    QUERY->add_arg(QUERY,"float[]","mask");
+    QUERY->add_mfun(QUERY,raster_layers_apply_effects,"int","applyLayerEffects");
+    QUERY->add_arg(QUERY,"int","layer");
     QUERY->add_arg(QUERY,"int","overwrite");
     QUERY->add_mfun(QUERY,raster_layers_add_group,"int","addGroup");
     QUERY->add_arg(QUERY,"string","groupName");
