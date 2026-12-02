@@ -17,6 +17,7 @@
     "video-timeline",
     "video-timeline-edit",
     "video-timeline-sync",
-    "video-timeline-composite"
+    "video-timeline-composite",
+    "video-frame-effects"
   ]
 }

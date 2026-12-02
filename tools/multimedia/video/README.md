@@ -487,3 +487,27 @@ With ChuGL available, `VideoTextureComposite.masked` uploads the
 raster-composited frame as one PBR color texture, mapped through the
 geometry's UVs. `pair` uploads two independent color textures for two
 distinct materials. The caller supplies the meshes and their UVs.
+
+## SDR color and frame effects
+
+`VideoFrameColor.ck` returns graded raster snapshots. Its methods cover
+hue, saturation, vibrance, shared or per-component curves, three tonal
+ranges, and per-channel lift/gamma/gain. Pass explicit normalized
+coverage for spatial selection. `colorRange` combines that coverage
+with an RGB color selection. `sdr` converts RGB between linear, sRGB or
+BT.709 transfer, with explicit full or 16–235 narrow range. The
+transfer conversion assumes common SDR primaries.
+
+`RasterLUT` loads single-table CUBE 1D/3D, DAT float cubes, 3DL integer
+cubes with a knot row and 4096 output scale, and M3D cubes with in/out
+headers and optional channel order. `set(dimension,size,rgb)` builds a
+uniform 1D or 3D LUT from finite RGB triplets in red-fastest order.
+`apply(image,coverage)` preserves alpha and mixes by optional coverage.
+Sample values are clamped for SDR output. `VideoFrameColor.lut` applies
+the LUT to an independent frame snapshot.
+
+`VideoFrameEffects.ck` adapts shared Gaussian, box, median, motion
+and selective blur, sharpen and detail filters, seeded grain and noise,
+bilateral denoise, vignette, bloom, lens reflection and red/blue channel
+displacement. Sample the source or rendered timeline frame before
+applying a filter.

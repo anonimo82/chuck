@@ -20,6 +20,8 @@
 #include <cstdlib>
 #include <mutex>
 #include <fstream>
+#include <sstream>
+#include <locale>
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -4048,6 +4050,8 @@ CK_DLL_MFUN(raster_image_procedural_pattern){
     }catch(...){}
 }
 
+#include "RasterLut.inc"
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
@@ -4623,6 +4627,21 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"int[]","pixels");
     QUERY->add_arg(QUERY,"float","opacity");
     if(!QUERY->end_class(QUERY))return FALSE;
+    QUERY->begin_class(QUERY,"RasterLUT","Object");
+    rasterLutOffset=QUERY->add_mvar(QUERY,"int","@rasterLutNative",FALSE);
+    if(rasterLutOffset==CK_INVALID_OFFSET) return FALSE;
+    QUERY->add_ctor(QUERY,raster_lut_ctor);
+    QUERY->add_dtor(QUERY,raster_lut_dtor);
+    QUERY->add_mfun(QUERY,raster_lut_load,"int","load");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,raster_lut_set,"int","set");
+    QUERY->add_arg(QUERY,"int","dimension");
+    QUERY->add_arg(QUERY,"int","size");
+    QUERY->add_arg(QUERY,"float[]","rgb");
+    QUERY->add_mfun(QUERY,raster_lut_apply,"int","apply");
+    QUERY->add_arg(QUERY,"RasterImage","image");
+    QUERY->add_arg(QUERY,"float[]","coverage");
+    if(!QUERY->end_class(QUERY)) return FALSE;
     QUERY->begin_class(QUERY,"RasterLayers","Object");
     rasterLayerOffset=QUERY->add_mvar(QUERY,"int","@rasterLayerNative",FALSE);
     if(rasterLayerOffset==CK_INVALID_OFFSET)return FALSE;
