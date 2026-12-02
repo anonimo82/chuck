@@ -79,8 +79,8 @@ void report(MagickWand *w, const char *stage) {
     std::fprintf(stderr, "[RasterIO] %s: %s\n", stage, message ? message : "unknown error");
     if(message) MagickRelinquishMemory(message);
 }
-bool read(MagickWand *w, const std::string &path) {
-    const auto fmt = format(path);
+bool read(MagickWand *w, const std::string &path, const std::string &explicitFormat = "") {
+    const auto fmt = explicitFormat.empty()?format(path):explicitFormat;
     if(fmt.empty() || !w) return false;
     // Explicit format and FILE* avoid ImageMagick filename pseudo-protocols.
     rasterTrace("fopen begin");
@@ -241,15 +241,20 @@ struct RasterPixels {
     }
     bool loaded() const { return !rgba.empty(); }
     bool render(const std::array<double,5> &v,const std::string &fmt,
-                SequenceOutput &outputs,const std::string &path) const {
+                SequenceOutput &outputs,const std::string &path,int quality=0,int background=-1) const {
         if(!loaded() || fmt.empty()) return false;
         std::vector<unsigned char> pixels(rgba.size());
         for(size_t j=0;j<rgba.size();j+=4) {
             for(int c=0;c<3;++c) {
                 double x=rgba[j+c]*v[c]+255*v[4];
-                pixels[j+c]=static_cast<unsigned char>(std::lround(std::max(0.0,std::min(255.0,x))));
+                x=std::clamp(x,0.0,255.0);
+                if(background>=0) {
+                    const double alpha=rgba[j+3]*v[3]/255.0;
+                    x=x*alpha+((background>>(16-8*c))&255)*(1-alpha);
+                }
+                pixels[j+c]=static_cast<unsigned char>(std::lround(x));
             }
-            pixels[j+3]=static_cast<unsigned char>(std::lround(rgba[j+3]*v[3]));
+            pixels[j+3]=background>=0?255:static_cast<unsigned char>(std::lround(rgba[j+3]*v[3]));
         }
         auto frame=makeWand();
         if(!frame) return false;
@@ -257,6 +262,7 @@ struct RasterPixels {
         if(MagickConstituteImage(frame.get(),width,height,"RGBA",CharPixel,pixels.data())==MagickFalse) return false;
         rasterTrace("MagickConstituteImage end; MagickSetImageDepth begin");
         if(MagickSetImageDepth(frame.get(),8)==MagickFalse) return false;
+        if(quality && MagickSetImageCompressionQuality(frame.get(),quality)==MagickFalse) return false;
         rasterTrace("MagickSetImageDepth end; MagickSetFormat begin");
         if(MagickSetFormat(frame.get(),fmt.c_str())==MagickFalse) return false;
         rasterTrace("MagickSetFormat end; MagickSetImageFormat begin");
@@ -4325,9 +4331,157 @@ CK_DLL_SFUN(raster_file_orient) {
     } catch(...) {}
 }
 
+CK_DLL_MFUN(raster_layers_load_psd) {
+    RETURN->v_int=0;
+    try {
+        auto *state=layerState(SELF,API);
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        auto image=makeWand();
+        if(!state || !read(image.get(),path,"PSD")) return;
+        const auto count=MagickGetNumberImages(image.get());
+        if(count<2 || count>layerCountLimit+1) return;
+        RasterLayerState staged;
+        size_t bytes=0;
+        // Index zero is the merged preview. The layer records are top-to-bottom.
+        for(size_t index=count-1;index>0;--index) {
+            if(MagickSetIteratorIndex(image.get(),index)==MagickFalse) return;
+            const auto width=MagickGetImageWidth(image.get()),height=MagickGetImageHeight(image.get());
+            size_t canvasWidth=0,canvasHeight=0;
+            ssize_t x=0,y=0;
+            if(!rasterDimensions(width,height) || width*height>(layerByteLimit-bytes)/4 ||
+               MagickGetImagePage(image.get(),&canvasWidth,&canvasHeight,&x,&y)==MagickFalse ||
+               !layerPosition(x) || !layerPosition(y)) return;
+            RasterLayerEntry entry;
+            entry.id=staged.nextId++;
+            entry.x=x;
+            entry.y=y;
+            switch(MagickGetImageCompose(image.get())) {
+                case OverCompositeOp: case SrcOverCompositeOp: entry.blendMode=0; break;
+                case MultiplyCompositeOp: entry.blendMode=1; break;
+                case ScreenCompositeOp: entry.blendMode=2; break;
+                case OverlayCompositeOp: entry.blendMode=3; break;
+                case SoftLightCompositeOp: entry.blendMode=4; break;
+                case HardLightCompositeOp: entry.blendMode=5; break;
+                case DifferenceCompositeOp: entry.blendMode=6; break;
+                case LightenCompositeOp: entry.blendMode=9; break;
+                case DarkenCompositeOp: entry.blendMode=10; break;
+                case NoCompositeOp: entry.visible=false; break;
+                default: return;
+            }
+            std::unique_ptr<char,decltype(&MagickRelinquishMemory)> label(
+                MagickGetImageProperty(image.get(),"label"),MagickRelinquishMemory);
+            entry.name=label?label.get():"Layer "+std::to_string(index);
+            auto &pixels=entry.image.input;
+            pixels.width=width;
+            pixels.height=height;
+            pixels.rgba.resize(width*height*4);
+            if(MagickTransformImageColorspace(image.get(),sRGBColorspace)==MagickFalse ||
+               MagickExportImagePixels(image.get(),0,0,width,height,"RGBA",CharPixel,pixels.rgba.data())==MagickFalse)
+                return;
+            bytes+=pixels.rgba.size();
+            staged.layers.push_back(std::move(entry));
+        }
+        *state=std::move(staged);
+        RETURN->v_int=1;
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(raster_image_save_jpeg) {
+    RETURN->v_int=0;
+    try {
+        auto *image=imageState(SELF,API);
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        const auto quality=GET_NEXT_INT(ARGS),background=GET_NEXT_INT(ARGS);
+        if(!image || format(dest)!="JPEG" || quality<1 || quality>100 ||
+           background<0 || background>0xffffff) return;
+        SequenceOutput output;
+        if(image->input.render(image->controls,"JPEG",output,dest,quality,background)) {
+            output.committed=true;
+            RETURN->v_int=1;
+        }
+    } catch(...) {}
+}
+
+CK_DLL_MFUN(raster_layers_save_selection) {
+    RETURN->v_int=0;
+    try {
+        auto *state=layerState(SELF,API);
+        auto indices=reinterpret_cast<Chuck_DL_Api::ArrayInt>(GET_NEXT_OBJECT(ARGS));
+        const auto dest=GET_NEXT_STRING_SAFE(ARGS);
+        if(!state || !indices || format(dest)!="PNG") return;
+        const auto count=API->object->array_int_size(indices);
+        if(!count || static_cast<size_t>(count)>state->layers.size()) return;
+        std::vector<bool> selected(state->layers.size());
+        for(int i=0;i<count;++i) {
+            const auto idx=API->object->array_int_get_idx(indices,i);
+            if(!layerIndex(state,idx) || state->layers[idx].group || selected[idx]) return;
+            selected[idx]=true;
+        }
+        std::vector<LayerPlacement> leaves;
+        collectLayerLeaves(*state,0,0,0,leaves,true);
+        leaves.erase(std::remove_if(leaves.begin(),leaves.end(),[&](const auto &leaf){
+            return !selected[leaf.index];
+        }),leaves.end());
+        LayerBounds bounds;
+        RasterImageState image;
+        if(!layerBounds(*state,leaves,bounds) ||
+           !renderLayerLeaves(*state,leaves,bounds.x,bounds.y,bounds.w,bounds.h,image)) return;
+        SequenceOutput output;
+        if(image.input.render(image.controls,"PNG",output,dest)) {
+            output.committed=true;
+            RETURN->v_int=1;
+        }
+    } catch(...) {}
+}
+
+namespace {
+const char *rasterSignature(const std::string &path) {
+    std::unique_ptr<FILE,decltype(&fclose)> file(fopen(path.c_str(),"rb"),fclose);
+    if(!file) return "";
+    unsigned char head[12]{};
+    const auto size=fread(head,1,sizeof(head),file.get());
+    if(size>=8 && !memcmp(head,"\x89PNG\r\n\x1a\n",8)) return "PNG";
+    if(size>=3 && !memcmp(head,"\xff\xd8\xff",3)) return "JPEG";
+    if(size>=6 && (!memcmp(head,"GIF87a",6)||!memcmp(head,"GIF89a",6))) return "GIF";
+    if(size>=4 && (!memcmp(head,"II\x2a\0",4)||!memcmp(head,"MM\0\x2a",4))) return "TIFF";
+    if(size>=2 && !memcmp(head,"BM",2)) return "BMP";
+    if(size>=12 && !memcmp(head,"RIFF",4) && !memcmp(head+8,"WEBP",4)) return "WEBP";
+    if(size>=6 && !memcmp(head,"8BPS\0\1",6)) return "PSD";
+    return "";
+}
+}
+CK_DLL_SFUN(raster_file_detect) {
+    const char *codec="";
+    try { codec=rasterSignature(GET_NEXT_STRING_SAFE(ARGS)); } catch(...) {}
+    RETURN->v_string=API->object->create_string(VM,codec,FALSE);
+}
+CK_DLL_SFUN(raster_file_validate) {
+    RETURN->v_int=0;
+    try {
+        const auto path=GET_NEXT_STRING_SAFE(ARGS);
+        const auto *codec=rasterSignature(path);
+        if(!*codec) return;
+        auto image=makeWand();
+        if(!read(image.get(),path,codec) || MagickGetExceptionType(image.get())>=WarningException ||
+           MagickGetNumberImages(image.get())>1024) return;
+        size_t pixels=0;
+        MagickResetIterator(image.get());
+        while(MagickNextImage(image.get())!=MagickFalse) {
+            const auto width=MagickGetImageWidth(image.get()),height=MagickGetImageHeight(image.get());
+            if(!rasterDimensions(width,height) || width*height>67108864-pixels) return;
+            pixels+=width*height;
+        }
+        RETURN->v_int=pixels>0;
+    } catch(...) {}
+}
+
 CK_DLL_QUERY(RasterIO) {
     QUERY->setname(QUERY, "RasterIO");
     QUERY->begin_class(QUERY, "RasterIO", "Object");
+    QUERY->add_sfun(QUERY,raster_file_detect,"string","detectFileFormat");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_sfun(QUERY,raster_file_validate,"int","validateFile");
+    QUERY->add_arg(QUERY,"string","path");
     QUERY->add_sfun(QUERY,raster_file_profile_read,"int","readProfile");
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_arg(QUERY,"int","profileKind");
@@ -4461,6 +4615,10 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->add_arg(QUERY,"string","path");
     QUERY->add_mfun(QUERY,raster_image_save,"int","save");
     QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,raster_image_save_jpeg,"int","saveJPEG");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_arg(QUERY,"int","quality");
+    QUERY->add_arg(QUERY,"int","backgroundRGB");
     QUERY->add_mfun(QUERY,raster_image_loaded,"int","loaded");
     QUERY->add_mfun(QUERY,raster_image_width,"int","width");
     QUERY->add_mfun(QUERY,raster_image_height,"int","height");
@@ -4941,6 +5099,11 @@ CK_DLL_QUERY(RasterIO) {
     QUERY->begin_class(QUERY,"RasterLayers","Object");
     rasterLayerOffset=QUERY->add_mvar(QUERY,"int","@rasterLayerNative",FALSE);
     if(rasterLayerOffset==CK_INVALID_OFFSET)return FALSE;
+    QUERY->add_mfun(QUERY,raster_layers_load_psd,"int","loadPSD");
+    QUERY->add_arg(QUERY,"string","path");
+    QUERY->add_mfun(QUERY,raster_layers_save_selection,"int","saveSelectionPNG");
+    QUERY->add_arg(QUERY,"int[]","indices");
+    QUERY->add_arg(QUERY,"string","path");
     QUERY->add_ctor(QUERY,raster_layers_ctor);
     QUERY->add_dtor(QUERY,raster_layers_dtor);
     QUERY->add_mfun(QUERY,raster_layers_count,"int","layerCount");
