@@ -1,0 +1,14 @@
+// Usa strati distinti per nuvole, pioggia e neve. Il vento inclina le gocce e sposta i fiocchi più lentamente.
+
+@import "../supporto/Tela.ck";
+Tela tela;
+tela.apri(64,48);
+tela.rett(0,0,64,48,@(0.12,0.18,0.27));
+for (0 => int i; i<6; i++) tela.disco(6+10*i,7+i%3,6,@(0.38,0.42,0.51));
+for (0 => int i; i<30; i++) {
+    (i*19+5)%64 => int x;
+    14+(i*11)%34 => int y;
+    if (x<32) tela.linea(x,y,x+2,y+5,@(0.38,0.62,0.91));
+    else tela.disco(x+(i%3),y,1,@(0.87,0.94,1));
+}
+tela.mostra(me);

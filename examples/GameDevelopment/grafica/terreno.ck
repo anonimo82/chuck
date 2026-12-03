@@ -1,0 +1,11 @@
+// Somma onde di frequenza diversa per ottenere una mappa di altezze. Proietta righe distanti e usa il livello per colorare la cresta.
+
+@import "../supporto/Tela.ck";
+Tela tela;
+tela.apri(64,48);
+for (0 => int z; z<12; z++)
+    for (0 => int x; x<64; x++) {
+        2.0*Math.sin(x*0.22+z*0.7)+3*Math.cos(x*0.12-z*0.55) => float h;
+        tela.metti(x,(10+2.7*z-h)$int,@(0.25+0.015*z,0.52+0.04*h,0.24));
+    }
+tela.mostra(me);
