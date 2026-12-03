@@ -68,7 +68,7 @@ public class VideoFrameGraphics {
         if(frame<0 || framesPerStep<1 || initial<0) return "";
         frame/framesPerStep=>int elapsed;
         if(countdown) return Std.itoa(elapsed>=initial ? 0 : initial-elapsed);
-        if(elapsed>9223372036854775807-initial) return "";
+        if(elapsed>Math.INT_MAX-initial) return "";
         return Std.itoa(initial+elapsed);
     }
 }
