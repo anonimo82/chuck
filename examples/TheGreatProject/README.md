@@ -1594,6 +1594,97 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GIM-24.06 | [stylizeRasterAsPhotocopy.ck](GIM-24/stylizeRasterAsPhotocopy.ck) |
 | GIM-24.07 | [clusterRasterColorsWithSlicStyle.ck](GIM-24/clusterRasterColorsWithSlicStyle.ck) |
 | GIM-24.08 | [segmentRasterWithWaterpixelsStyle.ck](GIM-24/segmentRasterWithWaterpixelsStyle.ck) |
+| GIM-24.09 | [textureRasterLikeTextile.ck](GIM-24/textureRasterLikeTextile.ck) |
+| GIM-24.10 | [stylizeRasterWithImpressionistStrokes.ck](GIM-24/stylizeRasterWithImpressionistStrokes.ck) |
+| GIM-24.11 | [integrateRasterColorsAlongIsophotes.ck](GIM-24/integrateRasterColorsAlongIsophotes.ck) |
+| GIM-24.12 | [weaveRasterTexture.ck](GIM-24/weaveRasterTexture.ck) |
+
+## GIM-25
+
+| Capability | Example |
+| --- | --- |
+| GIM-25.01 | [paintRasterSolidBorder.ck](GIM-25/paintRasterSolidBorder.ck) |
+| GIM-25.02 | [featherRasterDecorativeBorder.ck](GIM-25/featherRasterDecorativeBorder.ck) |
+| GIM-25.03 | [roundRasterDecorativeCorners.ck](GIM-25/roundRasterDecorativeCorners.ck) |
+| GIM-25.04 | [ageRasterPhotograph.ck](GIM-25/ageRasterPhotograph.ck) |
+| GIM-25.05 | [frameRasterLikeFilmSlide.ck](GIM-25/frameRasterLikeFilmSlide.ck) |
+| GIM-25.06 | [addRasterProceduralFog.ck](GIM-25/addRasterProceduralFog.ck) |
+| GIM-25.07 | [stainRasterWithProceduralColor.ck](GIM-25/stainRasterWithProceduralColor.ck) |
+| GIM-25.08 | [carveRasterStencilRelief.ck](GIM-25/carveRasterStencilRelief.ck) |
+| GIM-25.09 | [renderRasterChromeStencil.ck](GIM-25/renderRasterChromeStencil.ck) |
+| GIM-25.10 | [embossRasterDecorativeRelief.ck](GIM-25/embossRasterDecorativeRelief.ck) |
+
+## GIM-26
+
+| Capability | Example |
+| --- | --- |
+| GIM-26.01 | [remapRasterAbsoluteCoordinates.ck](GIM-26/remapRasterAbsoluteCoordinates.ck) |
+| GIM-26.02 | [remapRasterRelativeCoordinates.ck](GIM-26/remapRasterRelativeCoordinates.ck) |
+| GIM-26.03 | [remapRasterThroughFractalIteration.ck](GIM-26/remapRasterThroughFractalIteration.ck) |
+| GIM-26.04 | [remapRasterLikeKaleidoscope.ck](GIM-26/remapRasterLikeKaleidoscope.ck) |
+| GIM-26.05 | [compositeRecursiveRasterTransforms.ck](GIM-26/compositeRecursiveRasterTransforms.ck) |
+| GIM-26.06 | [compositeRasterPaperTiles.ck](GIM-26/compositeRasterPaperTiles.ck) |
+| GIM-26.07 | [samplePeriodicRasterTexture.ck](GIM-26/samplePeriodicRasterTexture.ck) |
+| GIM-26.08 | [blendRasterTextureSeam.ck](GIM-26/blendRasterTextureSeam.ck) |
+| GIM-26.09 | [repeatRasterMiniatures.ck](GIM-26/repeatRasterMiniatures.ck) |
+| GIM-26.10 | [projectRasterTextureOntoPlane.ck](GIM-26/projectRasterTextureOntoPlane.ck) |
+| GIM-26.11 | [projectRasterTextureOntoSphere.ck](GIM-26/projectRasterTextureOntoSphere.ck) |
+| GIM-26.12 | [projectRasterTextureOntoCylinder.ck](GIM-26/projectRasterTextureOntoCylinder.ck) |
+| GIM-26.13 | [projectRasterTextureOntoCubeFace.ck](GIM-26/projectRasterTextureOntoCubeFace.ck) |
+| GIM-26.14 | [remapRasterToPolarCoordinates.ck](GIM-26/remapRasterToPolarCoordinates.ck) |
+
+## GIM-27
+
+| Capability | Example |
+| --- | --- |
+| GIM-27.01 | [paintRasterPerlinNoise.ck](GIM-27/paintRasterPerlinNoise.ck) |
+| GIM-27.02 | [paintRasterSimplexNoise.ck](GIM-27/paintRasterSimplexNoise.ck) |
+| GIM-27.03 | [paintRasterCellularNoise.ck](GIM-27/paintRasterCellularNoise.ck) |
+| GIM-27.04 | [paintRasterSolidNoise.ck](GIM-27/paintRasterSolidNoise.ck) |
+| GIM-27.05 | [paintRasterPlasmaNoise.ck](GIM-27/paintRasterPlasmaNoise.ck) |
+| GIM-27.06 | [generateRasterCheckerboard.ck](GIM-27/generateRasterCheckerboard.ck) |
+| GIM-27.07 | [generateRasterGrid.ck](GIM-27/generateRasterGrid.ck) |
+| GIM-27.08 | [generateRasterMazeTiles.ck](GIM-27/generateRasterMazeTiles.ck) |
+| GIM-27.09 | [generateRasterMandelbrot.ck](GIM-27/generateRasterMandelbrot.ck) |
+| GIM-27.10 | [generateRasterJulia.ck](GIM-27/generateRasterJulia.ck) |
+| GIM-27.11 | [generateRasterDiffractionRings.ck](GIM-27/generateRasterDiffractionRings.ck) |
+| GIM-27.12 | [generateRasterSineBars.ck](GIM-27/generateRasterSineBars.ck) |
+| GIM-27.13 | [generateRasterSpiral.ck](GIM-27/generateRasterSpiral.ck) |
+| GIM-27.14 | [generateContinuousRasterNoiseTexture.ck](GIM-27/generateContinuousRasterNoiseTexture.ck) |
+
+## GIM-28
+
+| Capability | Example |
+| --- | --- |
+| GIM-28.01 | [createRasterTextLayer.ck](GIM-28/createRasterTextLayer.ck) |
+| GIM-28.02 | [editRasterTextBeforeRendering.ck](GIM-28/editRasterTextBeforeRendering.ck) |
+| GIM-28.03 | [chooseFontForRasterText.ck](GIM-28/chooseFontForRasterText.ck) |
+| GIM-28.04 | [setRasterTextFontSize.ck](GIM-28/setRasterTextFontSize.ck) |
+| GIM-28.05 | [setRasterTextColor.ck](GIM-28/setRasterTextColor.ck) |
+| GIM-28.06 | [rasterizeMixedTextStyles.ck](GIM-28/rasterizeMixedTextStyles.ck) |
+| GIM-28.07 | [alignRasterTextParagraph.ck](GIM-28/alignRasterTextParagraph.ck) |
+| GIM-28.08 | [spaceRasterTextLines.ck](GIM-28/spaceRasterTextLines.ck) |
+| GIM-28.09 | [trackRasterTextCharacters.ck](GIM-28/trackRasterTextCharacters.ck) |
+| GIM-28.10 | [indentRasterTextParagraph.ck](GIM-28/indentRasterTextParagraph.ck) |
+| GIM-28.11 | [setRasterTextDirection.ck](GIM-28/setRasterTextDirection.ck) |
+| GIM-28.12 | [placeRasterGlyphsAlongCurve.ck](GIM-28/placeRasterGlyphsAlongCurve.ck) |
+| GIM-28.13 | [convertRasterTextSourceToPaths.ck](GIM-28/convertRasterTextSourceToPaths.ck) |
+| GIM-28.14 | [rasterizeTextToImageBuffer.ck](GIM-28/rasterizeTextToImageBuffer.ck) |
+
+## GIM-29
+
+| Capability | Example |
+| --- | --- |
+| GIM-29.01 | [createRasterSequenceFrames.ck](GIM-29/createRasterSequenceFrames.ck) |
+| GIM-29.02 | [duplicateRasterSequenceFrame.ck](GIM-29/duplicateRasterSequenceFrame.ck) |
+| GIM-29.03 | [reorderRasterSequenceFrames.ck](GIM-29/reorderRasterSequenceFrames.ck) |
+| GIM-29.04 | [removeRasterSequenceFrame.ck](GIM-29/removeRasterSequenceFrame.ck) |
+| GIM-29.05 | [timeRasterSequenceFrames.ck](GIM-29/timeRasterSequenceFrames.ck) |
+| GIM-29.06 | [compositeIncrementalRasterFrames.ck](GIM-29/compositeIncrementalRasterFrames.ck) |
+| GIM-29.07 | [replaceRasterSequenceFrame.ck](GIM-29/replaceRasterSequenceFrame.ck) |
+| GIM-29.08 | [repeatRasterSequencePlayback.ck](GIM-29/repeatRasterSequencePlayback.ck) |
+| GIM-29.09 | [mergeRepeatedRasterSequenceFrames.ck](GIM-29/mergeRepeatedRasterSequenceFrames.ck) |
+| GIM-29.10 | [coalesceRasterGifFrames.ck](GIM-29/coalesceRasterGifFrames.ck) |
 
 ## GIM-30
 
@@ -1647,6 +1738,15 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GIM-32.10 | [setRasterEffectOpacity.ck](GIM-32/setRasterEffectOpacity.ck) |
 | GIM-32.11 | [blendRasterEffect.ck](GIM-32/blendRasterEffect.ck) |
 | GIM-32.12 | [maskRasterEffect.ck](GIM-32/maskRasterEffect.ck) |
+
+## GIM-34
+
+| Capability | Example |
+| --- | --- |
+| GIM-34.01 | [buildReusableRasterBrushResource.ck](GIM-34/buildReusableRasterBrushResource.ck) |
+| GIM-34.02 | [reuseRasterGradientResource.ck](GIM-34/reuseRasterGradientResource.ck) |
+| GIM-34.03 | [reuseRasterPatternResource.ck](GIM-34/reuseRasterPatternResource.ck) |
+| GIM-34.05 | [enumerateFontsForRasterText.ck](GIM-34/enumerateFontsForRasterText.ck) |
 
 ## GLX-01
 
