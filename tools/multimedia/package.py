@@ -31,6 +31,8 @@ def package(args):
     runtime = args.runtime.resolve(strict=True)
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
         raise ValueError("Expected the full Git commit SHA")
+    if args.version and not re.fullmatch(r"v[0-9][A-Za-z0-9._-]*", args.version):
+        raise ValueError("Expected a version tag such as v1.2.3")
     modules = {path.stem for path in chugins.glob("*.chug") if path.is_file()}
     if missing := REQUIRED - modules:
         raise ValueError("Missing compiled chugins: " + ", ".join(sorted(missing)))
@@ -41,7 +43,8 @@ def package(args):
         raise ValueError("Windows package needs the dependency license directory")
 
     args.output.mkdir(parents=True, exist_ok=True)
-    name = f"the-great-project-{args.target}-{args.revision[:12]}"
+    version = args.version or args.revision[:12]
+    name = f"the-great-project-{args.target}-{version}"
     archive = args.output / (name + (".zip" if windows else ".tar.gz"))
     checksum = archive.with_name(archive.name + ".sha256")
     if archive.exists() or checksum.exists():
@@ -59,7 +62,7 @@ def package(args):
             shutil.copytree(args.notices, staged / "dependency-licenses")
         shutil.copy2(runtime, staged / "runtime-dependencies.txt")
         (staged / "BUILD.txt").write_text(
-            f"Target: {args.target}\nCommit: {args.revision}\n"
+            f"Target: {args.target}\nVersion: {version}\nCommit: {args.revision}\n"
             f"Chugins: {', '.join(sorted(modules))}\n", encoding="utf-8"
         )
         command = r".\bin\chuck.exe" if windows else "./bin/chuck"
@@ -109,6 +112,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=TARGETS, required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--version", default=os.environ.get("GITHUB_REF_NAME")
+                        if os.environ.get("GITHUB_REF_TYPE") == "tag" else None)
     parser.add_argument("--chuck", type=Path, required=True)
     parser.add_argument("--chugins", type=Path, required=True)
     parser.add_argument("--runtime", type=Path, required=True)
