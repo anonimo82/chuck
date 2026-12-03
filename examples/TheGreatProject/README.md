@@ -1747,6 +1747,40 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GIM-34.02 | [reuseRasterGradientResource.ck](GIM-34/reuseRasterGradientResource.ck) |
 | GIM-34.03 | [reuseRasterPatternResource.ck](GIM-34/reuseRasterPatternResource.ck) |
 | GIM-34.05 | [enumerateFontsForRasterText.ck](GIM-34/enumerateFontsForRasterText.ck) |
+| GIM-34.07 | [duplicateRasterBrushResource.ck](GIM-34/duplicateRasterBrushResource.ck) |
+| GIM-34.08 | [removeRasterPatternFromCollection.ck](GIM-34/removeRasterPatternFromCollection.ck) |
+| GIM-34.09 | [importRasterPatternResource.ck](GIM-34/importRasterPatternResource.ck) |
+
+## GIM-35
+
+| Capability | Example |
+| --- | --- |
+| GIM-35.01 | [processRasterHeadlessly.ck](GIM-35/processRasterHeadlessly.ck) |
+| GIM-35.02 | [resizeRasterImagesInBatch.ck](GIM-35/resizeRasterImagesInBatch.ck) |
+| GIM-35.03 | [sequenceRasterProcessingOperations.ck](GIM-35/sequenceRasterProcessingOperations.ck) |
+| GIM-35.04 | [processRasterImageCollection.ck](GIM-35/processRasterImageCollection.ck) |
+| GIM-35.05 | [parameterizeRasterEdit.ck](GIM-35/parameterizeRasterEdit.ck) |
+| GIM-35.06 | [validateRasterEditInput.ck](GIM-35/validateRasterEditInput.ck) |
+| GIM-35.07 | [handleRasterOperationFailure.ck](GIM-35/handleRasterOperationFailure.ck) |
+| GIM-35.08 | [repeatRasterChannelAdjustment.ck](GIM-35/repeatRasterChannelAdjustment.ck) |
+
+## GIM-36
+
+| Capability | Example |
+| --- | --- |
+| GIM-36.01 | [addRasterHorizontalGuide.ck](GIM-36/addRasterHorizontalGuide.ck) |
+| GIM-36.02 | [addRasterVerticalGuide.ck](GIM-36/addRasterVerticalGuide.ck) |
+| GIM-36.03 | [resolveRasterPercentageGuide.ck](GIM-36/resolveRasterPercentageGuide.ck) |
+| GIM-36.04 | [inspectRasterGuides.ck](GIM-36/inspectRasterGuides.ck) |
+| GIM-36.05 | [removeRasterGuide.ck](GIM-36/removeRasterGuide.ck) |
+| GIM-36.06 | [snapRasterCoordinatesToGrid.ck](GIM-36/snapRasterCoordinatesToGrid.ck) |
+| GIM-36.07 | [offsetRasterGridOrigin.ck](GIM-36/offsetRasterGridOrigin.ck) |
+| GIM-36.08 | [spaceRasterGridAxesIndependently.ck](GIM-36/spaceRasterGridAxesIndependently.ck) |
+| GIM-36.09 | [alignRasterObjectToRightEdge.ck](GIM-36/alignRasterObjectToRightEdge.ck) |
+| GIM-36.10 | [alignRasterObjectCenter.ck](GIM-36/alignRasterObjectCenter.ck) |
+| GIM-36.11 | [distributeRasterObjectsEvenly.ck](GIM-36/distributeRasterObjectsEvenly.ck) |
+| GIM-36.12 | [distributeRasterObjectsByParameter.ck](GIM-36/distributeRasterObjectsByParameter.ck) |
+| GIM-36.13 | [alignRasterLayersUsingBounds.ck](GIM-36/alignRasterLayersUsingBounds.ck) |
 
 ## GLX-01
 
