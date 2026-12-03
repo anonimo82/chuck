@@ -1399,6 +1399,201 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | GIM-13.04 | [healRasterSelectionFromDonor.ck](GIM-13/healRasterSelectionFromDonor.ck) |
 | GIM-13.05 | [reduceRasterRedEyeLocally.ck](GIM-13/reduceRasterRedEyeLocally.ck) |
 | GIM-13.06 | [lightenRasterSelectionLocally.ck](GIM-13/lightenRasterSelectionLocally.ck) |
+| GIM-13.07 | [darkenRasterSelectionLocally.ck](GIM-13/darkenRasterSelectionLocally.ck) |
+| GIM-13.08 | [blurRasterSelectionLocally.ck](GIM-13/blurRasterSelectionLocally.ck) |
+| GIM-13.09 | [sharpenRasterSelectionLocally.ck](GIM-13/sharpenRasterSelectionLocally.ck) |
+| GIM-13.10 | [removeRasterSpeckLocally.ck](GIM-13/removeRasterSpeckLocally.ck) |
+| GIM-13.11 | [repairRasterDustAndScratches.ck](GIM-13/repairRasterDustAndScratches.ck) |
+| GIM-13.12 | [repairLocalRasterImperfection.ck](GIM-13/repairLocalRasterImperfection.ck) |
+
+## GIM-14
+
+| Capability | Example |
+| --- | --- |
+| GIM-14.01 | [readRasterRgbComponents.ck](GIM-14/readRasterRgbComponents.ck) |
+| GIM-14.02 | [convertRasterRgbToGray.ck](GIM-14/convertRasterRgbToGray.ck) |
+| GIM-14.03 | [encodeRasterColorIndices.ck](GIM-14/encodeRasterColorIndices.ck) |
+| GIM-14.04 | [convertRasterRgbToHsv.ck](GIM-14/convertRasterRgbToHsv.ck) |
+| GIM-14.05 | [convertRasterRgbToHsl.ck](GIM-14/convertRasterRgbToHsl.ck) |
+| GIM-14.06 | [convertRasterRgbToLab.ck](GIM-14/convertRasterRgbToLab.ck) |
+| GIM-14.07 | [convertRasterLabToLch.ck](GIM-14/convertRasterLabToLch.ck) |
+| GIM-14.08 | [measureRasterPixelPrecision.ck](GIM-14/measureRasterPixelPrecision.ck) |
+| GIM-14.09 | [linearizeRasterSrgb.ck](GIM-14/linearizeRasterSrgb.ck) |
+| GIM-14.15 | [defineRasterIndexedPalette.ck](GIM-14/defineRasterIndexedPalette.ck) |
+| GIM-14.16 | [reorderRasterIndexedPalette.ck](GIM-14/reorderRasterIndexedPalette.ck) |
+| GIM-14.17 | [ditherRasterIndexedColors.ck](GIM-14/ditherRasterIndexedColors.ck) |
+
+## GIM-15
+
+| Capability | Example |
+| --- | --- |
+| GIM-15.01 | [adjustRasterBrightness.ck](GIM-15/adjustRasterBrightness.ck) |
+| GIM-15.02 | [adjustRasterContrast.ck](GIM-15/adjustRasterContrast.ck) |
+| GIM-15.03 | [adjustRasterExposure.ck](GIM-15/adjustRasterExposure.ck) |
+| GIM-15.04 | [adjustRasterGamma.ck](GIM-15/adjustRasterGamma.ck) |
+| GIM-15.05 | [adjustRasterInputLevels.ck](GIM-15/adjustRasterInputLevels.ck) |
+| GIM-15.06 | [applyRasterTonalCurve.ck](GIM-15/applyRasterTonalCurve.ck) |
+| GIM-15.07 | [balanceRasterColorChannels.ck](GIM-15/balanceRasterColorChannels.ck) |
+| GIM-15.08 | [warmRasterColorTemperature.ck](GIM-15/warmRasterColorTemperature.ck) |
+| GIM-15.09 | [shiftRasterHue.ck](GIM-15/shiftRasterHue.ck) |
+| GIM-15.10 | [scaleRasterSaturation.ck](GIM-15/scaleRasterSaturation.ck) |
+| GIM-15.11 | [adjustRasterLchChroma.ck](GIM-15/adjustRasterLchChroma.ck) |
+| GIM-15.12 | [colorizeRasterUniformHue.ck](GIM-15/colorizeRasterUniformHue.ck) |
+| GIM-15.13 | [desaturateRasterToGrayscale.ck](GIM-15/desaturateRasterToGrayscale.ck) |
+| GIM-15.14 | [invertRasterRgbColors.ck](GIM-15/invertRasterRgbColors.ck) |
+| GIM-15.15 | [invertRasterHsvValue.ck](GIM-15/invertRasterHsvValue.ck) |
+| GIM-15.16 | [posterizeRasterColorLevels.ck](GIM-15/posterizeRasterColorLevels.ck) |
+| GIM-15.17 | [thresholdRasterBrightness.ck](GIM-15/thresholdRasterBrightness.ck) |
+| GIM-15.18 | [balanceRasterWhiteAutomatically.ck](GIM-15/balanceRasterWhiteAutomatically.ck) |
+| GIM-15.19 | [equalizeRasterLumaHistogram.ck](GIM-15/equalizeRasterLumaHistogram.ck) |
+| GIM-15.20 | [expandRasterLumaContrast.ck](GIM-15/expandRasterLumaContrast.ck) |
+| GIM-15.21 | [mixRasterColorChannels.ck](GIM-15/mixRasterColorChannels.ck) |
+| GIM-15.22 | [replaceRasterColorWithinTolerance.ck](GIM-15/replaceRasterColorWithinTolerance.ck) |
+| GIM-15.23 | [rotateRasterHslColors.ck](GIM-15/rotateRasterHslColors.ck) |
+| GIM-15.24 | [recoverRasterShadowsAndHighlights.ck](GIM-15/recoverRasterShadowsAndHighlights.ck) |
+
+## GIM-16
+
+| Capability | Example |
+| --- | --- |
+| GIM-16.01 | [measureGlobalRasterHistogram.ck](GIM-16/measureGlobalRasterHistogram.ck) |
+| GIM-16.02 | [measureRasterChannelHistogram.ck](GIM-16/measureRasterChannelHistogram.ck) |
+| GIM-16.03 | [measureRegionalRasterHistogram.ck](GIM-16/measureRegionalRasterHistogram.ck) |
+| GIM-16.04 | [measureMeanRasterChannel.ck](GIM-16/measureMeanRasterChannel.ck) |
+| GIM-16.05 | [measureRasterStandardDeviation.ck](GIM-16/measureRasterStandardDeviation.ck) |
+| GIM-16.06 | [measureMedianRasterChannel.ck](GIM-16/measureMedianRasterChannel.ck) |
+| GIM-16.07 | [measureRasterChannelPercentile.ck](GIM-16/measureRasterChannelPercentile.ck) |
+| GIM-16.08 | [countRasterValuesInRange.ck](GIM-16/countRasterValuesInRange.ck) |
+| GIM-16.09 | [measureRasterPercentInRange.ck](GIM-16/measureRasterPercentInRange.ck) |
+| GIM-16.10 | [sampleRasterPixelColor.ck](GIM-16/sampleRasterPixelColor.ck) |
+| GIM-16.11 | [sampleAverageRasterColor.ck](GIM-16/sampleAverageRasterColor.ck) |
+| GIM-16.12 | [compareAlignedRasterImages.ck](GIM-16/compareAlignedRasterImages.ck) |
+
+## GIM-17
+
+| Capability | Example |
+| --- | --- |
+| GIM-17.01 | [blurRasterWithGaussian.ck](GIM-17/blurRasterWithGaussian.ck) |
+| GIM-17.02 | [blurRasterSelectively.ck](GIM-17/blurRasterSelectively.ck) |
+| GIM-17.03 | [filterRasterWithMedian.ck](GIM-17/filterRasterWithMedian.ck) |
+| GIM-17.04 | [blurRasterWithLinearMotion.ck](GIM-17/blurRasterWithLinearMotion.ck) |
+| GIM-17.05 | [blurRasterWithCircularMotion.ck](GIM-17/blurRasterWithCircularMotion.ck) |
+| GIM-17.06 | [blurRasterWithRadialMotion.ck](GIM-17/blurRasterWithRadialMotion.ck) |
+| GIM-17.07 | [blurRasterWithDiskAperture.ck](GIM-17/blurRasterWithDiskAperture.ck) |
+| GIM-17.08 | [focusRasterRegionWithBlurMap.ck](GIM-17/focusRasterRegionWithBlurMap.ck) |
+| GIM-17.09 | [varyRasterBlurRadius.ck](GIM-17/varyRasterBlurRadius.ck) |
+| GIM-17.10 | [denoiseRasterWithWaveletStages.ck](GIM-17/denoiseRasterWithWaveletStages.ck) |
+| GIM-17.11 | [smoothRasterWithMeanCurvature.ck](GIM-17/smoothRasterWithMeanCurvature.ck) |
+| GIM-17.12 | [filterRasterWithBilateralWeights.ck](GIM-17/filterRasterWithBilateralWeights.ck) |
+| GIM-17.13 | [pixelateRasterBlocks.ck](GIM-17/pixelateRasterBlocks.ck) |
+
+## GIM-18
+
+| Capability | Example |
+| --- | --- |
+| GIM-18.01 | [sharpenRasterWithUnsharpMask.ck](GIM-18/sharpenRasterWithUnsharpMask.ck) |
+| GIM-18.02 | [highPassRasterDetail.ck](GIM-18/highPassRasterDetail.ck) |
+| GIM-18.03 | [removeRasterImpulseNoise.ck](GIM-18/removeRasterImpulseNoise.ck) |
+| GIM-18.04 | [denoiseRasterWithDct.ck](GIM-18/denoiseRasterWithDct.ck) |
+| GIM-18.05 | [denoiseRasterWithoutSmearingEdges.ck](GIM-18/denoiseRasterWithoutSmearingEdges.ck) |
+| GIM-18.06 | [smoothRasterEdgeAliases.ck](GIM-18/smoothRasterEdgeAliases.ck) |
+| GIM-18.07 | [deinterlaceRasterRows.ck](GIM-18/deinterlaceRasterRows.ck) |
+| GIM-18.08 | [enhanceRasterColorSaturation.ck](GIM-18/enhanceRasterColorSaturation.ck) |
+| GIM-18.09 | [filterSymmetricRasterNeighbors.ck](GIM-18/filterSymmetricRasterNeighbors.ck) |
+
+## GIM-19
+
+| Capability | Example |
+| --- | --- |
+| GIM-19.01 | [distortRasterBarrel.ck](GIM-19/distortRasterBarrel.ck) |
+| GIM-19.02 | [distortRasterPincushion.ck](GIM-19/distortRasterPincushion.ck) |
+| GIM-19.03 | [correctRasterLensDistortion.ck](GIM-19/correctRasterLensDistortion.ck) |
+| GIM-19.04 | [refractRasterThroughSphere.ck](GIM-19/refractRasterThroughSphere.ck) |
+| GIM-19.05 | [distortRasterSpherically.ck](GIM-19/distortRasterSpherically.ck) |
+| GIM-19.06 | [warpRasterWithWaves.ck](GIM-19/warpRasterWithWaves.ck) |
+| GIM-19.07 | [rippleRasterRadially.ck](GIM-19/rippleRasterRadially.ck) |
+| GIM-19.08 | [twistRasterLocally.ck](GIM-19/twistRasterLocally.ck) |
+| GIM-19.09 | [pinchRasterLocally.ck](GIM-19/pinchRasterLocally.ck) |
+| GIM-19.10 | [bendRasterWithDisplacementCurve.ck](GIM-19/bendRasterWithDisplacementCurve.ck) |
+| GIM-19.11 | [shiftRasterRowsSinusoidally.ck](GIM-19/shiftRasterRowsSinusoidally.ck) |
+| GIM-19.12 | [distortRasterIntoMosaicTiles.ck](GIM-19/distortRasterIntoMosaicTiles.ck) |
+| GIM-19.13 | [warpRasterPanorama.ck](GIM-19/warpRasterPanorama.ck) |
+| GIM-19.14 | [projectRasterAsLittlePlanet.ck](GIM-19/projectRasterAsLittlePlanet.ck) |
+| GIM-19.15 | [streakRasterEdgesWithWind.ck](GIM-19/streakRasterEdgesWithWind.ck) |
+
+## GIM-20
+
+| Capability | Example |
+| --- | --- |
+| GIM-20.01 | [castRasterOuterShadow.ck](GIM-20/castRasterOuterShadow.ck) |
+| GIM-20.02 | [castRasterInnerShadow.ck](GIM-20/castRasterInnerShadow.ck) |
+| GIM-20.03 | [castRasterLongShadow.ck](GIM-20/castRasterLongShadow.ck) |
+| GIM-20.04 | [lightRasterFromDirection.ck](GIM-20/lightRasterFromDirection.ck) |
+| GIM-20.05 | [lightRasterWithPointSource.ck](GIM-20/lightRasterWithPointSource.ck) |
+| GIM-20.06 | [shadeRasterWithAmbientLight.ck](GIM-20/shadeRasterWithAmbientLight.ck) |
+| GIM-20.07 | [embossRasterLuminance.ck](GIM-20/embossRasterLuminance.ck) |
+| GIM-20.08 | [addRasterLensReflection.ck](GIM-20/addRasterLensReflection.ck) |
+| GIM-20.09 | [renderRasterSupernovaGlow.ck](GIM-20/renderRasterSupernovaGlow.ck) |
+| GIM-20.10 | [softenRasterWithGlow.ck](GIM-20/softenRasterWithGlow.ck) |
+| GIM-20.11 | [bloomRasterHighlights.ck](GIM-20/bloomRasterHighlights.ck) |
+| GIM-20.12 | [glowInsideRasterSilhouette.ck](GIM-20/glowInsideRasterSilhouette.ck) |
+| GIM-20.13 | [darkenRasterCornersWithVignette.ck](GIM-20/darkenRasterCornersWithVignette.ck) |
+| GIM-20.14 | [bevelRasterAlphaEdge.ck](GIM-20/bevelRasterAlphaEdge.ck) |
+
+## GIM-21
+
+| Capability | Example |
+| --- | --- |
+| GIM-21.01 | [perturbRasterRgbChannels.ck](GIM-21/perturbRasterRgbChannels.ck) |
+| GIM-21.02 | [perturbRasterHsvChannels.ck](GIM-21/perturbRasterHsvChannels.ck) |
+| GIM-21.03 | [perturbRasterCielchChannels.ck](GIM-21/perturbRasterCielchChannels.ck) |
+| GIM-21.04 | [hurlRasterColors.ck](GIM-21/hurlRasterColors.ck) |
+| GIM-21.05 | [pickRasterNeighborColors.ck](GIM-21/pickRasterNeighborColors.ck) |
+| GIM-21.06 | [slurRasterColorsUpward.ck](GIM-21/slurRasterColorsUpward.ck) |
+| GIM-21.07 | [spreadRasterNeighborColors.ck](GIM-21/spreadRasterNeighborColors.ck) |
+| GIM-21.08 | [reproduceRasterNoiseWithSeed.ck](GIM-21/reproduceRasterNoiseWithSeed.ck) |
+
+## GIM-22
+
+| Capability | Example |
+| --- | --- |
+| GIM-22.01 | [detectRasterEdgesByDifferenceOfGaussians.ck](GIM-22/detectRasterEdgesByDifferenceOfGaussians.ck) |
+| GIM-22.02 | [detectRasterSobelEdges.ck](GIM-22/detectRasterSobelEdges.ck) |
+| GIM-22.03 | [detectRasterLaplacianEdges.ck](GIM-22/detectRasterLaplacianEdges.ck) |
+| GIM-22.04 | [detectRasterPrewittEdges.ck](GIM-22/detectRasterPrewittEdges.ck) |
+| GIM-22.05 | [detectRasterRobertsEdges.ck](GIM-22/detectRasterRobertsEdges.ck) |
+| GIM-22.06 | [detectRasterKirschEdges.ck](GIM-22/detectRasterKirschEdges.ck) |
+| GIM-22.07 | [detectRasterFiniteDifferenceGradient.ck](GIM-22/detectRasterFiniteDifferenceGradient.ck) |
+| GIM-22.08 | [colorRasterEdgesWithNeon.ck](GIM-22/colorRasterEdgesWithNeon.ck) |
+
+## GIM-23
+
+| Capability | Example |
+| --- | --- |
+| GIM-23.01 | [convolveRasterWithCustomKernel.ck](GIM-23/convolveRasterWithCustomKernel.ck) |
+| GIM-23.02 | [dilateRasterRedChannel.ck](GIM-23/dilateRasterRedChannel.ck) |
+| GIM-23.03 | [erodeRasterRedChannel.ck](GIM-23/erodeRasterRedChannel.ck) |
+| GIM-23.04 | [measureRasterMorphologicalDistance.ck](GIM-23/measureRasterMorphologicalDistance.ck) |
+| GIM-23.05 | [deriveRasterNormalMap.ck](GIM-23/deriveRasterNormalMap.ck) |
+| GIM-23.06 | [findRasterAbsoluteDifference.ck](GIM-23/findRasterAbsoluteDifference.ck) |
+| GIM-23.07 | [addRasterPixelValues.ck](GIM-23/addRasterPixelValues.ck) |
+| GIM-23.08 | [subtractRasterPixelValues.ck](GIM-23/subtractRasterPixelValues.ck) |
+| GIM-23.09 | [multiplyRasterPixelValues.ck](GIM-23/multiplyRasterPixelValues.ck) |
+| GIM-23.10 | [divideRasterPixelValues.ck](GIM-23/divideRasterPixelValues.ck) |
+| GIM-23.11 | [propagateRasterNeighborValues.ck](GIM-23/propagateRasterNeighborValues.ck) |
+
+## GIM-24
+
+| Capability | Example |
+| --- | --- |
+| GIM-24.01 | [textureRasterLikeCanvas.ck](GIM-24/textureRasterLikeCanvas.ck) |
+| GIM-24.02 | [stylizeRasterAsCartoon.ck](GIM-24/stylizeRasterAsCartoon.ck) |
+| GIM-24.03 | [composeRasterCubistTiles.ck](GIM-24/composeRasterCubistTiles.ck) |
+| GIM-24.04 | [distortRasterThroughGlassTiles.ck](GIM-24/distortRasterThroughGlassTiles.ck) |
+| GIM-24.05 | [stylizeRasterAsOilPaint.ck](GIM-24/stylizeRasterAsOilPaint.ck) |
+| GIM-24.06 | [stylizeRasterAsPhotocopy.ck](GIM-24/stylizeRasterAsPhotocopy.ck) |
+| GIM-24.07 | [clusterRasterColorsWithSlicStyle.ck](GIM-24/clusterRasterColorsWithSlicStyle.ck) |
+| GIM-24.08 | [segmentRasterWithWaterpixelsStyle.ck](GIM-24/segmentRasterWithWaterpixelsStyle.ck) |
 
 ## GIM-30
 
