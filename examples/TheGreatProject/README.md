@@ -1161,6 +1161,92 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | --- | --- |
 | AUD-67.03 | [recoverWaveFromBackup.ck](AUD-67/recoverWaveFromBackup.ck) |
 
+## BLD-01
+
+| Capability | Example |
+| --- | --- |
+| BLD-01.01 | [createModelScene.ck](BLD-01/createModelScene.ck) |
+| BLD-01.02 | [removeModelScene.ck](BLD-01/removeModelScene.ck) |
+| BLD-01.03 | [createMultipleModelScenes.ck](BLD-01/createMultipleModelScenes.ck) |
+| BLD-01.04 | [duplicateModelScene.ck](BLD-01/duplicateModelScene.ck) |
+| BLD-01.05 | [setModelSceneEnvironment.ck](BLD-01/setModelSceneEnvironment.ck) |
+| BLD-01.06 | [chooseModelSceneUnitScale.ck](BLD-01/chooseModelSceneUnitScale.ck) |
+
+## BLD-02
+
+| Capability | Example |
+| --- | --- |
+| BLD-02.01 | [createModelMeshObject.ck](BLD-02/createModelMeshObject.ck) |
+| BLD-02.02 | [removeModelMeshObject.ck](BLD-02/removeModelMeshObject.ck) |
+| BLD-02.03 | [cloneModelMeshIndependently.ck](BLD-02/cloneModelMeshIndependently.ck) |
+| BLD-02.04 | [shareModelInstanceGeometry.ck](BLD-02/shareModelInstanceGeometry.ck) |
+| BLD-02.05 | [convertChuGLGeometryToModel.ck](BLD-02/convertChuGLGeometryToModel.ck) |
+
+## BLD-03
+
+| Capability | Example |
+| --- | --- |
+| BLD-03.01 | [createModelObjectCollection.ck](BLD-03/createModelObjectCollection.ck) |
+| BLD-03.02 | [addModelObjectToCollection.ck](BLD-03/addModelObjectToCollection.ck) |
+| BLD-03.03 | [nestModelObjectCollections.ck](BLD-03/nestModelObjectCollections.ck) |
+| BLD-03.04 | [instantiateModelCollection.ck](BLD-03/instantiateModelCollection.ck) |
+| BLD-03.05 | [shareModelCollectionAcrossParents.ck](BLD-03/shareModelCollectionAcrossParents.ck) |
+
+## BLD-04
+
+| Capability | Example |
+| --- | --- |
+| BLD-04.01 | [readModelLocalCoordinates.ck](BLD-04/readModelLocalCoordinates.ck) |
+| BLD-04.02 | [readModelWorldCoordinates.ck](BLD-04/readModelWorldCoordinates.ck) |
+| BLD-04.03 | [translateModelObject.ck](BLD-04/translateModelObject.ck) |
+| BLD-04.04 | [rotateModelObjectWithEulerAngles.ck](BLD-04/rotateModelObjectWithEulerAngles.ck) |
+| BLD-04.05 | [rotateModelObjectWithQuaternion.ck](BLD-04/rotateModelObjectWithQuaternion.ck) |
+| BLD-04.06 | [scaleModelObjectByAxis.ck](BLD-04/scaleModelObjectByAxis.ck) |
+| BLD-04.07 | [exportModelWorldTransformMatrix.ck](BLD-04/exportModelWorldTransformMatrix.ck) |
+| BLD-04.08 | [composeModelParentChildTransforms.ck](BLD-04/composeModelParentChildTransforms.ck) |
+| BLD-04.09 | [pivotModelObjectAroundAnchor.ck](BLD-04/pivotModelObjectAroundAnchor.ck) |
+
+## BLD-05
+
+| Capability | Example |
+| --- | --- |
+| BLD-05.01 | [assignModelObjectParent.ck](BLD-05/assignModelObjectParent.ck) |
+| BLD-05.02 | [detachModelObjectParent.ck](BLD-05/detachModelObjectParent.ck) |
+| BLD-05.03 | [inheritModelParentTransform.ck](BLD-05/inheritModelParentTransform.ck) |
+| BLD-05.04 | [reparentModelWithoutMovingIt.ck](BLD-05/reparentModelWithoutMovingIt.ck) |
+| BLD-05.05 | [attachModelObjectToBone.ck](BLD-05/attachModelObjectToBone.ck) |
+| BLD-05.06 | [attachModelObjectToVertex.ck](BLD-05/attachModelObjectToVertex.ck) |
+
+## BLD-06
+
+| Capability | Example |
+| --- | --- |
+| BLD-06.01 | [instantiateModelViewLayer.ck](BLD-06/instantiateModelViewLayer.ck) |
+| BLD-06.02 | [excludeModelObjectFromView.ck](BLD-06/excludeModelObjectFromView.ck) |
+| BLD-06.03 | [excludeModelCollectionFromView.ck](BLD-06/excludeModelCollectionFromView.ck) |
+| BLD-06.04 | [isolateModelObjectProgrammatically.ck](BLD-06/isolateModelObjectProgrammatically.ck) |
+
+## BLD-07
+
+| Capability | Example |
+| --- | --- |
+| BLD-07.01 | [createModelCubePrimitive.ck](BLD-07/createModelCubePrimitive.ck) |
+| BLD-07.02 | [createModelUvSpherePrimitive.ck](BLD-07/createModelUvSpherePrimitive.ck) |
+| BLD-07.03 | [createModelIcospherePrimitive.ck](BLD-07/createModelIcospherePrimitive.ck) |
+| BLD-07.04 | [createModelCylinderPrimitive.ck](BLD-07/createModelCylinderPrimitive.ck) |
+| BLD-07.05 | [createModelConePrimitive.ck](BLD-07/createModelConePrimitive.ck) |
+| BLD-07.06 | [createModelTorusPrimitive.ck](BLD-07/createModelTorusPrimitive.ck) |
+| BLD-07.07 | [createModelPlanePrimitive.ck](BLD-07/createModelPlanePrimitive.ck) |
+| BLD-07.08 | [createModelGridPrimitive.ck](BLD-07/createModelGridPrimitive.ck) |
+
+## BLD-08
+
+| Capability | Example |
+| --- | --- |
+| BLD-08.01 | [inspectModelMeshVertices.ck](BLD-08/inspectModelMeshVertices.ck) |
+| BLD-08.02 | [exportModelMeshEdges.ck](BLD-08/exportModelMeshEdges.ck) |
+| BLD-08.03 | [readModelMeshFaceIndices.ck](BLD-08/readModelMeshFaceIndices.ck) |
+
 ## GIM-01
 
 | Capability | Example |
