@@ -1,0 +1,17 @@
+// GLX-05.09: name a group in the hierarchy.
+@import "VectorIO";
+
+fun void check(int ok, string action) {
+    if(!ok) {
+        <<< "ERROR", action >>>;
+        me.exit();
+    }
+}
+
+VectorImage image;
+check(image.create(32,32),"create the canvas");
+check(image.addRect(2,2,12,12,0xc05030,1.0) &&
+      image.addCircle(10,10,5,0x4050c0,1.0),"create two overlapping shapes");
+check(image.groupShapes(0,2)==0,"group the first two shapes");
+check(image.setNodeName([0],"Foreground") && image.nodeName([0])=="Foreground","set and retrieve the group name");
+<<< "group name",image.nodeName([0]) >>>;
