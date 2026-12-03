@@ -19,3 +19,34 @@ jobs:
       
     - name: Unit Tests - macOS
       run: cd src/ && export PATH=$PATH:$(pwd) && cd test/ && python test.py
+
+    - name: Build and install multimedia chugins
+      run: |
+        formulas=(cmake ninja pkgconf imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg zlib libpng jpeg-turbo webp libxml2 minizip)
+        brew install "${formulas[@]}"
+        for formula in libxml2 zlib jpeg-turbo; do
+          export PKG_CONFIG_PATH="$(brew --prefix "$formula")/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+        done
+        git clone --depth 1 https://github.com/craigsapp/midifile.git "$RUNNER_TEMP/midifile"
+        cmake -S tools/multimedia -B build/multimedia-ci -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release -DMIDIFILE_SOURCE_DIR="$RUNNER_TEMP/midifile"
+        cmake --build build/multimedia-ci --parallel 2
+        cmake --install build/multimedia-ci --prefix "$RUNNER_TEMP/multimedia-install"
+
+    - name: Package macOS Intel build
+      run: |
+        cat > "$RUNNER_TEMP/runtime-dependencies.txt" <<'EOF'
+        Target: macOS 15 Intel. Use an x86_64 Homebrew installation.
+        brew install imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg zlib libpng jpeg-turbo webp libxml2 minizip
+        EOF
+        printf '\nHomebrew versions used for this build:\n' >> "$RUNNER_TEMP/runtime-dependencies.txt"
+        brew list --versions >> "$RUNNER_TEMP/runtime-dependencies.txt"
+        python3 tools/multimedia/package.py --target macos-15-intel \
+          --revision "$GITHUB_SHA" --chuck src/chuck \
+          --chugins "$RUNNER_TEMP/multimedia-install/chugins" \
+          --runtime "$RUNNER_TEMP/runtime-dependencies.txt" --output dist
+    - uses: actions/upload-artifact@v4
+      with:
+        name: the-great-project-macos-intel
+        path: dist/*
+        if-no-files-found: error

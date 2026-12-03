@@ -46,3 +46,20 @@ jobs:
         python3 tools/multimedia/raster/test_raster.py
         python3 tools/multimedia/audio/test_audio.py
         python3 tools/multimedia/test_multimedia.py
+
+    - name: Package Linux x64 build
+      run: |
+        cat > "$RUNNER_TEMP/runtime-dependencies.txt" <<'EOF'
+        Target: Ubuntu 26.04 x64.
+        Install using APT:
+        sudo apt-get install libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg zlib1g-dev libpng-dev libjpeg-dev libwebp-dev libxml2-dev libminizip-dev
+        EOF
+        python3 tools/multimedia/package.py --target ubuntu-26.04-x64 \
+          --revision "$GITHUB_SHA" --chuck src/chuck \
+          --chugins "$RUNNER_TEMP/multimedia-install/chugins" \
+          --runtime "$RUNNER_TEMP/runtime-dependencies.txt" --output dist
+    - uses: actions/upload-artifact@v4
+      with:
+        name: the-great-project-linux-x64
+        path: dist/*
+        if-no-files-found: error
