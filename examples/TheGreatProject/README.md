@@ -1386,6 +1386,141 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | Capability | Example |
 | --- | --- |
 | BLD-22.01 | [computeModelWeightedVertexNormals.ck](BLD-22/computeModelWeightedVertexNormals.ck) |
+| BLD-22.02 | [transferModelSurfaceAttributes.ck](BLD-22/transferModelSurfaceAttributes.ck) |
+| BLD-22.03 | [replaceModelSkinWeights.ck](BLD-22/replaceModelSkinWeights.ck) |
+| BLD-22.04 | [transformModelUvAttribute.ck](BLD-22/transformModelUvAttribute.ck) |
+
+## BLD-23
+
+| Capability | Example |
+| --- | --- |
+| BLD-23.02 | [defineModelProceduralFunction.ck](BLD-23/defineModelProceduralFunction.ck) |
+| BLD-23.03 | [deriveModelVertexAttributesFromField.ck](BLD-23/deriveModelVertexAttributesFromField.ck) |
+| BLD-23.04 | [sampleModelProceduralScalarField.ck](BLD-23/sampleModelProceduralScalarField.ck) |
+| BLD-23.05 | [groupModelVerticesProcedurally.ck](BLD-23/groupModelVerticesProcedurally.ck) |
+| BLD-23.06 | [conditionModelFieldByPosition.ck](BLD-23/conditionModelFieldByPosition.ck) |
+
+## BLD-24
+
+| Capability | Example |
+| --- | --- |
+| BLD-24.01 | [sampleRandomModelPlacements.ck](BLD-24/sampleRandomModelPlacements.ck) |
+| BLD-24.02 | [spaceModelPlacementsWithPoissonDisk.ck](BLD-24/spaceModelPlacementsWithPoissonDisk.ck) |
+| BLD-24.03 | [placeModelMeshesOnPoints.ck](BLD-24/placeModelMeshesOnPoints.ck) |
+| BLD-24.04 | [samplePlacementsOnModelSurface.ck](BLD-24/samplePlacementsOnModelSurface.ck) |
+| BLD-24.05 | [convertModelVerticesToPlacements.ck](BLD-24/convertModelVerticesToPlacements.ck) |
+
+## BLD-25
+
+| Capability | Example |
+| --- | --- |
+| BLD-25.01 | [drawAndSubtractModelSculptStroke.ck](BLD-25/drawAndSubtractModelSculptStroke.ck) |
+| BLD-25.02 | [smoothLocalModelMesh.ck](BLD-25/smoothLocalModelMesh.ck) |
+| BLD-25.03 | [flattenLocalModelMesh.ck](BLD-25/flattenLocalModelMesh.ck) |
+| BLD-25.04 | [creaseLocalModelMesh.ck](BLD-25/creaseLocalModelMesh.ck) |
+| BLD-25.05 | [inflateLocalModelMesh.ck](BLD-25/inflateLocalModelMesh.ck) |
+| BLD-25.06 | [grabLocalModelMesh.ck](BLD-25/grabLocalModelMesh.ck) |
+
+## BLD-26
+
+| Capability | Example |
+| --- | --- |
+| BLD-26.01 | [refineModelSculptTopologyLocally.ck](BLD-26/refineModelSculptTopologyLocally.ck) |
+| BLD-26.02 | [voxelRemeshModelSculpture.ck](BLD-26/voxelRemeshModelSculpture.ck) |
+| BLD-26.03 | [sculptModelAtHigherResolution.ck](BLD-26/sculptModelAtHigherResolution.ck) |
+| BLD-26.04 | [mirrorModelSculptStroke.ck](BLD-26/mirrorModelSculptStroke.ck) |
+
+## BLD-27
+
+| Capability | Example |
+| --- | --- |
+| BLD-27.01 | [defineModelVertexSculptMask.ck](BLD-27/defineModelVertexSculptMask.ck) |
+| BLD-27.02 | [protectModelVerticesDuringSculpting.ck](BLD-27/protectModelVerticesDuringSculpting.ck) |
+| BLD-27.03 | [maskModelVerticesFromFaceGroup.ck](BLD-27/maskModelVerticesFromFaceGroup.ck) |
+| BLD-27.04 | [invertModelSculptProtection.ck](BLD-27/invertModelSculptProtection.ck) |
+| BLD-27.05 | [featherModelSculptMask.ck](BLD-27/featherModelSculptMask.ck) |
+
+## BLD-28
+
+| Capability | Example |
+| --- | --- |
+| BLD-28.01 | [paintModelTexturePixel.ck](BLD-28/paintModelTexturePixel.ck) |
+| BLD-28.02 | [assignModelMeshVertexColors.ck](BLD-28/assignModelMeshVertexColors.ck) |
+| BLD-28.03 | [projectModelSurfaceHitToTexture.ck](BLD-28/projectModelSurfaceHitToTexture.ck) |
+| BLD-28.04 | [cloneModelTexturePaint.ck](BLD-28/cloneModelTexturePaint.ck) |
+| BLD-28.05 | [sampleModelTextureTexel.ck](BLD-28/sampleModelTextureTexel.ck) |
+
+## BLD-29
+
+| Capability | Example |
+| --- | --- |
+| BLD-29.01 | [paintModelBoneWeights.ck](BLD-29/paintModelBoneWeights.ck) |
+| BLD-29.02 | [normalizeModelBoneInfluences.ck](BLD-29/normalizeModelBoneInfluences.ck) |
+| BLD-29.03 | [interpolateModelBoneWeights.ck](BLD-29/interpolateModelBoneWeights.ck) |
+| BLD-29.04 | [transferModelBoneWeightsByVertexMap.ck](BLD-29/transferModelBoneWeightsByVertexMap.ck) |
+| BLD-29.05 | [featherModelWeightsAcrossEdges.ck](BLD-29/featherModelWeightsAcrossEdges.ck) |
+
+## BLD-30
+
+| Capability | Example |
+| --- | --- |
+| BLD-30.01 | [setModelMaterialBaseColor.ck](BLD-30/setModelMaterialBaseColor.ck) |
+| BLD-30.02 | [setModelMaterialMetallicity.ck](BLD-30/setModelMaterialMetallicity.ck) |
+| BLD-30.03 | [setModelMaterialRoughness.ck](BLD-30/setModelMaterialRoughness.ck) |
+| BLD-30.04 | [setModelDielectricIor.ck](BLD-30/setModelDielectricIor.ck) |
+| BLD-30.05 | [buildModelScreenSpaceTransmission.ck](BLD-30/buildModelScreenSpaceTransmission.ck) |
+| BLD-30.06 | [setModelMaterialEmission.ck](BLD-30/setModelMaterialEmission.ck) |
+
+## BLD-33
+
+| Capability | Example |
+| --- | --- |
+| BLD-33.01 | [sampleModelGradientNoise.ck](BLD-33/sampleModelGradientNoise.ck) |
+| BLD-33.02 | [sampleModelVoronoiTexture.ck](BLD-33/sampleModelVoronoiTexture.ck) |
+| BLD-33.03 | [sampleModelWaveTexture.ck](BLD-33/sampleModelWaveTexture.ck) |
+| BLD-33.04 | [sampleModelBrickTexture.ck](BLD-33/sampleModelBrickTexture.ck) |
+| BLD-33.05 | [sampleModelCheckerTexture.ck](BLD-33/sampleModelCheckerTexture.ck) |
+| BLD-33.06 | [sampleModelGradientTexture.ck](BLD-33/sampleModelGradientTexture.ck) |
+| BLD-33.07 | [sampleModelWhiteNoiseCells.ck](BLD-33/sampleModelWhiteNoiseCells.ck) |
+| BLD-33.08 | [sampleModelMagicTexturePhase.ck](BLD-33/sampleModelMagicTexturePhase.ck) |
+| BLD-33.09 | [sampleModelGaborTextureFrequency.ck](BLD-33/sampleModelGaborTextureFrequency.ck) |
+
+## BLD-34
+
+| Capability | Example |
+| --- | --- |
+| BLD-34.01 | [writeAndReadModelTextureCoordinates.ck](BLD-34/writeAndReadModelTextureCoordinates.ck) |
+| BLD-34.02 | [compareModelUvProjections.ck](BLD-34/compareModelUvProjections.ck) |
+| BLD-34.03 | [projectModelUvFromLocalCoordinates.ck](BLD-34/projectModelUvFromLocalCoordinates.ck) |
+| BLD-34.04 | [projectModelUvFromWorldFrame.ck](BLD-34/projectModelUvFromWorldFrame.ck) |
+| BLD-34.05 | [rotateModelTextureCoordinates.ck](BLD-34/rotateModelTextureCoordinates.ck) |
+
+## BLD-35
+
+| Capability | Example |
+| --- | --- |
+| BLD-35.01 | [deriveModelBumpNormalTexture.ck](BLD-35/deriveModelBumpNormalTexture.ck) |
+| BLD-35.02 | [bindModelPbrNormalMap.ck](BLD-35/bindModelPbrNormalMap.ck) |
+| BLD-35.03 | [displaceModelMeshByUvHeightMap.ck](BLD-35/displaceModelMeshByUvHeightMap.ck) |
+| BLD-35.04 | [bindModelPbrOcclusionMap.ck](BLD-35/bindModelPbrOcclusionMap.ck) |
+
+## BLD-37
+
+| Capability | Example |
+| --- | --- |
+| BLD-37.01 | [addModelPointLightToScene.ck](BLD-37/addModelPointLightToScene.ck) |
+| BLD-37.02 | [directModelSunLight.ck](BLD-37/directModelSunLight.ck) |
+| BLD-37.03 | [configureModelSpotLight.ck](BLD-37/configureModelSpotLight.ck) |
+| BLD-37.04 | [approximateModelAreaLight.ck](BLD-37/approximateModelAreaLight.ck) |
+| BLD-37.05 | [setModelSceneAmbientLight.ck](BLD-37/setModelSceneAmbientLight.ck) |
+
+## BLD-38
+
+| Capability | Example |
+| --- | --- |
+| BLD-38.01 | [configureModelPerspectiveCamera.ck](BLD-38/configureModelPerspectiveCamera.ck) |
+| BLD-38.02 | [configureModelOrthographicCamera.ck](BLD-38/configureModelOrthographicCamera.ck) |
+| BLD-38.03 | [composeModelCubeCameraPanorama.ck](BLD-38/composeModelCubeCameraPanorama.ck) |
 
 ## GIM-01
 
