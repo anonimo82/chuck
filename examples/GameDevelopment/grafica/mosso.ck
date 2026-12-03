@@ -1,4 +1,4 @@
-// Integra più posizioni durante il tempo di esposizione. La media dei campioni distribuisce il colore lungo il movimento.
+// Integrate several positions over the exposure interval. Averaging the samples spreads the color along the motion path.
 
 @import "../supporto/Tela.ck";
 Tela tela;

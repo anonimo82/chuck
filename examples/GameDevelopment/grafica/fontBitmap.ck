@@ -1,4 +1,4 @@
-// Codifica i glifi come maschere di bit. Scorri righe e colonne e avanza il cursore dopo ogni glifo.
+// Encode glyphs as bit masks. Iterate over rows and columns, then advance the cursor after each glyph.
 
 @import "../supporto/Tela.ck";
 Tela tela;

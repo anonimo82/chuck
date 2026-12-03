@@ -1,4 +1,4 @@
-// Consuma la chiave soltanto quando il giocatore interagisce vicino alla porta. Memorizza lo stato aperto per le interazioni successive.
+// Consume the key only when the player interacts near the door. Remember that it is open for subsequent interactions.
 
 0 => int chiavi;
 0 => int aperta;
@@ -8,5 +8,5 @@ for (0 => int i; i < 4; i++) {
         chiavi--;
         1 => aperta;
     }
-    <<< "porta e inventario",aperta,chiavi >>>;
+    <<< "door and inventory",aperta,chiavi >>>;
 }

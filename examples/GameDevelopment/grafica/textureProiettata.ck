@@ -1,4 +1,4 @@
-// Trasforma il punto del piano nello spazio del proiettore. Dividi per la profondità e campiona soltanto entro il rettangolo proiettato.
+// Transform each plane point into projector space. Divide by depth and sample only inside the projected rectangle.
 
 @import "../supporto/Tela.ck";
 Tela tela;

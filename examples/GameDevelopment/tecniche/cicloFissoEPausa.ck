@@ -1,4 +1,4 @@
-// Accumula il tempo dei frame e simula a passi costanti. Durante la pausa scarta il tempo trascorso per evitare il recupero dei passi mancanti.
+// Accumulate frame time and simulate at a fixed step. Discard elapsed time while paused to prevent catch-up steps after resuming.
 
 [16,24,16,16,33,16] @=> int frame[];
 [0,0,1,1,0,0] @=> int pausa[];
@@ -13,5 +13,5 @@ for (0 => int i; i < frame.size(); i++) {
             passi++;
         }
     }
-    <<< "frame e tick simulati",i,passi >>>;
+    <<< "frame and simulation ticks",i,passi >>>;
 }

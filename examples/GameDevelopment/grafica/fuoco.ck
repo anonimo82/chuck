@@ -1,4 +1,4 @@
-// Conserva una griglia di calore. I pixel raccolgono calore dalla riga sottostante perdendone una quota a ogni passo.
+// Keep a heat grid. Each pixel gathers heat from the row below and loses some at every step.
 
 @import "../supporto/Tela.ck";
 Tela tela;

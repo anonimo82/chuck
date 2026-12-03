@@ -1,4 +1,4 @@
-// Fai scendere gli avversari e risolvi il tiro nella corsia corrente. a/d spostano l'astronave, j spara, il punto attende.
+// Advance enemies toward the player and resolve shots in the current lane. Use a/d to move the ship, j to fire, and a period to wait.
 
 "ja.jddj" => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -16,9 +16,9 @@ for (0 => int i; i < mosse.length(); i++) {
         if (nemici[n]<=0) continue;
         nemici[n]--;
         if (nemici[n]==0 && n==corsia) {
-            <<< "collisione" >>>;
+            <<< "collision" >>>;
             me.exit();
         }
     }
-    <<< "corsia e punti",corsia,punti >>>;
+    <<< "lane and score",corsia,punti >>>;
 }

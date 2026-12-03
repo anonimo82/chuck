@@ -1,4 +1,4 @@
-// Proietta una maschera nel rettangolo locale della superficie e miscela il timbro usando la sua opacità.
+// Project a mask into the surface's local rectangle and blend the decal using its opacity.
 
 @import "../supporto/Tela.ck";
 Tela tela;

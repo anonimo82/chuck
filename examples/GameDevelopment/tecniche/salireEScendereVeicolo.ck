@@ -1,4 +1,4 @@
-// Fai passare l'input al veicolo quando il personaggio occupa il sedile. All'uscita prova un punto libero vicino al mezzo.
+// Route input to the vehicle while the character occupies the seat. On exit, look for a free position next to the vehicle.
 
 3 => int veicolo;
 2 => int persona;
@@ -12,5 +12,5 @@ for (0 => int i; i < 5; i++) {
         veicolo++;
         veicolo => persona;
     }
-    <<< "a bordo, persona, veicolo",aBordo,persona,veicolo >>>;
+    <<< "aboard, player, vehicle",aBordo,persona,veicolo >>>;
 }

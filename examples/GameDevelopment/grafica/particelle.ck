@@ -1,4 +1,4 @@
-// Esegui il passo della simulazione aggiornando posizione, velocità e vita. Disegna soltanto le particelle ancora attive.
+// Update particle position, velocity, and lifetime at the simulation step. Draw only the particles that are still active.
 
 @import "../supporto/Tela.ck";
 Tela tela;

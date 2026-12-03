@@ -1,4 +1,4 @@
-// Combina due texture procedurali usando maschera e coordinate indipendenti. La scacchiera rappresenta il materiale di base.
+// Blend two procedural textures using a mask and independent coordinates. The checkerboard is the base material.
 
 @import "../supporto/Tela.ck";
 Tela tela;

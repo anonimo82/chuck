@@ -1,4 +1,4 @@
-// Suddividi il dominio UV e spezza ogni quadrilatero in due triangoli. Valuta la deformazione della superficie sui vertici creati.
+// Subdivide the UV domain and split each quad into two triangles. Evaluate the surface deformation at the new vertices.
 
 @import "../supporto/Tela.ck";
 Tela tela;

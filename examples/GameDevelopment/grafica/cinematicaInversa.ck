@@ -1,4 +1,4 @@
-// Usa il teorema del coseno per piegare una catena di due segmenti verso il bersaglio. Limita la distanza a quella raggiungibile.
+// Use the law of cosines to bend a two-link chain toward the target. Clamp the distance to the chain's reach.
 
 @import "../supporto/Tela.ck";
 Tela tela;

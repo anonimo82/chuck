@@ -1,4 +1,4 @@
-// Somma onde con fase diversa per animare il pelo dell'acqua. La derivata della quota guida il colore lungo le creste.
+// Add waves with different phases to animate the water surface. Use the height derivative to shade the crests.
 
 @import "../supporto/Tela.ck";
 Tela tela;

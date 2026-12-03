@@ -1,4 +1,4 @@
-// Integra una pallina su una griglia. Inverti il moto al contatto con parete, mattone o racchetta. Le cifre impostano la posizione della racchetta.
+// Move a ball on a grid. Reverse its motion on contact with a wall, brick, or paddle. Digits set the paddle position.
 
 int muro[7];
 1 => muro[1] => muro[3] => muro[6];
@@ -20,10 +20,10 @@ for (0 => int i; i < mosse.length() && rimasti; i++) {
     dy +=> y;
     if (y == 0) {
         if (Math.fabs(x-(mosse.charAt(i)-48)) > 1) {
-            <<< "palla persa",rimasti >>>;
+            <<< "ball lost",rimasti >>>;
             break;
         }
         1 => dy;
     }
-    <<< "palla e mattoni",x,y,rimasti >>>;
+    <<< "ball and bricks",x,y,rimasti >>>;
 }

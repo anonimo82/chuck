@@ -1,4 +1,4 @@
-// Risolvi simultaneamente le azioni. La guardia assorbe un colpo, la presa supera la guardia e il colpo interrompe la presa. Usa :cgpc per scegliere altre mosse.
+// Resolve both actions simultaneously. A block absorbs a strike, a grab defeats a block, and a strike interrupts a grab. Pass :cgpc to try a different sequence.
 
 fun int danno(int attacco, int difesa) {
     if (attacco == 99 && difesa != 103) return 3;
@@ -15,6 +15,6 @@ for (0 => int i; i < mosse.length() && a > 0 && b > 0; i++) {
     rivale.charAt(i%rivale.length()) => int y;
     danno(y,x) -=> a;
     danno(x,y) -=> b;
-    <<< "round e vita",i+1,Math.max(0,a) $ int,Math.max(0,b) $ int >>>;
+    <<< "round and health",i+1,Math.max(0,a) $ int,Math.max(0,b) $ int >>>;
 }
-<<< "differenza vita",a-b >>>;
+<<< "health difference",a-b >>>;

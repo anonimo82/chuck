@@ -1,4 +1,4 @@
-// Aggiorna popolazione, posti lavoro e bilancio ogni mese. Usa c per costruire case e l per un laboratorio. Le tasse dipendono da quanti residenti lavorano.
+// Update population, jobs, and the budget each month. Use c to build houses and l to build a lab. Tax revenue depends on how many residents have jobs.
 
 "clc.l..." => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -19,5 +19,5 @@ for (0 => int i; i < mosse.length(); i++) {
     Math.min(2*case,residenti+1) $ int => residenti;
     Math.min(3*laboratori,residenti) $ int => int occupati;
     2*occupati-case-laboratori +=> soldi;
-    <<< "mese, abitanti, occupati, bilancio",i+1,residenti,occupati,soldi >>>;
+    <<< "month, residents, workers, budget",i+1,residenti,occupati,soldi >>>;
 }

@@ -1,4 +1,4 @@
-// Disegna prima su un buffer fuori schermo. Campionalo poi in una seconda passata per raddoppiare e colorare l'immagine.
+// Draw into an off-screen buffer first. Sample it in a second pass to enlarge and tint the image.
 
 @import "../supporto/Tela.ck";
 Tela tela;

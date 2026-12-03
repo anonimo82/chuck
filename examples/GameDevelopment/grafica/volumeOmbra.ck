@@ -1,4 +1,4 @@
-// Estrudi i bordi della sagoma lontano dalla luce. Questa sezione 2D usa il test di appartenenza al volume invece del buffer stencil 3D.
+// Extrude the silhouette edges away from the light. This 2D cross section tests whether a point lies inside the volume, illustrating the geometry behind a 3D stencil implementation.
 
 @import "../supporto/Tela.ck";
 Tela tela;

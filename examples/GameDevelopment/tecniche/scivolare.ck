@@ -1,4 +1,4 @@
-// Applica la stessa spinta iniziale su due superfici. Dopo il rilascio moltiplica la velocità per un coefficiente di ritenzione.
+// Apply the same initial push on both surfaces. After release, multiply the speed by the surface's retention factor.
 
 [0.45,0.94] @=> float ritenzione[];
 for (0 => int terreno; terreno < ritenzione.size(); terreno++) {
@@ -8,5 +8,5 @@ for (0 => int terreno; terreno < ritenzione.size(); terreno++) {
         v * 0.1 +=> x;
         v*ritenzione[terreno] => v;
     }
-    <<< "superficie e distanza",terreno,x >>>;
+    <<< "surface and distance",terreno,x >>>;
 }

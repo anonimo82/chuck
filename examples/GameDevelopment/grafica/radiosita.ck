@@ -1,4 +1,4 @@
-// Propaga energia diffusa tra tre superfici con fattori di forma prefissati. A ogni iterazione trasferisci solo l'energia ricevuta al passo precedente.
+// Transfer diffuse energy between three surfaces using fixed form factors. Each iteration transfers only the energy received in the preceding step.
 
 @import "../supporto/Tela.ck";
 Tela tela;
@@ -17,5 +17,5 @@ for (0 => int giro; giro<5; giro++) {
     }
 }
 for (0 => int i; i<3; i++) tela.rett(2+21*i,10,19,28,totale[i]*@(0.9,0.75,0.5));
-<<< "energia delle superfici",totale[0],totale[1],totale[2] >>>;
+<<< "surface energy",totale[0],totale[1],totale[2] >>>;
 tela.mostra(me);

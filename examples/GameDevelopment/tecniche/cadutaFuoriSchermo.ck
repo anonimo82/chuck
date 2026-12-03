@@ -1,4 +1,4 @@
-// Congela la camera quando inizia la sequenza di morte. Integra l'impulso iniziale e la gravità finché il personaggio è fuori campo.
+// Freeze the camera when the death sequence starts. Integrate the initial impulse and gravity until the character leaves the screen.
 
 4.0 => float y;
 3.0 => float vy;
@@ -6,6 +6,6 @@
 while (y > -1) {
     0.98 -=> vy;
     vy * 0.1 +=> y;
-    <<< "camera ferma e caduta", camera, y >>>;
+    <<< "fixed camera and fall", camera, y >>>;
     100::ms => now;
 }

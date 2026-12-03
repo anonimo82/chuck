@@ -1,4 +1,4 @@
-// Applica gravità a ogni tick e riporta il personaggio alla quota di atterraggio. Avanza con d e salta con j per scavalcare il vuoto.
+// Apply gravity each tick and snap the character to the landing height on contact. Use d to advance and j to jump across the gap.
 
 "ddjdddddddd" => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -18,6 +18,6 @@ for (0 => int i; i < mosse.length(); i++) {
         0 => y => vy;
         1 => terra;
     } else 0 => terra;
-    <<< "x e quota",x,y >>>;
+    <<< "x and elevation",x,y >>>;
     if (y < -3 || x >= 9) break;
 }

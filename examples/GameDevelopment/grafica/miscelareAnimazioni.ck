@@ -1,4 +1,4 @@
-// Interpola le pose locali per ogni osso, poi costruisci la catena. Qui gli angoli sono già entro lo stesso intervallo continuo.
+// Interpolate each bone's local pose, then build the chain. Here the angles already share a continuous range.
 
 @import "../supporto/Tela.ck";
 Tela tela;

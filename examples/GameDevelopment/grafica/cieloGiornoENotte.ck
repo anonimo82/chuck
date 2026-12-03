@@ -1,4 +1,4 @@
-// Calcola l'altezza del sole dall'ora. Interpola il cielo usando l'elevazione e mostra la luna nella metà notturna.
+// Compute the sun's elevation from the time of day. Interpolate the sky color using that elevation and show the moon during the night.
 
 @import "../supporto/Tela.ck";
 Tela tela;

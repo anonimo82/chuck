@@ -1,4 +1,4 @@
-// Simula raccolta, produzione e attacco a ogni tick. Usa b per addestrare un'unità se ci sono materiali, a per attaccare con la squadra.
+// Simulate gathering, training, and attacking each tick. Use b to train a unit when supplies allow, and a to attack with the squad.
 
 "bb.bb.aaaaaa" => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -13,6 +13,6 @@ for (0 => int i; i < mosse.length() && base > 0; i++) {
         squadra++;
     }
     if (t==97) squadra -=> base;
-    <<< "materiali, squadra, base rivale",scorte,squadra,Math.max(0,base) $ int >>>;
+    <<< "supplies, squad, enemy base",scorte,squadra,Math.max(0,base) $ int >>>;
     80::ms => now;
 }

@@ -1,6 +1,6 @@
-// Integra accelerazione e resistenza a passo fisso. Cambia i coefficienti di trazione, portanza, galleggiamento e resistenza secondo il mezzo.
+// Integrate acceleration and drag at a fixed step. Choose traction, lift, buoyancy, and drag coefficients for each medium.
 
-["terra","aria","superficie","sommerso"] @=> string mezzi[];
+["land","air","surface","underwater"] @=> string mezzi[];
 [4.0,5.0,2.4,1.8] @=> float spinta[];
 [1.2,0.3,0.8,1.5] @=> float attrito[];
 [0.0,12.0,10.5,9.5] @=> float sostegno[];

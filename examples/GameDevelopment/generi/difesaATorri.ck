@@ -1,4 +1,4 @@
-// I nemici avanzano lungo un percorso fisso. Costruisci una torre con b. Ogni torre sceglie il nemico più avanzato entro la sua portata.
+// Enemies follow a fixed path. Press b to build a tower. Each tower targets the enemy furthest along the path within its range.
 
 "b..b......." => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -26,5 +26,5 @@ for (0 => int i; i < mosse.length(); i++) {
         0 => vita[n];
         violazioni++;
     }
-    <<< "crediti e nemici alla base",crediti,violazioni >>>;
+    <<< "credits and enemies at the base",crediti,violazioni >>>;
 }

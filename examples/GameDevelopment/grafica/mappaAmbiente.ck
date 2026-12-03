@@ -1,4 +1,4 @@
-// Rifletti il raggio di vista rispetto alla normale di una sfera. Usa la direzione riflessa per campionare un ambiente sintetico.
+// Reflect the view ray about the sphere normal. Use the reflected direction to sample a synthetic environment.
 
 @import "../supporto/Tela.ck";
 Tela tela;

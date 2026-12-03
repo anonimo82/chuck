@@ -1,4 +1,4 @@
-// Proietta ogni bersaglio sul segmento e scegli quello con il primo punto d'ingresso. Usa l'impatto come origine delle scintille.
+// Project each target onto the segment and choose the earliest entry point. Spawn the impact sparks at that point.
 
 [7.0, 4.0, 2.0] @=> float xs[];
 [0.0, 0.3, 2.0] @=> float ys[];
@@ -13,10 +13,10 @@ for (0 => int i; i < xs.size(); i++) {
         }
     }
 }
-<<< "bersaglio e impatto", bersaglio, impatto >>>;
+<<< "target and impact", bersaglio, impatto >>>;
 if (bersaglio >= 0) {
     for (0 => int i; i < 4; i++) {
         i * pi/2 => float angolo;
-        <<< "scintilla", impatto, Math.cos(angolo), Math.sin(angolo) >>>;
+        <<< "spark", impatto, Math.cos(angolo), Math.sin(angolo) >>>;
     }
 }

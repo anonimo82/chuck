@@ -1,4 +1,4 @@
-// Scava un disco nella mappa di solidità e ridisegna il terreno. Usa la stessa mappa per la collisione.
+// Carve a disk out of the solid-pixel map and redraw the terrain. Use the same map for collision detection.
 
 @import "../supporto/Tela.ck";
 Tela tela;

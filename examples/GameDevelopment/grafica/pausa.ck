@@ -1,4 +1,4 @@
-// Congela lo stato simulato mentre l'overlay continua a pulsare. Riprendi da quella stessa posizione.
+// Freeze the simulation while the overlay continues to pulse. Resume from the same position.
 
 @import "../supporto/Tela.ck";
 Tela tela;

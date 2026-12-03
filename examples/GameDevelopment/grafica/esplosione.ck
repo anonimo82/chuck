@@ -1,4 +1,4 @@
-// Distribuisci frammenti radiali e rallentali con una resistenza. Disegna un fronte luminoso e tracce con intensità decrescente.
+// Emit fragments radially and slow them with drag. Draw a bright front and trails that fade with age.
 
 @import "../supporto/Tela.ck";
 Tela tela;

@@ -1,4 +1,4 @@
-// Ricalcola l'angolo del bersaglio a ogni aggiornamento. Limita la rotazione per mantenere una traiettoria curva.
+// Recompute the target angle on each update. Limit the turn rate to keep the trajectory curved.
 
 0.0 => float x;
 0.0 => float y;

@@ -1,4 +1,4 @@
-// Alterna azione del giocatore e risposta del nemico. Le pozioni sono limitate. Usa a per attaccare e p per curarti.
+// Alternate between the player's action and the enemy's response. Potions are limited. Use a to attack and p to heal.
 
 "aapaa" => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -12,6 +12,6 @@ for (0 => int i; i < mosse.length() && eroe > 0 && guardiano > 0; i++) {
     }
     if (mosse.charAt(i)==97) 4 -=> guardiano;
     if (guardiano > 0) 3 -=> eroe;
-    <<< "eroe, guardiano, pozioni",Math.max(0,eroe) $ int,Math.max(0,guardiano) $ int,pozioni >>>;
+    <<< "hero, guardian, potions",Math.max(0,eroe) $ int,Math.max(0,guardiano) $ int,pozioni >>>;
 }
-if (guardiano <= 0) <<< "missione compiuta, +10 esperienza" >>>;
+if (guardiano <= 0) <<< "mission complete, +10 experience" >>>;

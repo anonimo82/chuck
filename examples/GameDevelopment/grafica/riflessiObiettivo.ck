@@ -1,4 +1,4 @@
-// Distribuisci i riflessi lungo la linea tra luce e centro dello schermo. Riduci l'intensità se la sorgente è occlusa.
+// Place the lens flare elements along the line from the light to the center of the screen. Reduce their intensity when the light is occluded.
 
 @import "../supporto/Tela.ck";
 Tela tela;

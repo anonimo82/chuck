@@ -1,4 +1,4 @@
-// Ricostruisci la normale della sfera a ogni pixel. Il prodotto scalare con la direzione luminosa dà l'illuminazione diffusa.
+// Reconstruct the sphere normal at every pixel. Its dot product with the light direction gives the diffuse lighting.
 
 @import "../supporto/Tela.ck";
 Tela tela;

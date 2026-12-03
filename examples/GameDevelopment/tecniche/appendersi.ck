@@ -1,4 +1,4 @@
-// Aggancia le mani quando attraversano il bordo in discesa e c'è spazio per il personaggio. Sospendi la gravità fino alla decisione di salire o mollare.
+// Grab the ledge when the hands cross it while falling and the character has room. Suspend gravity until the player climbs up or lets go.
 
 2.0 => float bordo;
 2.3 => float maniPrima;
@@ -6,6 +6,6 @@
 maniPrima >= bordo && maniDopo <= bordo => int appeso;
 if (appeso) {
     bordo - 0.8 => float piedi;
-    <<< "appeso",piedi >>>;
-    <<< "salita",bordo >>>;
+    <<< "hanging",piedi >>>;
+    <<< "climbed",bordo >>>;
 }

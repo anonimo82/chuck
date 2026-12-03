@@ -1,4 +1,4 @@
-// Riduci ripetutamente la texture con una media di quattro texel. Le quattro fasce campionano livelli via via più piccoli.
+// Repeatedly downsample the texture by averaging four texels. The four strips sample progressively smaller levels.
 
 @import "../supporto/Tela.ck";
 Tela tela;

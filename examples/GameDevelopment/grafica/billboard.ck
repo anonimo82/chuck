@@ -1,4 +1,4 @@
-// Costruisci i quattro angoli del quadrilatero con i vettori destra e su della camera. Proietta i vertici nello stesso sistema di riferimento.
+// Build the four corners of the quad from the camera's right and up vectors. Project the vertices in the same coordinate system.
 
 @import "../supporto/Tela.ck";
 Tela tela;

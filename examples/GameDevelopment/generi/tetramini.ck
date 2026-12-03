@@ -1,4 +1,4 @@
-// Ruota il pezzo nel suo spazio locale e valida tutte le celle. Dopo la caduta copia il pezzo nella griglia e compatta le righe complete. Passa :1:r per provare un pezzo a L ruotato e spostarlo di una colonna.
+// Rotate the piece in local coordinates and validate every cell. After it lands, copy it into the board and compact full rows. Pass :1:r to try a rotated L piece one column over.
 
 [0,1,0,1] @=> int px[];
 [0,0,1,1] @=> int py[];
@@ -8,7 +8,7 @@ int griglia[24];
 4 => int y;
 if (me.args()) Std.atoi(me.arg(0)) => x;
 if (me.args() > 1 && me.arg(1) == "r") {
-    // Scambia il quadrato con una L e ruotala nel riquadro 3 x 3.
+    // Replace the square with an L piece and rotate it within the 3 x 3 box.
     [0,0,0,1] @=> px;
     [0,1,2,2] @=> py;
     for (0 => int i; i < px.size(); i++) {
@@ -37,5 +37,5 @@ for (0 => int r; r < 6; r++) {
     scrittura++;
 }
 for (scrittura*4 => int i; i < griglia.size(); i++) 0 => griglia[i];
-<<< "righe complete",6-scrittura >>>;
+<<< "completed rows",6-scrittura >>>;
 for (5 => int r; r>=0; r--) <<< griglia[4*r],griglia[4*r+1],griglia[4*r+2],griglia[4*r+3] >>>;

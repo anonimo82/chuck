@@ -1,4 +1,4 @@
-// Stima l'immersione, applica spinta proporzionale e smorza la velocità. Sotto la superficie permetti una bracciata su comando.
+// Estimate submersion, apply proportional buoyancy, and damp velocity. Allow an input-driven swimming stroke below the surface.
 
 -0.8 => float y;
 0.0 => float vy;
@@ -8,5 +8,5 @@ for (0 => int i; i < 12; i++) {
     (12*immersione-9.8)*0.1 +=> vy;
     vy*(1-0.2*immersione) => vy;
     0.1*vy +=> y;
-    <<< "quota e immersione",y,immersione >>>;
+    <<< "elevation and submersion",y,immersione >>>;
 }

@@ -1,4 +1,4 @@
-// Usa lo stesso rettangolo per disegno e hit test. Attiva il pulsante al rilascio, se la pressione è iniziata al suo interno.
+// Use the same rectangle for drawing and hit testing. Activate the button on release if the press began inside it.
 
 @import "../supporto/Tela.ck";
 Tela tela;
@@ -18,5 +18,5 @@ for (0 => int i; i<giu.size(); i++) {
     tela.rett(20,16,24,16,@(0.24+0.3*armato,0.35+0.5*attivo,0.6));
     tela.disco(mx[i],my[i],2,@(1,1,1));
 }
-<<< "pulsante attivo",attivo >>>;
+<<< "button active",attivo >>>;
 tela.mostra(me);

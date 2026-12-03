@@ -1,4 +1,4 @@
-// Consuma un punto alla prima visita di una cella. Muovi il guardiano dopo ogni comando e chiudi la partita se occupa la stessa cella. Usa wasd.
+// Collect a dot on the first visit to a cell. Move the guard after each command and end the game if both occupy the same cell. Use wasd to move.
 
 ["#####","#...#","#.#.#","#...#","#####"] @=> string mappa[];
 "ddssaa" => string mosse;
@@ -20,6 +20,6 @@ for (0 => int i; i < mosse.length(); i++) {
         1 => raccolte[cella];
         punti++;
     }
-    <<< "cella e punti",cella,punti >>>;
+    <<< "cell and score",cella,punti >>>;
     if (giro[i%giro.size()] == cella || punti == 8) break;
 }

@@ -1,4 +1,4 @@
-// Valuta le basi cubiche di Bézier su U e V. Il prodotto delle basi pesa i sedici punti di controllo della patch.
+// Evaluate the cubic Bezier basis along U and V. The product of the basis functions weights the sixteen patch control points.
 
 @import "../supporto/Tela.ck";
 Tela tela;

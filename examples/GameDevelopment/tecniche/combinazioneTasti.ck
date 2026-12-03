@@ -1,7 +1,7 @@
-// Conserva il prefisso della combinazione e l'istante dell'ultimo fronte. Azzera il progresso allo scadere della finestra.
+// Track the matched combo prefix and the timestamp of the last press. Reset the match when the time window expires.
 
-["giu", "destra", "azione"] @=> string sequenza[];
-["giu", "giu", "destra", "azione"] @=> string input[];
+["down", "right", "action"] @=> string sequenza[];
+["down", "down", "right", "action"] @=> string input[];
 [0, 500, 620, 740] @=> int tempi[];
 0 => int indice;
 for (0 => int i; i < input.size(); i++) {
@@ -10,7 +10,7 @@ for (0 => int i; i < input.size(); i++) {
     else if (input[i] == sequenza[0]) 1 => indice;
     else 0 => indice;
     if (indice == sequenza.size()) {
-        <<< "combo a ms", tempi[i] >>>;
+        <<< "combo at ms", tempi[i] >>>;
         0 => indice;
     }
 }

@@ -1,4 +1,4 @@
-// Tieni velocità e posizione laterale separate. La curva spinge il veicolo verso il bordo. Usa a/d per sterzare e w per accelerare.
+// Track speed and lateral position separately. Curves push the vehicle toward the edge. Use a/d to steer and w to accelerate.
 
 "wwwawdwawwwww" => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -9,5 +9,5 @@ for (0 => int i; i < mosse.length() && distanza < 18; i++) {
     0.4*((t==100)-(t==97)) + 0.12*Math.sin(distanza)*velocita +=> laterale;
     if (Math.fabs(laterale)>1) 0.6 *=> velocita;
     velocita +=> distanza;
-    <<< "distanza, corsia, velocita",distanza,laterale,velocita >>>;
+    <<< "distance, lane, speed",distanza,laterale,velocita >>>;
 }

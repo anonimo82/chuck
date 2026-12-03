@@ -1,4 +1,4 @@
-// Inserisci il punteggio soltanto se entra in classifica. Sposta le voci dal fondo per evitare di sovrascriverle durante lo spostamento.
+// Insert the score only if it places on the leaderboard. Shift entries from the bottom up to avoid overwriting them.
 
 [90,70,30] @=> int record[];
 80 => int punti;

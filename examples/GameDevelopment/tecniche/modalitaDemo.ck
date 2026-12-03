@@ -1,4 +1,4 @@
-// Inietta le azioni registrate nello stesso aggiornamento usato durante la partita. Interrompi la riproduzione al primo input umano.
+// Feed recorded actions into the same update function used during play. Stop playback on the first human input.
 
 fun int aggiorna(int x, int azione) {
     return Math.max(0, Math.min(8, x + azione)) $ int;
@@ -7,7 +7,7 @@ fun int aggiorna(int x, int azione) {
 0 => int x;
 for (0 => int i; i < registrazione.size(); i++) {
     if (i == 4) {
-        <<< "controllo restituito al giocatore" >>>;
+        <<< "control returned to player" >>>;
         break;
     }
     aggiorna(x, registrazione[i]) => x;

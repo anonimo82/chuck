@@ -1,4 +1,4 @@
-// Muovi la guardia lungo una pattuglia. Traccia la linea visiva fino alla prima parete. Usa d per avanzare e il punto per aspettare.
+// Move the guard along a patrol route. Trace the line of sight up to the first wall. Use d to advance and a period to wait.
 
 "d.ddddd" => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -14,10 +14,10 @@ for (0 => int i; i < mosse.length(); i++) {
         guardia+d*verso => int cella;
         if (cella==3) break;
         if (cella==agente) {
-            <<< "allarme",agente >>>;
+            <<< "alert",agente >>>;
             me.exit();
         }
     }
-    <<< "posizione agente e guardia",agente,guardia >>>;
+    <<< "agent and guard positions",agente,guardia >>>;
     if (agente >= 7) break;
 }

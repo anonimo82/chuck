@@ -1,4 +1,4 @@
-// Verifica la prossima cella della cassa prima di muovere entrambi gli oggetti. Se c'è un ostacolo, conserva tutte le posizioni.
+// Check the crate's destination cell before moving either object. Keep both positions if the path is blocked.
 
 1 => int giocatore;
 2 => int cassa;
@@ -9,5 +9,5 @@ for (0 => int i; i < 5; i++) {
         cassa++;
         giocatore++;
     }
-    <<< "giocatore e cassa",giocatore,cassa >>>;
+    <<< "player and crate",giocatore,cassa >>>;
 }

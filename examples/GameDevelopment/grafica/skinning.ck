@@ -1,4 +1,4 @@
-// Applica a ogni vertice entrambe le trasformazioni ossee e somma i risultati con pesi normalizzati.
+// Apply both bone transforms to every vertex and combine the results using normalized weights.
 
 @import "../supporto/Tela.ck";
 Tela tela;

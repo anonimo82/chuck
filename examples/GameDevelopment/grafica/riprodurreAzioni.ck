@@ -1,4 +1,4 @@
-// Registra gli input in un buffer circolare. Salva anche lo stato prima dell'input più vecchio per riprodurre le ultime azioni.
+// Record inputs in a ring buffer. Save the state before the oldest input so playback can reconstruct the last actions.
 
 @import "../supporto/Tela.ck";
 Tela tela;
@@ -18,5 +18,5 @@ for (0 => int i; i<4; i++) {
     azioni[(inizio+i)%4] +=> replica;
     tela.disco(8+replica,6+10*i,3,@(0.4,0.85,1));
 }
-<<< "stato originale e replica",x,replica >>>;
+<<< "original and replayed state",x,replica >>>;
 tela.mostra(me);

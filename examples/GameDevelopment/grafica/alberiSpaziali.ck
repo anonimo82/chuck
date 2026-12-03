@@ -1,4 +1,4 @@
-// Suddividi lo spazio in nodi figli e visita quelli che intersecano la query. Questa dimostrazione usa una sola suddivisione. In un albero completo ripeti la stessa operazione all'interno dei figli densi.
+// Subdivide space into child nodes and visit those that intersect the query. This example subdivides once. In a full tree, repeat the operation within dense children.
 
 @import "../supporto/Tela.ck";
 Tela tela;
@@ -14,7 +14,7 @@ for (0 => int i; i<xx.size(); i++) {
 }
 tela.linea(32,0,32,47,@(0.3,0.3,0.4));
 tela.linea(0,24,63,24,@(0.3,0.3,0.4));
-// La query ricade tutta nel quadrante 3 e nell'ottante 7.
+// The query lies entirely in quadrant 3 and octant 7.
 for (0 => int i; i<xx.size(); i++) {
     if (quadrante[i] != 3 || xx[i]>=55 || yy[i]>=38) {
         tela.disco(xx[i],yy[i],2,@(0.4,0.45,0.7));

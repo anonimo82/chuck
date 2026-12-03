@@ -1,4 +1,4 @@
-// Buffer RGB e primitive per i tutorial di grafica. I canali sono espressi fra zero e uno.
+// RGB buffer and primitives for the graphics tutorials. Channel values range from zero to one.
 
 public class Tela {
     int w;
@@ -50,11 +50,11 @@ public class Tela {
         0 => int checksum;
         for (0 => int i; i < pixel.size(); i++)
             (checksum*31+byte(pixel[i].x)+3*byte(pixel[i].y)+7*byte(pixel[i].z)) % 1000003 => checksum;
-        <<< "immagine RGB", w, h, "checksum", checksum >>>;
+        <<< "RGB image", w, h, "checksum", checksum >>>;
         if (!chiamante.args()) return;
         FileIO file;
         if (!file.open(chiamante.arg(0),FileIO.WRITE)) {
-            <<< "Impossibile scrivere il PPM" >>>;
+            <<< "Could not write the PPM file" >>>;
             return;
         }
         file <= "P3\n" <= w <= " " <= h <= "\n255\n";

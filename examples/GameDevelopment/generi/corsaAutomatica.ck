@@ -1,4 +1,4 @@
-// Scorri a velocità costante. Salta con j prima di ciascun ostacolo e chiudi la partita se la quota è insufficiente.
+// Scroll at a constant speed. Jump with j before each obstacle. End the run if the character is too low when crossing it.
 
 "..j......j.." => string mosse;
 if (me.args()) me.arg(0) => mosse;
@@ -9,9 +9,9 @@ for (0 => int i; i < mosse.length(); i++) {
     0.55 -=> vy;
     Math.max(0,y+vy) => y;
     if (y==0) 0 => vy;
-    <<< "distanza e altezza",i+1,y >>>;
+    <<< "distance and height",i+1,y >>>;
     if ((i==3 || i==9) && y<1.0) {
-        <<< "ostacolo urtato" >>>;
+        <<< "obstacle hit" >>>;
         break;
     }
 }

@@ -1,4 +1,4 @@
-// Valuta la posa locale e accumula la rotazione del genitore per ottenere la posa mondo del figlio.
+// Evaluate the local pose and apply the parent's rotation to obtain the child's world-space pose.
 
 @import "../supporto/Tela.ck";
 Tela tela;

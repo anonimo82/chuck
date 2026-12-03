@@ -1,4 +1,4 @@
-// Sostituisci lo stato del livello al confine tra due aggiornamenti. Inizializza il punto di partenza e gli oggetti usando i dati della nuova mappa.
+// Replace the level state between updates. Initialize the starting position and objects from the new map.
 
 [1, 4] @=> int ingressi[];
 [6, 9] @=> int uscite[];
@@ -9,7 +9,7 @@ while (livello < uscite.size()) {
         livello++;
         if (livello == uscite.size()) break;
         ingressi[livello] => x;
-        <<< "nuovo livello e ingresso", livello, x >>>;
+        <<< "new level and entrance", livello, x >>>;
     } else x++;
 }
-<<< "fine della partita" >>>;
+<<< "game over" >>>;

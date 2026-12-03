@@ -1,4 +1,4 @@
-// Stima la trasmittanza dalla distanza con una funzione esponenziale. Miscela il colore dell'oggetto con quello della nebbia.
+// Estimate transmittance from distance using an exponential function. Blend the object's color with the fog color.
 
 @import "../supporto/Tela.ck";
 Tela tela;

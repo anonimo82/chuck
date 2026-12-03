@@ -1,4 +1,4 @@
-// Differenzia la mappa di altezze lungo entrambi gli assi. Usa la normale perturbata per variare la luce senza cambiare la sagoma.
+// Differentiate the height map along both axes. Shade with the perturbed normal while keeping the silhouette fixed.
 
 @import "../supporto/Tela.ck";
 Tela tela;

@@ -1,4 +1,4 @@
-// Scambia due gemme adiacenti e marca tutte le triple prima di rimuoverle. Applica la gravità colonna per colonna e riempi i vuoti con una sequenza procedurale.
+// Swap two adjacent gems and mark all matches before removing them. Apply gravity one column at a time and refill empty cells with a procedural sequence.
 
 [1,1,2, 2,3,1, 3,2,3] @=> int griglia[];
 2 => int a;
@@ -38,4 +38,4 @@ if (!punti) {
     temporaneo => griglia[a];
 }
 for (0 => int y; y < 3; y++) <<< griglia[3*y],griglia[3*y+1],griglia[3*y+2] >>>;
-<<< "punti",punti >>>;
+<<< "score",punti >>>;

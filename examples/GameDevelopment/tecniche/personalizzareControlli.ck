@@ -1,4 +1,4 @@
-// Traduci ogni tasto in un'azione usando una mappa. Prima di assegnare un nuovo tasto verifica che non sia già in uso.
+// Translate each key to an action through a lookup table. Check whether a new binding is already in use before assigning it.
 
 int azioni[0];
 1 => azioni["A"];
@@ -9,4 +9,4 @@ if (azioni[nuovo] == 0) {
     azioni["SPA"] => azioni[nuovo];
     0 => azioni["SPA"];
 }
-<<< "azione per K e spazio", azioni[nuovo], azioni["SPA"] >>>;
+<<< "action for K and space", azioni[nuovo], azioni["SPA"] >>>;

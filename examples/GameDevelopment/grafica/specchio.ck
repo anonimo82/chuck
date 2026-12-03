@@ -1,4 +1,4 @@
-// Rifletti la scena rispetto al piano dello specchio. Copia soltanto i pixel che ricadono nell'area riflettente.
+// Reflect the scene across the mirror plane. Copy only the pixels that fall inside the reflective area.
 
 @import "../supporto/Tela.ck";
 Tela tela;

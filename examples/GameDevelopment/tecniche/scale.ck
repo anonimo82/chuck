@@ -1,9 +1,9 @@
-// Mappa la posizione orizzontale sulla quota del gradino e ammetti il passo se il dislivello rientra nell'altezza massima.
+// Map horizontal position to step height. Allow the move if the height difference is within the step limit.
 
 [0.0,0.2,0.4,0.6,1.4] @=> float quota[];
 0 => int x;
 while (x+1 < quota.size() && quota[x+1]-quota[x] <= 0.25) {
     x++;
-    <<< "passo",x,quota[x] >>>;
+    <<< "step",x,quota[x] >>>;
 }
-<<< "gradino troppo alto a",x+1 >>>;
+<<< "step too high at",x+1 >>>;

@@ -1,4 +1,4 @@
-// Usa strati distinti per nuvole, pioggia e neve. Il vento inclina le gocce e sposta i fiocchi più lentamente.
+// Use separate layers for clouds, rain, and snow. Wind tilts raindrops and moves snowflakes more slowly.
 
 @import "../supporto/Tela.ck";
 Tela tela;

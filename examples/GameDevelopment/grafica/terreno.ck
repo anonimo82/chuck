@@ -1,4 +1,4 @@
-// Somma onde di frequenza diversa per ottenere una mappa di altezze. Proietta righe distanti e usa il livello per colorare la cresta.
+// Combine waves at different frequencies to build a height map. Project rows at increasing distances and shade the ridges by elevation.
 
 @import "../supporto/Tela.ck";
 Tela tela;

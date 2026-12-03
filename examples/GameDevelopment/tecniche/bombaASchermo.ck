@@ -1,4 +1,4 @@
-// Applica il danno a ciascun nemico che interseca la finestra. Per un boss sottrai una quota invece di eliminare l'intera vita.
+// Damage every enemy that overlaps the viewport. For a boss, subtract a fixed amount of health.
 
 [-2,3,9,13] @=> int posizioni[];
 [30,30,200,40] @=> int vita[];
@@ -7,5 +7,5 @@ for (0 => int i; i < vita.size(); i++) {
         if (i == 2) Math.max(0, vita[i]-70) $ int => vita[i];
         else 0 => vita[i];
     }
-    <<< "nemico e vita", i, vita[i] >>>;
+    <<< "enemy and health", i, vita[i] >>>;
 }
