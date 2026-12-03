@@ -1246,6 +1246,146 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | BLD-08.01 | [inspectModelMeshVertices.ck](BLD-08/inspectModelMeshVertices.ck) |
 | BLD-08.02 | [exportModelMeshEdges.ck](BLD-08/exportModelMeshEdges.ck) |
 | BLD-08.03 | [readModelMeshFaceIndices.ck](BLD-08/readModelMeshFaceIndices.ck) |
+| BLD-08.04 | [exportModelTriangleTopology.ck](BLD-08/exportModelTriangleTopology.ck) |
+| BLD-08.05 | [createModelQuadFace.ck](BLD-08/createModelQuadFace.ck) |
+| BLD-08.06 | [createModelNgonFace.ck](BLD-08/createModelNgonFace.ck) |
+
+## BLD-09
+
+| Capability | Example |
+| --- | --- |
+| BLD-09.01 | [extrudeModelMeshFace.ck](BLD-09/extrudeModelMeshFace.ck) |
+| BLD-09.02 | [insetModelMeshFace.ck](BLD-09/insetModelMeshFace.ck) |
+| BLD-09.03 | [duplicateModelSelectedFaces.ck](BLD-09/duplicateModelSelectedFaces.ck) |
+| BLD-09.04 | [connectModelFaceVertices.ck](BLD-09/connectModelFaceVertices.ck) |
+| BLD-09.05 | [bridgeModelBoundaryLoops.ck](BLD-09/bridgeModelBoundaryLoops.ck) |
+| BLD-09.06 | [fillModelBoundaryFace.ck](BLD-09/fillModelBoundaryFace.ck) |
+
+## BLD-10
+
+| Capability | Example |
+| --- | --- |
+| BLD-10.01 | [subdivideModelMeshTriangles.ck](BLD-10/subdivideModelMeshTriangles.ck) |
+| BLD-10.02 | [smoothModelCatmullClarkSubdivision.ck](BLD-10/smoothModelCatmullClarkSubdivision.ck) |
+| BLD-10.03 | [triangulateModelConcavePolygon.ck](BLD-10/triangulateModelConcavePolygon.ck) |
+| BLD-10.04 | [quadrangulateModelFace.ck](BLD-10/quadrangulateModelFace.ck) |
+
+## BLD-11
+
+| Capability | Example |
+| --- | --- |
+| BLD-11.01 | [dissolveModelInteriorEdge.ck](BLD-11/dissolveModelInteriorEdge.ck) |
+| BLD-11.02 | [mergeModelVertexIntoTarget.ck](BLD-11/mergeModelVertexIntoTarget.ck) |
+| BLD-11.03 | [weldModelDuplicateVertices.ck](BLD-11/weldModelDuplicateVertices.ck) |
+| BLD-11.04 | [simplifyModelPlanarFaces.ck](BLD-11/simplifyModelPlanarFaces.ck) |
+| BLD-11.05 | [projectModelRetopologyGuide.ck](BLD-11/projectModelRetopologyGuide.ck) |
+
+## BLD-12
+
+| Capability | Example |
+| --- | --- |
+| BLD-12.01 | [bisectModelMeshWithPlane.ck](BLD-12/bisectModelMeshWithPlane.ck) |
+| BLD-12.02 | [intersectModelMeshWithCutter.ck](BLD-12/intersectModelMeshWithCutter.ck) |
+| BLD-12.03 | [sectionModelMeshAtPlane.ck](BLD-12/sectionModelMeshAtPlane.ck) |
+| BLD-12.04 | [cutModelMeshWithGeometry.ck](BLD-12/cutModelMeshWithGeometry.ck) |
+
+## BLD-13
+
+| Capability | Example |
+| --- | --- |
+| BLD-13.01 | [bevelModelInteriorEdge.ck](BLD-13/bevelModelInteriorEdge.ck) |
+| BLD-13.02 | [setModelEdgeBevelRadius.ck](BLD-13/setModelEdgeBevelRadius.ck) |
+| BLD-13.03 | [setModelEdgeBevelSegments.ck](BLD-13/setModelEdgeBevelSegments.ck) |
+| BLD-13.04 | [shapeModelEdgeBevelProfile.ck](BLD-13/shapeModelEdgeBevelProfile.ck) |
+
+## BLD-14
+
+| Capability | Example |
+| --- | --- |
+| BLD-14.01 | [uniteModelSolids.ck](BLD-14/uniteModelSolids.ck) |
+| BLD-14.02 | [intersectModelSolids.ck](BLD-14/intersectModelSolids.ck) |
+| BLD-14.03 | [subtractModelSolids.ck](BLD-14/subtractModelSolids.ck) |
+| BLD-14.04 | [combineMultipleModelSolids.ck](BLD-14/combineMultipleModelSolids.ck) |
+| BLD-14.05 | [xorModelSolids.ck](BLD-14/xorModelSolids.ck) |
+
+## BLD-15
+
+| Capability | Example |
+| --- | --- |
+| BLD-15.01 | [sampleModelBezierCurve.ck](BLD-15/sampleModelBezierCurve.ck) |
+| BLD-15.02 | [sampleModelNurbsCurve.ck](BLD-15/sampleModelNurbsCurve.ck) |
+| BLD-15.03 | [sampleModelPolylineByDistance.ck](BLD-15/sampleModelPolylineByDistance.ck) |
+| BLD-15.04 | [extrudeModelClosedCurve.ck](BLD-15/extrudeModelClosedCurve.ck) |
+| BLD-15.05 | [buildModelFromConcaveProfile.ck](BLD-15/buildModelFromConcaveProfile.ck) |
+| BLD-15.06 | [roundModelPolylineCorner.ck](BLD-15/roundModelPolylineCorner.ck) |
+
+## BLD-16
+
+| Capability | Example |
+| --- | --- |
+| BLD-16.01 | [sampleModelNurbsSurface.ck](BLD-16/sampleModelNurbsSurface.ck) |
+| BLD-16.02 | [loftModelProfileSections.ck](BLD-16/loftModelProfileSections.ck) |
+| BLD-16.03 | [revolveModelProfile.ck](BLD-16/revolveModelProfile.ck) |
+| BLD-16.04 | [sampleParametricModelSurface.ck](BLD-16/sampleParametricModelSurface.ck) |
+
+## BLD-17
+
+| Capability | Example |
+| --- | --- |
+| BLD-17.01 | [extractModelImplicitSurface.ck](BLD-17/extractModelImplicitSurface.ck) |
+| BLD-17.02 | [setModelIsosurfaceThreshold.ck](BLD-17/setModelIsosurfaceThreshold.ck) |
+| BLD-17.03 | [fuseModelImplicitFields.ck](BLD-17/fuseModelImplicitFields.ck) |
+
+## BLD-18
+
+| Capability | Example |
+| --- | --- |
+| BLD-18.01 | [extrudeModelGlyphContours.ck](BLD-18/extrudeModelGlyphContours.ck) |
+| BLD-18.02 | [bevelModelTextContours.ck](BLD-18/bevelModelTextContours.ck) |
+| BLD-18.03 | [convertModelTextToCurves.ck](BLD-18/convertModelTextToCurves.ck) |
+| BLD-18.04 | [triangulateModelTextContours.ck](BLD-18/triangulateModelTextContours.ck) |
+
+## BLD-19
+
+| Capability | Example |
+| --- | --- |
+| BLD-19.01 | [arrayModelMeshWithStep.ck](BLD-19/arrayModelMeshWithStep.ck) |
+| BLD-19.02 | [mirrorModelMeshAcrossPlane.ck](BLD-19/mirrorModelMeshAcrossPlane.ck) |
+| BLD-19.03 | [screwModelProfile.ck](BLD-19/screwModelProfile.ck) |
+| BLD-19.04 | [solidifyModelSurface.ck](BLD-19/solidifyModelSurface.ck) |
+| BLD-19.05 | [skinModelBranchGraph.ck](BLD-19/skinModelBranchGraph.ck) |
+| BLD-19.06 | [buildModelWireframeVolume.ck](BLD-19/buildModelWireframeVolume.ck) |
+| BLD-19.07 | [revealModelFacesInStages.ck](BLD-19/revealModelFacesInStages.ck) |
+
+## BLD-20
+
+| Capability | Example |
+| --- | --- |
+| BLD-20.01 | [bendModelMeshAxially.ck](BLD-20/bendModelMeshAxially.ck) |
+| BLD-20.02 | [twistModelMeshAxially.ck](BLD-20/twistModelMeshAxially.ck) |
+| BLD-20.03 | [taperModelMeshAxially.ck](BLD-20/taperModelMeshAxially.ck) |
+| BLD-20.04 | [stretchModelMeshAxially.ck](BLD-20/stretchModelMeshAxially.ck) |
+| BLD-20.05 | [deformModelMeshWithLattice.ck](BLD-20/deformModelMeshWithLattice.ck) |
+| BLD-20.06 | [displaceModelVerticesWithOffsets.ck](BLD-20/displaceModelVerticesWithOffsets.ck) |
+| BLD-20.07 | [castModelMeshTowardSphere.ck](BLD-20/castModelMeshTowardSphere.ck) |
+| BLD-20.08 | [warpModelMeshWithLocalFalloff.ck](BLD-20/warpModelMeshWithLocalFalloff.ck) |
+| BLD-20.09 | [applySinusoidalWaveToModel.ck](BLD-20/applySinusoidalWaveToModel.ck) |
+
+## BLD-21
+
+| Capability | Example |
+| --- | --- |
+| BLD-21.01 | [remeshModelWithVoxelSampling.ck](BLD-21/remeshModelWithVoxelSampling.ck) |
+| BLD-21.02 | [decimateModelByVertexClusters.ck](BLD-21/decimateModelByVertexClusters.ck) |
+| BLD-21.03 | [weldModelSnapshotVertices.ck](BLD-21/weldModelSnapshotVertices.ck) |
+| BLD-21.04 | [splitModelMeshHardEdges.ck](BLD-21/splitModelMeshHardEdges.ck) |
+| BLD-21.05 | [switchModelSubdivisionResolution.ck](BLD-21/switchModelSubdivisionResolution.ck) |
+
+## BLD-22
+
+| Capability | Example |
+| --- | --- |
+| BLD-22.01 | [computeModelWeightedVertexNormals.ck](BLD-22/computeModelWeightedVertexNormals.ck) |
 
 ## GIM-01
 
