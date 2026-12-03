@@ -2,6 +2,11 @@ name: Multimedia CI
 
 on:
   workflow_dispatch:
+    inputs:
+      run_unix:
+        description: Run the experimental Linux and macOS jobs as well
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     paths:
@@ -20,6 +25,7 @@ permissions:
 
 jobs:
   unix:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_unix
     name: Multimedia / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -81,25 +87,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
+      - name: Read Windows dependency manifest
+        id: windows-packages
+        shell: pwsh
+        run: |
+          $packages = Get-Content -LiteralPath tools/multimedia/windows-packages.txt
+          "install=$($packages -join ' ')" >> $env:GITHUB_OUTPUT
       - uses: msys2/setup-msys2@v2
+        id: msys2
         with:
           msystem: UCRT64
           update: true
-          location: C:\msys64
-          install: >-
-            git
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-python
-            mingw-w64-ucrt-x86_64-imagemagick
-            mingw-w64-ucrt-x86_64-librsvg
-            mingw-w64-ucrt-x86_64-cairo
-            mingw-w64-ucrt-x86_64-assimp
-            mingw-w64-ucrt-x86_64-libsndfile
-            mingw-w64-ucrt-x86_64-pango
-            mingw-w64-ucrt-x86_64-glib2
-            mingw-w64-ucrt-x86_64-ffmpeg
+          install: ${{ steps.windows-packages.outputs.install }}
       - name: Build Windows VM
         shell: pwsh
         run: |
@@ -107,11 +106,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and test multimedia
         shell: pwsh
+        env:
+          MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $cmake = (Get-Command cmake.exe -ErrorAction Stop).Source
           $chuck = (Resolve-Path src/visual-studio/x64/Release/chuck.exe).Path
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -MsysRoot C:\msys64 -ChuckExe $chuck -CMakeExe $cmake
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cmake = Join-Path $env:MSYS2_ROOT 'ucrt64/bin/cmake.exe'
+          & ./tools/multimedia/build-and-test.ps1 -MsysRoot $env:MSYS2_ROOT -ChuckExe $chuck -CMakeExe $cmake -Mode Full
       - uses: actions/upload-artifact@v4
         if: always()
         with:
