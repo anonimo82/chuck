@@ -1,6 +1,6 @@
 # The Great Project examples
 
-Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The collection covers the MusicXML, page layout and publication, file exchange, capture, and video, and effect-chain phases, plus audio and MIDI session examples.
+Examples are grouped by canonical capability family. Each script demonstrates one capability and lists its ID in the first comment. The index covers all 1,867 applicable capabilities in canonical registry revision 427 across 402 families.
 
 Build the optional multimedia chugins using the [multimedia build guide](../../tools/multimedia/README.md). Run examples from the repository root with the installed chugin directory on the auto-load path. The Windows build uses the following path.
 
@@ -11,6 +11,12 @@ Capture examples use synthetic inputs and can run without physical audio, video 
     chuck --silent --chugin-path-auto-load:build/multimedia-windows/install/chugins examples/TheGreatProject/AUD-60/roundTripWav.ck:build/example.wav
 
 Image file examples use the installed ImageMagick coders. The Windows build script reports the coder directory under ImageMagick coders. In a separate shell, set MAGICK_CODER_MODULE_PATH to that directory, set MAGICK_HOME to the MSYS2 UCRT64 directory, and include its bin directory on PATH.
+
+## Validation
+
+The examples were verified in batches on Windows with ChucK 1.5.5.9 and local chugins. The final model batch passed 46 headless checks and 11 GPU checks. Headless checks exercise model data, animation and BVH file exchange. The GPU checks read back synthetic render passes and validate a Cryptomatte EXR. These checks cover the sampled inputs and outputs used by the examples. They are separate from the multimedia regression suite.
+
+BLD-41 and BLD-42 require a GPU and a ChuGL build with the render-pass and texture-readback APIs used by the scripts. Run them with ChuGL rendering enabled by omitting `--silent`.
 
 ## ARD-01
 
@@ -1521,6 +1527,118 @@ Image file examples use the installed ImageMagick coders. The Windows build scri
 | BLD-38.01 | [configureModelPerspectiveCamera.ck](BLD-38/configureModelPerspectiveCamera.ck) |
 | BLD-38.02 | [configureModelOrthographicCamera.ck](BLD-38/configureModelOrthographicCamera.ck) |
 | BLD-38.03 | [composeModelCubeCameraPanorama.ck](BLD-38/composeModelCubeCameraPanorama.ck) |
+| BLD-38.04 | [blurModelViewByDepthOfField.ck](BLD-38/blurModelViewByDepthOfField.ck) |
+| BLD-38.05 | [compareModelCameraFocalLengths.ck](BLD-38/compareModelCameraFocalLengths.ck) |
+| BLD-38.06 | [setModelCameraClipPlanes.ck](BLD-38/setModelCameraClipPlanes.ck) |
+
+## BLD-41
+
+| Capability | Example |
+| --- | --- |
+| BLD-41.01 | [readModelLinearViewDepth.ck](BLD-41/readModelLinearViewDepth.ck) |
+| BLD-41.02 | [readModelWorldNormalPass.ck](BLD-41/readModelWorldNormalPass.ck) |
+| BLD-41.03 | [readModelRigidMotionVectors.ck](BLD-41/readModelRigidMotionVectors.ck) |
+| BLD-41.04 | [readModelObjectIdPass.ck](BLD-41/readModelObjectIdPass.ck) |
+| BLD-41.05 | [readModelEmissiveLightComponent.ck](BLD-41/readModelEmissiveLightComponent.ck) |
+| BLD-41.06 | [exportModelObjectCryptomatte.ck](BLD-41/exportModelObjectCryptomatte.ck) |
+| BLD-41.07 | [readModelAovWithMaterialOverride.ck](BLD-41/readModelAovWithMaterialOverride.ck) |
+
+## BLD-42
+
+| Capability | Example |
+| --- | --- |
+| BLD-42.01 | [bakeModelUvLightmap.ck](BLD-42/bakeModelUvLightmap.ck) |
+| BLD-42.02 | [bakeModelWorldNormalAtlas.ck](BLD-42/bakeModelWorldNormalAtlas.ck) |
+| BLD-42.03 | [bakeModelTextureAtlas.ck](BLD-42/bakeModelTextureAtlas.ck) |
+| BLD-42.05 | [renderModelQuantizedDiffuseLight.ck](BLD-42/renderModelQuantizedDiffuseLight.ck) |
+
+## BLD-43
+
+| Capability | Example |
+| --- | --- |
+| BLD-43.01 | [insertModelTranslationKeyframe.ck](BLD-43/insertModelTranslationKeyframe.ck) |
+| BLD-43.02 | [removeModelTranslationKeyframe.ck](BLD-43/removeModelTranslationKeyframe.ck) |
+| BLD-43.03 | [duplicateModelTranslationKeyframe.ck](BLD-43/duplicateModelTranslationKeyframe.ck) |
+| BLD-43.04 | [interpolateModelTranslationKeys.ck](BLD-43/interpolateModelTranslationKeys.ck) |
+
+## BLD-44
+
+| Capability | Example |
+| --- | --- |
+| BLD-44.01 | [editModelCurveBezierTangents.ck](BLD-44/editModelCurveBezierTangents.ck) |
+| BLD-44.02 | [compareModelCurveInterpolationModes.ck](BLD-44/compareModelCurveInterpolationModes.ck) |
+| BLD-44.03 | [extrapolateModelChannelWithSlope.ck](BLD-44/extrapolateModelChannelWithSlope.ck) |
+| BLD-44.04 | [cycleModelAnimationCurve.ck](BLD-44/cycleModelAnimationCurve.ck) |
+| BLD-44.05 | [sampleModelAnimationNoise.ck](BLD-44/sampleModelAnimationNoise.ck) |
+| BLD-44.06 | [modifyModelAnimationCurve.ck](BLD-44/modifyModelAnimationCurve.ck) |
+
+## BLD-45
+
+| Capability | Example |
+| --- | --- |
+| BLD-45.01 | [driveModelTranslationFromCurve.ck](BLD-45/driveModelTranslationFromCurve.ck) |
+| BLD-45.02 | [evaluateModelDriverExpression.ck](BLD-45/evaluateModelDriverExpression.ck) |
+| BLD-45.03 | [controlModelTransformWithVariables.ck](BLD-45/controlModelTransformWithVariables.ck) |
+| BLD-45.04 | [driveModelWithProceduralControl.ck](BLD-45/driveModelWithProceduralControl.ck) |
+
+## BLD-46
+
+| Capability | Example |
+| --- | --- |
+| BLD-46.01 | [createModelBoneAnimationClip.ck](BLD-46/createModelBoneAnimationClip.ck) |
+| BLD-46.02 | [storeModelAnimationInLibrary.ck](BLD-46/storeModelAnimationInLibrary.ck) |
+| BLD-46.03 | [reuseModelAnimationClipIndependently.ck](BLD-46/reuseModelAnimationClipIndependently.ck) |
+| BLD-46.04 | [importModelBvhMotion.ck](BLD-46/importModelBvhMotion.ck) |
+| BLD-46.05 | [exportModelBvhMotion.ck](BLD-46/exportModelBvhMotion.ck) |
+
+## BLD-47
+
+| Capability | Example |
+| --- | --- |
+| BLD-47.01 | [overlapModelAnimationClips.ck](BLD-47/overlapModelAnimationClips.ck) |
+| BLD-47.02 | [blendModelSkeletalClips.ck](BLD-47/blendModelSkeletalClips.ck) |
+| BLD-47.03 | [loopModelSkeletalClip.ck](BLD-47/loopModelSkeletalClip.ck) |
+| BLD-47.04 | [concatenateModelAnimationClips.ck](BLD-47/concatenateModelAnimationClips.ck) |
+
+## BLD-48
+
+| Capability | Example |
+| --- | --- |
+| BLD-48.01 | [createGeneratedModelBones.ck](BLD-48/createGeneratedModelBones.ck) |
+| BLD-48.02 | [parentModelSkeletonBones.ck](BLD-48/parentModelSkeletonBones.ck) |
+| BLD-48.03 | [poseGeneratedModelSkeleton.ck](BLD-48/poseGeneratedModelSkeleton.ck) |
+| BLD-48.04 | [associateModelMeshVerticesWithBones.ck](BLD-48/associateModelMeshVerticesWithBones.ck) |
+
+## BLD-49
+
+| Capability | Example |
+| --- | --- |
+| BLD-49.01 | [evaluateModelForwardKinematics.ck](BLD-49/evaluateModelForwardKinematics.ck) |
+| BLD-49.02 | [solveModelSpatialInverseKinematics.ck](BLD-49/solveModelSpatialInverseKinematics.ck) |
+| BLD-49.03 | [solveModelPlanarTwoLinkChain.ck](BLD-49/solveModelPlanarTwoLinkChain.ck) |
+| BLD-49.04 | [limitModelIkJointAngles.ck](BLD-49/limitModelIkJointAngles.ck) |
+
+## BLD-50
+
+| Capability | Example |
+| --- | --- |
+| BLD-50.01 | [constrainModelLocalPosition.ck](BLD-50/constrainModelLocalPosition.ck) |
+| BLD-50.02 | [constrainModelLocalRotation.ck](BLD-50/constrainModelLocalRotation.ck) |
+| BLD-50.03 | [constrainModelLocalScale.ck](BLD-50/constrainModelLocalScale.ck) |
+| BLD-50.04 | [orientModelObjectTowardTarget.ck](BLD-50/orientModelObjectTowardTarget.ck) |
+| BLD-50.05 | [constrainModelDistanceToTarget.ck](BLD-50/constrainModelDistanceToTarget.ck) |
+| BLD-50.06 | [makeModelObjectFollowTarget.ck](BLD-50/makeModelObjectFollowTarget.ck) |
+| BLD-50.07 | [constrainModelPositionToCurve.ck](BLD-50/constrainModelPositionToCurve.ck) |
+
+## BLD-51
+
+| Capability | Example |
+| --- | --- |
+| BLD-51.01 | [morphModelMeshTowardShape.ck](BLD-51/morphModelMeshTowardShape.ck) |
+| BLD-51.02 | [blendModelRelativeShapeKeys.ck](BLD-51/blendModelRelativeShapeKeys.ck) |
+| BLD-51.03 | [interpolateModelAbsoluteShapeKeys.ck](BLD-51/interpolateModelAbsoluteShapeKeys.ck) |
+| BLD-51.04 | [shapeModelFacialExpression.ck](BLD-51/shapeModelFacialExpression.ck) |
+| BLD-51.05 | [correctModelShapeBeforeSkinning.ck](BLD-51/correctModelShapeBeforeSkinning.ck) |
 
 ## GIM-01
 
