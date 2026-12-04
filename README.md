@@ -1,5 +1,8 @@
 # The Great Project — ChucK Multimedia Extensions
 
+**The entire repository was created by ChatGPT, and I take no credit for it.**\
+**The YouTube videos will be available starting at midnight (00:00) on December 5, 2026.**
+
 **A programmable multimedia framework built on ChucK.**
 
 The Great Project extends the [ChucK strongly-timed programming language](https://chuck.stanford.edu/) beyond its traditional focus on music and sound, bringing graphics, animation, 3D models, audio, MIDI, video and text into a common programmable environment.
