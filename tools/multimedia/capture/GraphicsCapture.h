@@ -9,6 +9,7 @@
 #include <windows.h>
 #endif
 #if defined(__APPLE__)
+#include <OpenGL/OpenGL.h>
 #include <OpenGL/gl.h>
 #else
 #include <GL/gl.h>
@@ -33,6 +34,9 @@ inline bool graphicsSupported() {
 }
 inline bool graphicsCurrent() {
 #if defined(MEDIA_CAPTURE_OPENGL)
+#if defined(__APPLE__)
+    if(CGLGetCurrentContext()==nullptr) return false;
+#endif
     return glGetString(GL_VERSION)!=nullptr;
 #else
     return false;

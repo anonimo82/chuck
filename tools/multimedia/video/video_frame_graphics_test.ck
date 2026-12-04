@@ -51,7 +51,8 @@ verify(VideoFrameGraphics.noise(result,8,8,42) &&
        result.pixelAt(3,3,3)==255,"seeded video noise");
 verify(VideoFrameGraphics.counter(50,25,10,0)=="12" &&
        VideoFrameGraphics.counter(50,25,10,1)=="8" &&
-       VideoFrameGraphics.counter(500,25,10,1)=="0","counter and countdown");
+       VideoFrameGraphics.counter(500,25,10,1)=="0" &&
+       VideoFrameGraphics.counter(1,1,Math.INT_MAX,0)=="","counter and countdown");
 
 VectorImage title;
 verify(title.create(64,32) && title.addRect(0,0,64,32,0x114422,1.0) &&

@@ -20,14 +20,14 @@ struct Frame {
     }
 };
 enum class Source { none=0, camera=1, screen=2 };
-enum class Backend { none=0, windows=1, linux=2, macos=3 };
+enum class Backend { none=0, windows=1, linux_os=2, macos=3 };
 inline Backend platform() {
 #if defined(_WIN32)
     return Backend::windows;
 #elif defined(__APPLE__)
     return Backend::macos;
 #elif defined(__linux__)
-    return Backend::linux;
+    return Backend::linux_os;
 #else
     return Backend::none;
 #endif
