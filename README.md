@@ -1,149 +1,275 @@
-# ChucK [![macOS - build & unit tests](https://github.com/ccrma/chuck/actions/workflows/macos-build-unit-tests.yml/badge.svg)](https://github.com/ccrma/chuck/actions/workflows/macos-build-unit-tests.yml) [![Linux - build & unit tests](https://github.com/ccrma/chuck/actions/workflows/linux-build-unit-tests.yml/badge.svg)](https://github.com/ccrma/chuck/actions/workflows/linux-build-unit-tests.yml) [![Windows - build & unit tests](https://github.com/ccrma/chuck/actions/workflows/win-build-unit-tests.yml/badge.svg)](https://github.com/ccrma/chuck/actions/workflows/win-build-unit-tests.yml)
+# The Great Project — ChucK Multimedia Extensions
 
-YouTube Playlist with feature demo: https://youtube.com/playlist?list=PLDuZBvzC4uRs&si=SqgNKlgE9TTvm8EU
+**A programmable multimedia framework built on ChucK.**
 
-## Strongly-timed Music Programming Language  
-**[ChucK](https://chuck.stanford.edu/)** is a programming language for real-time sound synthesis and music creation. It is open-source and freely available on macOS, Windows, and Linux. ChucK presents a unique time-based, concurrent programming model that is precise and expressive (we call this _strongly-timed_), with dynamic control rates and the ability to add and modify code on-the-fly. In addition, ChucK supports MIDI, OpenSoundControl, HID devices, and multi-channel audio. It's fun and easy to learn, and offers composers, researchers, and performers a powerful programming tool for building and experimenting with complex audio synthesis/analysis programs, and real-time interactive music.
+The Great Project extends the [ChucK strongly-timed programming language](https://chuck.stanford.edu/) beyond its traditional focus on music and sound, bringing graphics, animation, 3D models, audio, MIDI, video and text into a common programmable environment.
 
-Welcome to ChucK!
+This repository is an independently developed fork of [the official ChucK repository](https://github.com/ccrma/chuck). It retains the original language, virtual machine and synthesis engine, while introducing optional multimedia extensions through native Chugins (ChucK plugins) and reusable ChucK classes.
 
-## Installing ChucK
-To download and install ChucK, visit the **[official ChucK release page](https://chuck.stanford.edu/release/)**.
+The goal is to make multimedia creation, editing, analysis, conversion and automation accessible directly from code, combining procedural workflows with ChucK's precise timing and concurrent programming model.
 
-For more information, including documentation, examples, research publications, and community resources, visit the **[ChucK homepage](https://chuck.stanford.edu/)** or its **[Princeton mirror](https://chuck.cs.princeton.edu/)**.
+## Video demonstrations
 
-### Homebrew
-```
-brew install chuck
-```
+**[Watch the multimedia feature demonstrations on YouTube](https://youtube.com/playlist?list=PLDuZBvzC4uRs&si=SqgNKlgE9TTvm8EU)**
 
-## Building ChucK
-To build the latest ChucK from source, clone the `chuck` repo from GitHub:
-```
-git clone https://github.com/ccrma/chuck.git
-```
+A dedicated YouTube playlist is available with visual demonstrations of the project's features and examples of their output. Explore the videos to see the multimedia capabilities in action and discover how programmable media workflows can be created with ChucK.
 
-### macOS
-navigate to the `chuck/src` directory, and run `make`:
-```
-cd chuck/src
-make mac
-```
-OR to build a universal binary (intel + apple silicon):
-```
-make mac-ub
-```
+## Project vision
 
-This should build a `chuck` executable in `chuck/src`.
+Rather than introducing a collection of separate graphical applications, The Great Project aims to provide scriptable, composable multimedia building blocks. Media objects can be created, manipulated, combined and automated programmatically, without requiring an interactive editor for each operation.
 
-### Linux
-Dependencies: gcc, g++, make, bison, flex, libsndfile, ALSA (for linux-alsa builds), PulseAudio (for linux-pulse builds), JACK (for linux-jack builds)
+Potential applications include:
 
-To set up a build environment for **chuck** on Debian or Ubuntu:
-```
-sudo apt install build-essential bison flex libsndfile1-dev \
-  libasound2-dev libpulse-dev libjack-jackd2-dev
-```
-For other Linux distributions, the setup should be similar although the package install tools and package names may be slightly different. (_NOTE: setups that do not need JACK or PulseAudio can omit either or both of these packages. ALSA is needed for MIDI support on Linux._)
+- Generative art and procedural graphics.
+- Algorithmic animation and audiovisual compositions.
+- Programmatic image, audio and video editing.
+- Procedural 3D modeling and scene manipulation.
+- Algorithmic composition, MIDI sequencing and symbolic music processing.
+- Automated document layout and text rendering.
+- Multimedia conversion pipelines and creative coding tools.
+- Interactive installations, live coding, research and education.
 
-To build **chuck** (with all supported drivers: ALSA, PulseAudio, JACK), navigate to the `chuck/src` directory and run `make`:
-```
-cd chuck/src
-make linux-all
-```
+## Multimedia scope
 
-FYI `make linux-all` is equivalent in outcome to combining individual drivers:
-```
-make linux-alsa linux-pulse linux-jack
-```
+The framework is organized around seven media types and eight functional processes.
 
-To build **chuck** for a subset of ALSA, PulseAudio, or JACK, run `make` with the desired driver(s). For example, to build for ALSA and PulseAudio only:
-```
-make linux-alsa linux-pulse
-```
+| Media type | Representative capabilities |
+| --- | --- |
+| Raster graphics | Pixel buffers, procedural images, layers, masks, selections, filters, color processing and compositing. |
+| Vector graphics | SVG, geometric primitives, paths, transformations, compositions, animation and rasterization. |
+| 3D graphics | Model import/export, mesh creation and editing, scene hierarchies, materials and animation. |
+| Waveform audio | Sample buffers, waveform generation, editing, mixing, effects, dynamics and signal analysis. |
+| MIDI | MIDI file I/O, event editing, sequencing and audio/MIDI timeline workflows. |
+| Video | Decoding, encoding, frame processing, trimming, concatenation, transitions, capture and audiovisual synchronization. |
+| Text | Unicode text, styles, document layout, pagination, linked frames, rendering and interchange. |
 
-Or, to build for ALSA only:
-```
-make linux-alsa
-```
+The eight functional processes are:
 
-This process should build a `chuck` executable in `chuck/src`.
+| Process | Purpose |
+| --- | --- |
+| Synthesis | Generate media procedurally. |
+| Manipulation | Edit and transform existing media. |
+| Input | Read and import media from supported sources. |
+| Output | Save, export or reproduce media. |
+| Capture | Acquire media from supported live sources and devices. |
+| Conversion | Transform media between formats or media types. |
+| Transport | Exchange multimedia data through supported transport mechanisms. |
+| Automation | Drive media parameters and workflows programmatically over time. |
 
-### Windows
-To build chuck using Visual Studio (2019 or later recommended), navigate to `chuck\src\visual-studio`, open `chuck.sln`, and build.
+These categories describe the architectural scope, not a claim that every possible combination is implemented or supported. Consult the module documentation for exact capabilities and restrictions.
 
-### Web
-To compile ChucK to WebAssembly (WASM):
+## Native multimedia modules
 
-* install the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html) (and activate the SDK version, as instructed in the link)
-* before building, enable Emscripten paths and environment variables (e.g., from the `emsdk` directory):
-```
-source ./emsdk_env.sh
-```
-* navigate to the `chuck/src/` directory, and run `make web`:
-```
-cd chuck/src
-make web
-```
-This should create `webchuck.wasm` and `webchuck.js` in the `chuck/src/host-web/webchuck/js` directory. (Also see: [WebChucK](https://github.com/ccrma/webchuck))
+The optional unified CMake build includes the following Chugins. Follow the links for API documentation and examples.
 
+| Module | Purpose |
+| --- | --- |
+| [RasterIO](tools/multimedia/raster/README.md) | Raster image creation, processing, compositing and file I/O. |
+| [VectorIO](tools/multimedia/vector/README.md) | Vector graphics, SVG, paths, compositions and animation. |
+| [ModelIO](tools/multimedia/model/README.md) | 3D models, meshes, scene data and model interchange. |
+| [AudioIO](tools/multimedia/audio/README.md) | Waveform audio buffers, processing and file I/O. |
+| [MidiFileIO](tools/multimedia/midi/README.md) | MIDI sequences, file I/O and multimedia timeline adapters. |
+| [VideoIO](tools/multimedia/video/README.md) | Video processing, encoding, decoding and audiovisual workflows. |
+| [TextIO](tools/multimedia/text/README.md) | Procedural text, typography, layout and rendering. |
+| [SubtitleIO](tools/multimedia/subtitle/README.md) | Subtitle tracks and SRT/WebVTT interchange. |
+| [KeyframeIO](tools/multimedia/keyframe/README.md) | Keyframes, interpolation and parameter automation. |
+| [MediaTransport](tools/multimedia/transport/README.md) | Multimedia packet framing and supported data transport. |
+| [MediaGeometry](tools/multimedia/geometry/README.md) | Shared geometric operations, transformations, guides and grids. |
+| [MediaAnalysis](tools/multimedia/analysis/README.md) | Shared numerical analysis, statistics and color utilities. |
+| [MusicXMLIO](tools/multimedia/music/README.md) | MusicXML and compressed MusicXML interchange, with symbolic score classes. |
+| [SQLiteIO](tools/multimedia/sqlite/README.md) | Optional SQLite database access. |
 
-## Contributing to ChucK
-Here are the source repositories maintained by the ChucK Team. _Developers wanted!_
+The modules complement the existing ChucK audio engine and [ChuGL](https://github.com/ccrma/chugl) graphics ecosystem. Supported bridges and media buffers enable interoperability without requiring every workflow to use temporary files.
 
-[**chuck**](https://github.com/ccrma/chuck) | core language, virtual machine, and synthesis engine
+## Examples
 
-[**chugl**](https://github.com/ccrma/chugl) | chuck graphics (now part of the core language)
+### Process a raster image
 
-[**chugins**](https://github.com/ccrma/chugins) | extend chuck with plugins! a great place to start contributing
+```chuck
+@import "RasterIO";
 
-[**smuck**](https://github.com/ccrma/smuck) | symbolic music in in chuck
-
-[**webchuck**](https://github.com/ccrma/webchuck) | chuck running in web browsers (works on desktops and phones!)
-
-[**webchuck IDE**](https://github.com/ccrma/webchuck-ide) | a browser-based IDE for chuck
-
-[**miniAudicle**](https://github.com/ccrma/miniAudicle) | an IDE for chuck on desktop
-
-[**chump**](https://github.com/ccrma/chump) | chuck package manager
-
-[**chunity**](https://github.com/ccrma/chunity) | ChucK in Unity
-
-[**chunreal**](https://github.com/ccrma/chunreal) | ChucK in Unreal Engine
-
-
-## Integrating ChucK as Component in Other C++ Hosts
-It is possible to incorporate ChucK **core** (compiler, virtual machine, synthesis engine) as a component/library within other c++ software **hosts**. This can be useful for adding ChucK functionalities to your software systems or to create new plugins. FYI the various tools listed in the previous section all incorporate ChucK in this core/host model: including command-line, miniAudicle, Unity, Unreal Engine, WebAssembly; additionally ChucK has been integrated with openFrameworks, iOS/Android apps, embedded systems, and in hybrid language systems, e.g., [FaucK](https://ccrma.stanford.edu/~rmichon/fauck/) (FAUST + ChucK), [ChucKDesigner](https://github.com/DBraun/ChucKDesigner) (ChucK in TouchDesigner), [chuck~](https://github.com/shakfu/pd-chuck/) (ChucK in Pure Data), [chuck~](https://github.com/shakfu/chuck-max) (ChucK in Max/MSP).
-
-To show how this integration can be done, we have created a series of examples in C++ to show how to integrate ChucK into any C++ host. The simplest of these examples, [example-1-minimal.cpp](https://github.com/ccrma/chuck/blob/main/src/host-examples/example-1-minimal.cpp), creates a minimal ChucK host in C++ in about 20 lines of code. The subsequent examples show adding real-time audio, C++/ChucK communication using ChucK globals, and ChucK shred control from C++, respectively. These host examples can be found in the [src/host-examples/](https://github.com/ccrma/chuck/tree/main/src/host-examples) folder of this repository. For more advanced usage, checkout the various tools in the ChucK ecosystem as listed above in the previous section. To get started building these host examples:
-```
-cd src/host-examples
-make
-```
-### Building ChucK Core in "Vanilla" Mode
-It is also possible to build _only_ ChucK **core** (compiler, virtual machine, and synthesis engine), without a host and without any platform-specific real-time audio I/O. This can be a helpful starting point for integrating ChucK core into existing host systems that already have audio I/O. To build ChucK core in "vanilla" mode:
-```
-cd src/core
-make vanilla
+RasterImage image;
+if(image.load("input.png")) {
+    0.5 => image.opacity;
+    1.2 => image.red;
+    <<< image.save("output.png") >>>;
+}
 ```
 
-## License
-ChucK source code is dual-licensed under the [MIT License](https://github.com/ccrma/chuck/blob/main/LICENSE.MIT) and the [GNU General Public License 2.0](https://github.com/ccrma/chuck/blob/main/LICENSE.GPL) (or any later version).
-You can choose either license if you use this work.
+### Transform and render vector graphics
 
-## ChucK History
-ChucK was created in the early 2000s at Princeton University by [Ge Wang](https://ccrma.stanford.edu/~ge/) and [Perry R. Cook](https://www.cs.princeton.edu/~prc/), while Ge was a Ph.D. student advised by Perry in the Computer Science Department. The first version of ChucK was released under a GPL license in 2003. Many researchers, teachers, and artists have contributed to ChucK's evolution over the years. [Spencer Salazar](https://ccrma.stanford.edu/~spencer/) created [miniAudicle](https://github.com/ccrma/miniAudicle), a GUI-based integrated development environment for ChucK in 2004 (this IDE, in addition to the command line version of ChucK, remains largely how ChucK is distributed and used today). The [Princeton Laptop Orchestra](https://plork.princeton.edu/) (PLOrk), founded by [Dan Trueman](https://manyarrowsmusic.com/) and Perry Cook in 2005, began using ChucK for teaching as well as instrument and sound design. In 2006, [Rebecca Fiebrink](https://researchers.arts.ac.uk/1594-rebecca-fiebrink) and Ge Wang created ChucK's audio analysis framework, expressed through unit analyzers--the analysis counterpart to unit generators. Ge join the faculty at Stanford University's CCRMA in 2007, and ChucK research and development became distributed, with developers at Princeton, Stanford, and elsewhere. The [Stanford Laptop Orchestra](https://slork.stanford.edu/) (SLOrk) was founded in 2008 at CCRMA, where ChucK continued to be a tool for instrument design and teaching. In that same year, the mobile music startup Smule was co-founded, which used ChucK on the iPhone (codenamed "ChiP") as a real-time audio engine for its early apps: [Ocarina](https://artful.design/ocarina/), Sonic Lighter, Zephyr, and Leaf Trombone: World Stage. Meanwhile, ChucK continued to find its way into computer music curricula, including at Stanford, Princeton, CalArts. In 2015, the book [_Programming for Musicians and Digital Artists: Creating music with ChucK_](https://www.amazon.com/Programming-Musicians-Digital-Artists-Creating/dp/1617291706/) was published, authored by Ajay Kapur, Perry Cook, Spencer Salazar, and Ge Wang. Around the same time, Kadenze introduced the online course [Introduction to Real-Time Audio Programming in ChucK](https://www.kadenze.com/courses/introduction-to-programming-for-musicians-and-digital-artists/info). Romain Michon and Ge Wang integrated FAUST and ChucK to create [FaucK](https://ccrma.stanford.edu/~rmichon/fauck/). In 2017, Jack Atherton created [Chunity](https://chuck.stanford.edu/chunity/), which enables one to program ChucK inside the Unity game development framework. In 2018, Ge wrote about ChucK in [_Artful Design: Technology in Search of the Sublime_](https://artful.design/), a photocomic book about the importance of cultural awareness in the shaping of technology. ChucK now runs natively in web browsers ([WebChucK](https://chuck.stanford.edu/webchuck/)) and can be programmed directly in the [WebChucK IDE](https://chuck.stanford.edu/ide/).
+```chuck
+@import "VectorIO";
 
-ChucK has been extensively documented in published articles and books ([see list](https://ccrma.stanford.edu/~ge/publish/)). For an overview, check out:
+VectorImage image;
+if(image.load("input.svg")) {
+    1.5 => image.scaleX;
+    1.5 => image.scaleY;
+    30.0 => image.rotation;
+    <<< image.render("output.png", 1280, 720) >>>;
+}
+```
 
-“[ChucK: A Strongly-Timed Music Programming Language](https://artful.design/stuff/samples/chuck.pdf)“ comic book excerpt from [_Artful Design: Technology in Search of the Sublime_](https://artful.design/)
+### Automate a parameter using keyframes
 
-Wang, G., P. R., Cook, and S. Salazar. 2015. "[ChucK: A Strongly Timed Computer Music Language](https://ccrma.stanford.edu/~ge/publish/files/2015-cmj-chuck.pdf)" _Computer Music Journal_ 39:4. doi:10.1162/COMJ_a_00324
+```chuck
+@import "KeyframeIO";
 
-## ChucK Media
-Non-source code documents (papers, logos, soundbites, comics) have been migrated to the [chuck-media](https://github.com/ccrma/chuck-media) repository.
+KeyframeCurve curve;
+curve.add(0.0, 0.0, "linear");
+curve.add(2.0, 1.0, "smooth");
 
-## ChucK Community
-Join us! [ChucK Community Discord](https://discord.gg/ENr3nurrx8) | [ChucK-users Mailing list](https://lists.cs.princeton.edu/mailman/listinfo/chuck-users)
+now => time start;
+repeat(120) {
+    <<< curve.valueAt((now - start) / second) >>>;
+    (second / 60) => now;
+}
+```
 
-_Happy ChucKing!_
+Examples require the relevant Chugins to be built, installed and discoverable by a compatible ChucK executable. Use fresh output filenames for the file-writing examples.
+
+## Getting started
+
+Clone this fork rather than the upstream repository to obtain the multimedia extensions:
+
+```sh
+git clone https://github.com/anonimo82/chuck.git
+cd chuck
+```
+
+A compatible ChucK host is required. Official ChucK distributions are available from the [release page](https://chuck.stanford.edu/release/). Installing official ChucK alone does not install this fork's multimedia Chugins.
+
+### Windows x64
+
+Windows with MSYS2 UCRT64 is the primary local validation environment. The repository provides PowerShell scripts for dependency setup, compilation, installation and smoke testing.
+
+Review the scripts before running them from the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/multimedia/setup-windows.ps1
+powershell -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -Mode Full
+```
+
+If the ChucK executable is not discovered automatically, specify it explicitly:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -Mode Full -ChuckExe "C:\Program Files\ChucK\chuck.exe"
+```
+
+The build script configures CMake and Ninja, builds the modules, stages runtime libraries, probes the Chugins and executes the selected tests.
+
+Installed Chugins are placed under `build/multimedia-windows/install/chugins`. Run a compatible ChucK executable with `--chugin-path` pointing to that directory, for example:
+
+```powershell
+chuck --chugin-path:build/multimedia-windows/install/chugins example.ck
+```
+
+Ensure the required runtime DLLs are discoverable and use matching architectures and compatible Chugin APIs.
+
+### Linux and macOS
+
+The repository also provides a unified CMake build for native multimedia modules on Linux and macOS. Install the required development libraries and obtain a checkout of [midifile](https://github.com/craigsapp/midifile).
+
+```sh
+cmake -S tools/multimedia -B build/multimedia \
+  -DMIDIFILE_SOURCE_DIR=/absolute/path/to/midifile
+cmake --build build/multimedia
+cmake --install build/multimedia --prefix build/multimedia-install
+```
+
+The installed modules are located in the `chugins` subdirectory of the installation prefix. Linux and macOS build support should not be confused with equivalent runtime validation on those platforms.
+
+### Dependencies
+
+The unified multimedia build uses C++17, CMake 3.20 or newer, pkg-config and several established open-source libraries, including ImageMagick (MagickWand), librsvg, Cairo, Assimp, libsndfile, PangoCairo, GLib, FFmpeg, libpng, libjpeg, libwebp, zlib, libxml2, MiniZip and midifile.
+
+Optional features depend on additional libraries or platform backends, including SQLite and Manifold. Python 3 and the FFmpeg command-line executable are used by the smoke tests.
+
+See the [multimedia build documentation](tools/multimedia/README.md) for detailed requirements.
+
+### Offline conversion utility
+
+A separate Python utility provides offline format conversion using installed external command-line backends. It does not require the native Chugins.
+
+```sh
+python tools/multimedia/mediaio.py input.jpg output.png
+python tools/multimedia/mediaio.py input.mp3 output.wav
+python tools/multimedia/mediaio.py input.svg output.png
+```
+
+Backend executables and supported codecs must be available locally.
+
+## Development and validation
+
+This project is under active development. Validation is performed locally using the versioned test manifests and Python smoke-test runner.
+
+```powershell
+# Validate the current development cycle
+powershell -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -Mode Local
+
+# Run the complete registered smoke-test selection
+powershell -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -Mode Full
+```
+
+The runner reports expected checks, passed and failed checks, missing or unreported checks, completed suites and overall status. Test counts evolve with the repository; smoke-test results are not exhaustive guarantees of format compatibility, security, performance or portability.
+
+Many multimedia operations are synchronous and may allocate memory, perform file I/O or block. ChucK's strongly-timed execution model does not make these operations hard-real-time safe. Keep blocking operations away from timing-critical audio processing.
+
+Actual file-format, codec, capture and exporter support depends on the platform and installed libraries. Format conversions may lose information; refer to the module-specific documentation. Use trusted media inputs.
+
+## Repository structure
+
+```text
+chuck/
+├── src/                  # ChucK core and host implementations
+├── examples/             # ChucK examples
+└── tools/
+    └── multimedia/
+        ├── raster/       # Raster graphics
+        ├── vector/       # Vector graphics
+        ├── model/        # 3D models
+        ├── audio/        # Waveform audio
+        ├── midi/         # MIDI and timeline workflows
+        ├── video/        # Video and audiovisual processing
+        ├── text/         # Text and document processing
+        ├── subtitle/     # Subtitle processing
+        ├── music/        # Symbolic music and MusicXML
+        ├── capture/      # Capture support
+        ├── transport/    # Multimedia transport
+        ├── geometry/     # Shared geometry
+        ├── analysis/     # Shared analysis
+        ├── keyframe/     # Automation and interpolation
+        └── sqlite/       # Optional database access
+```
+
+## Documentation and resources
+
+- [Multimedia documentation and build instructions](tools/multimedia/README.md)
+- [Multimedia roadmap and development history](tools/multimedia/ROADMAP.md)
+- [Portability notes](tools/multimedia/PORTABILITY.md)
+- [Windows validation history](tools/multimedia/WINDOWS-TEST.md)
+- [Original ChucK website and documentation](https://chuck.stanford.edu/)
+- [Original ChucK installation notes](INSTALL) and [quickstart](QUICKSTART)
+- [YouTube feature demonstrations](https://youtube.com/playlist?list=PLDuZBvzC4uRs&si=SqgNKlgE9TTvm8EU)
+
+## Contributing
+
+Bug reports, reproducible examples and pull requests concerning the multimedia extensions can be submitted through this fork's [issues](https://github.com/anonimo82/chuck/issues) and [pull requests](https://github.com/anonimo82/chuck/pulls).
+
+When reporting a problem, include the repository revision, operating system, ChucK version, relevant dependency versions, a minimal reproducer and any available test output. New functionality should include appropriate documentation and regression tests.
+
+For upstream language development and the broader ChucK ecosystem, see [ccrma/chuck](https://github.com/ccrma/chuck), [Chugins](https://github.com/ccrma/chugins), [ChuGL](https://github.com/ccrma/chugl) and [WebChucK](https://github.com/ccrma/webchuck).
+
+## License and acknowledgments
+
+The original ChucK source code is dual-licensed under the [MIT License](LICENSE.MIT) and the [GNU General Public License](LICENSE.GPL), version 2 or later. Consult the applicable source notices and third-party library licenses when using or redistributing the multimedia extensions.
+
+ChucK was originally created by Ge Wang and Perry R. Cook at Princeton University and has been developed by a worldwide community of researchers, artists and programmers. This independent fork builds on their work and the contributions of the ChucK and ChuGL communities.
+
+See [AUTHORS](AUTHORS), [DEVELOPERS](DEVELOPERS) and [THANKS](THANKS) for upstream credits. The multimedia modules also rely on the work of the maintainers and contributors of their open-source dependencies.
+
+---
+
+**Create with code. Explore multimedia through time.**
+
+[Watch the demonstrations on YouTube](https://youtube.com/playlist?list=PLDuZBvzC4uRs&si=SqgNKlgE9TTvm8EU)
