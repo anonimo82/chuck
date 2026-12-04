@@ -65,6 +65,10 @@ jobs:
           set -euo pipefail
           export CHUCK_EXE="$GITHUB_WORKSPACE/src/chuck"
           export CHUGIN_DIR="$RUNNER_TEMP/multimedia-install/chugins"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            # Use Cairo's FreeType backend for the SVG outline assertions.
+            export PANGOCAIRO_BACKEND=fc
+          fi
           {
             "$CHUCK_EXE" --version
             python3 tools/multimedia/raster/test_raster.py
