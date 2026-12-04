@@ -11,19 +11,20 @@
 // Coverage only, with no files written:
 // chuck --silent examples/TheGreatProject/showreel.ck:plan
 //
-// Render and record one 1280x720 H.264/AAC MP4:
-// chuck --silent --caution-to-the-wind examples/TheGreatProject/showreel.ck
+// Render a 1280x720 H.264/AAC MP4 for GIM, GLX, BLD, KDN, SCR or AUDIO:
+// chuck --silent --caution-to-the-wind examples/TheGreatProject/showreel.ck:GIM
 //
 // --caution-to-the-wind enables Std.system() for the local ChucK and FFmpeg
 // subprocesses. Run only from a trusted checkout. All shell arguments are
 // constructed from constants and the checked-in table below.
-// To resume a stopped run, append :resume:RUN_ID using the printed numeric ID.
-// A new build/tgp-showreel-*/showreel.mp4 is created per run. It contains
+// To resume a stopped run, append :RUN_ID after the group name.
+// Each run writes build/tgp-series-GROUP-RUN_ID/GROUP.mp4. It contains
 // 60 frames at 24 fps per family (2.5 seconds) and one synthesized music track.
 // Source clips and audio examples are never mapped to the finished audio track.
-// The child scripts produce a measurement or an artifact. Frames, images and
-// audio waveforms are previewed when available; other scenes show the
-// measured result or artifact name alongside the operation and API.
+// Instrumented examples capture intermediate states: image edits, sampled
+// vector and video timelines, skinning, pages, waveforms and MIDI notes.
+// File-based examples are executed unchanged. When intermediate media is
+// unavailable the scene shows a labeled workflow illustration.
 
 // ID followed by up to three recipes (script, arguments, title, API).
 // $ denotes the generated fixture directory and % the scene output prefix.
@@ -56,8 +57,8 @@
     "GLX-26|GLX-26/exportVectorMovie.ck|%result.mkv|Export Vector Movie|VideoTimelineExport",
     "GLX-27|GLX-27/checkVectorExportCompatibility.ck||Check Vector Export Compatibility|VectorIO",
     "GLX-29|GLX-29/generateVectorShapesProgrammatically.ck||Create and position shapes from computed values|VectorIO|GLX-29/processVectorDocumentsInBatch.ck||Apply a resizing operation to several independent documents|VectorIO|GLX-29/useVectorPixelsInRasterPipeline.ck||Extend vector output by passing pixels to raster processing|VectorIO / RasterIO",
-    "GIM-01|GIM-01/clearRasterCanvas.ck||Release the current image buffer|RasterIO|GIM-01/readRasterCanvasDimensions.ck||Query the dimensions in pixels|RasterIO|GIM-01/createRasterCanvas.ck||Create a transparent raster canvas|RasterIO",
-    "GIM-02|GIM-02/renameRasterLayer.ck||Set and retrieve a layer name|RasterIO|GIM-02/lockRasterLayer.ck||Protect a raster layer against edits|RasterIO|GIM-02/addRasterLayer.ck||Add an independent image buffer to a layer stack|RasterIO",
+    "GIM-01|GIM-01/resizeRasterCanvas.ck||Expand a canvas while moving its pixels|RasterIO|GIM-01/clearRasterCanvas.ck||Release the current image buffer|RasterIO|GIM-01/readRasterCanvasDimensions.ck||Query the dimensions in pixels|RasterIO",
+    "GIM-02|GIM-02/flattenRasterLayerStack.ck||Flatten visible layers into one raster layer|RasterIO|GIM-02/renameRasterLayer.ck||Set and retrieve a layer name|RasterIO|GIM-02/lockRasterLayer.ck||Protect a raster layer against edits|RasterIO",
     "GIM-03|GIM-03/blendRasterColor.ck||Composite two colors using color|RasterIO|GIM-03/blendRasterDarken.ck||Composite two colors using darken|RasterIO|GIM-03/blendRasterLighten.ck||Composite two colors using lighten|RasterIO",
     "GIM-04|GIM-04/readRasterChannelAtPixel.ck||Read a channel from one pixel|RasterIO|GIM-04/extractRasterChannel.ck||Extract a channel as an independent array|RasterIO|GIM-04/initializeRasterAlphaChannel.ck||Initialize raw alpha to fully opaque|RasterIO",
     "GIM-05|GIM-05/createRasterLayerMask.ck||Create a uniform layer mask|RasterIO|GIM-05/copyRasterAlphaToMask.ck||Initialize mask coverage from layer alpha|RasterIO|GIM-05/invertRasterLayerMask.ck||Invert mask coverage|RasterIO",
@@ -532,12 +533,18 @@ fun string shorten(string value, int width) {
 }
 
 fun string foldTitle(string title) {
-    if (title.length() <= 23) return title;
-    23 => int split;
-    while (split > 0 && title.charAt(split) != 32) split--;
-    if (!split) 23 => split;
-    return title.substring(0, split) + "\n"
-        + shorten(title.substring(split).trim(), 24);
+    "" => string wrapped;
+    for (0 => int line; line<5 && title.length(); line++) {
+        if (line) "\n" +=> wrapped;
+        if (line==4) return wrapped+shorten(title,19);
+        if (title.length()<=19) return wrapped+title;
+        19 => int split;
+        while (split>0 && title.charAt(split)!=32) split--;
+        if (!split) 19 => split;
+        title.substring(0,split) +=> wrapped;
+        title.substring(split).trim() => title;
+    }
+    return wrapped;
 }
 
 fun string drawText(string root, string name, int size, string color, string x, string y) {
@@ -551,7 +558,7 @@ fun string label(string id) {
     if (id.find("BLD") == 0) return "3D MODELING";
     if (id.find("SCR") == 0) return "TYPE & PUBLICATION";
     if (id.find("KDN") == 0) return "VIDEO";
-    if (id.find("ARD") == 0) return "TIMELINES & MIDI";
+    if (id.find("ARD") == 0) return "SAMPLES & MIDI NOTES";
     return "AUDIO SHOWN SILENTLY";
 }
 
@@ -585,71 +592,76 @@ fun int previewArtifact(string input, string target, string color, string dir) {
 }
 
 
-fun string chart(string result, string color) {
-    StringTokenizer words;
-    words.set(result);
-    float samples[0];
-    0.0 => float peak;
-    while (words.more() && samples.size() < 12) {
-        words.next() => string item;
-        if (!item.length()) continue;
-        item.charAt(0) => int first;
-        if (first == 45 && item.length() > 1) item.charAt(1) => first;
-        if (first < 48 || first > 57) continue;
-        Math.fabs(Std.atof(item)) => float value;
-        if (value > peak) value => peak;
-        samples << value;
-    }
-    "" => string filters;
-    for (0 => int i; i < samples.size(); i++) {
-        (peak > 0 ? (samples[i] / peak) : 0.0) => float normalized;
-        Math.round(200 * normalized) $ int + 6 => int height;
-        (",drawbox=x=" + (576 + 49*i) + ":y=" + (474-height)
-          + ":w=30:h=" + height + ":color=" + color + "@0.75:t=fill") +=> filters;
-    }
-    return filters;
-}
 
-fun void renderScene(string dir, string family, string title, string api, string evidence,
-                     string picture, int index, int total, string partPath) {
+fun void renderScene(string dir, string family, string title, string api,
+                     string picture, string script, string measurement, int index, int total, string partPath) {
     accent(family) => string color;
+    family.find("AUD-")==0 || family.find("ARD-")==0 => int audioGroup;
     writeText(dir + "/brand.txt", "CHUCK  /  THE GREAT PROJECT");
     writeText(dir + "/category.txt", label(family));
     writeText(dir + "/title.txt", foldTitle(title));
     writeText(dir + "/api.txt", shorten(api, 34));
-    writeText(dir + "/evidence.txt", shorten(evidence, 74));
+    writeText(dir + "/evidence.txt",
+        (picture.find(".ffconcat")>=0 || picture.find("-demo-")>=0) ? "CAPTURED PROCESS" :
+        (picture.length() ? "MEDIA PREVIEW" : (measurement.length() ? "MEASURED RESULT" : "WORKFLOW DIAGRAM")));
     writeText(dir + "/number.txt", family + "  /  " + (index + 1) + " OF " + total);
-    writeText(dir + "/motion.txt", ">");
-    "drawgrid=w=32:h=32:t=1:c=white@0.07,"
+    writeText(dir + "/motion.txt", audioGroup ? "|" : ">");
+    "[0:v]drawgrid=w=32:h=32:t=1:c=white@0.07,"
     + "drawbox=x=44:y=46:w=1192:h=628:color=0x10213B@0.93:t=fill,"
     + "drawbox=x=44:y=46:w=8:h=628:color=" + color + ":t=fill,"
     + "drawbox=x=542:y=148:w=650:h=404:color=0x0B1528:t=fill,"
     + "drawbox=x=542:y=148:w=650:h=404:color=" + color + "@0.45:t=2,"
     + "drawbox=x=76:y=630:w=1115:h=3:color=white@0.12:t=fill,"
     + "drawbox=x=76:y=630:w=" + ((1115 * (index + 1)) / total)
-    + ":h=3:color=" + color + ":t=fill"
-        => string graphics;
-    "[0:v]" + graphics => string base;
-    if (picture.length()) {
-        "[base];[1:v]scale=624:330:force_original_aspect_ratio=decrease,"
-        + "pad=624:330:(ow-iw)/2:(oh-ih)/2:color=0x0B1528,setsar=1[proof];"
-        + "[base][proof]overlay=x=555:y=164:eof_action=repeat" +=> base;
-    } else {
-        chart(evidence, color) +=> base;
-    }
-    base + ","
+    + ":h=3:color=" + color + ":t=fill,"
     + drawText(dir, "brand", 24, "0xD6E4FF", "76", "72") + ","
     + drawText(dir, "category", 24, color, "76", "157") + ","
-    + drawText(dir, "title", 40, "white", "76", "222") + ","
+    + drawText(dir, "title", 23, "white", "76", "222") + ":line_spacing=-14,"
     + drawText(dir, "api", 20, "0xB6C7E4", "76", "389") + ","
-    + drawText(dir, "evidence", 18, "0xDAE6FF", "559", "522") + ","
+    + drawText(dir, "evidence", 16, "0xDAE6FF", "559", "522") + ","
     + drawText(dir, "number", 19, "0xB6C7E4", "76", "587")
-    + ",trim=end_frame=1,loop=loop=59:size=1:start=0,setpts=N/(24*TB),"
-    + drawText(dir, "motion", 30, color, "'75+94*t'", "450")
-    + ",format=yuv420p[out]" => string filters;
+    + ",trim=end_frame=1,loop=loop=59:size=1:start=0,setpts=N/(24*TB)" => string base;
+    picture.find(".png")>=0 => int still;
+    if (picture.length()) {
+        (audioGroup && measurement.length() ? "304" : "330")=>string proofHeight;
+        "[plate];[1:v]fps=24,scale=624:"+proofHeight+":force_original_aspect_ratio=decrease,"
+        + "pad=624:"+proofHeight+":(ow-iw)/2:(oh-ih)/2:color=0x0B1528,setsar=1[proof];"
+        + "[plate][proof]overlay=x=555:y=164:eof_action=repeat" +=> base;
+        if (still && !audioGroup) ":enable='gte(t,1.15)'" +=> base;
+    }
+    if (audioGroup && picture.length()) {
+        if (measurement.length()) {
+            measurement.replace("\"", "");
+            writeText(dir+"/measurement.txt",shorten(measurement,66));
+            "," + drawText(dir,"measurement",18,"0xD6E4FF","559","478") +
+                ":enable='gte(t,1.25)'" +=> base;
+        }
+    } else if (!picture.length() || still) {
+        processSteps(script) @=> string steps[];
+        for (0=>int i;i<steps.size();i++) {
+            "stage"+i => string name;
+            writeText(dir+"/"+name+".txt",(i+1)+"  /  "+shorten(steps[i],48));
+            "," + drawText(dir,name,19,"0xD6E4FF","570",Std.itoa(195+i*59))
+                + ((still || measurement.length()) ? ":enable='between(t,"+(i*1.1/steps.size())+",1.14)'" :
+                           ":enable='gte(t,"+(i*2.5/steps.size())+")'") +=> base;
+            if (!still && i<steps.size()-1)
+                (",drawbox=x=570:y="+(230+i*59)+":w=565:h=1:color="+color+"@0.28:t=fill") +=> base;
+        }
+        if (measurement.length()) {
+            writeText(dir+"/measurement.txt",foldTitle(shorten(measurement,92)));
+            "," + drawText(dir,"measurement",24,color,"570","235") +
+                ":line_spacing=-10:enable='gte(t,1.15)'" +=> base;
+        }
+    }
+    if (!audioGroup)
+        "," + drawText(dir,"motion",30,color,"'75+94*t'","450") +=> base;
+    base + ",format=yuv420p[out]" => string filters;
     writeText(dir + "/scene.ffgraph", filters);
     "" => string overlayInput;
-    if (picture.length()) "-i " + picture + " " => overlayInput;
+    if (picture.length()) {
+        if (picture.find(".ffconcat")>=0) "-f concat -safe 1 " +=> overlayInput;
+        "-i " + picture + " " +=> overlayInput;
+    }
     run(ffmpeg + "-f lavfi -i color=c=0x080D1C:s=1280x720:r=24 "
         + overlayInput + "-filter_complex_threads 1 -filter_complex \"" + filters + "\" "
         + "-y -map \"[out]\" -an -frames:v " + framesPerScene
@@ -698,56 +710,224 @@ fun void composeMusic(string path, dur duration) {
 }
 
 
+
+fun int scopeChange(string line) {
+    0 => int quoted;
+    0 => int escaped;
+    0 => int change;
+    for (0 => int i; i < line.length(); i++) {
+        line.charAt(i) => int code;
+        if (escaped) { 0 => escaped; continue; }
+        if (quoted && code == 92) { 1 => escaped; continue; }
+        if (code == 34) { !quoted => quoted; continue; }
+        if (quoted) continue;
+        if (code == 47 && i+1 < line.length() && line.charAt(i+1) == 47) break;
+        if (code == 123) change++;
+        if (code == 125) change--;
+    }
+    return change;
+}
+
+fun int isIdentifier(string name) {
+    if (!name.length()) return 0;
+    for (0 => int i; i < name.length(); i++) {
+        name.charAt(i) => int c;
+        if (!((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 ||
+            (i > 0 && c >= 48 && c <= 57))) return 0;
+    }
+    return 1;
+}
+
 fun string visualCapture(string family, string script, string args, string prefix) {
-    // When the demonstration keeps its result in memory, capture the same
-    // object in a temporary copy. Explicit file-based recipes remain intact.
-    if (args.length() || family == "BLD-41" || family == "BLD-42") return "";
+    if ((args.length() && family.find("AUD-")!=0 && family.find("ARD-")!=0) ||
+        family == "BLD-41" || family == "BLD-42") return "";
     FileIO file;
     if (!file.open(exampleRoot + script, FileIO.READ)) return "";
-    "" => string source;
-    "" => string object;
-    "" => string kind;
+    "@import \"../../examples/TheGreatProject/ShowreelCapture.ck\";\n" => string source;
+    "ShowreelCapture showProcess;\n\"" + prefix + "\" => showProcess.prefix;\n" => string initialize;
+    string names[0];
+    string types[0];
+    0 => int depth;
+    0 => int pending;
+    0 => int states;
+    family.find("AUD-")==0 || family.find("ARD-")==0 => int isAudio;
+    ""=>string statement;
     while (file.more()) {
-        file.readLine().trim() => string line;
-        line + "\n" +=> source;
-        StringTokenizer tokens;
-        line.replace(",", " ");
-        tokens.set(line);
-        if (!tokens.more()) continue;
-        tokens.next() => string typeName;
-        if (typeName != "RasterImage" && typeName != "VectorImage" &&
-            typeName != "AudioBuffer") continue;
-        if (!tokens.more() || line.find("[") >= 0 || line.find("(") >= 0) continue;
-        while (tokens.more()) {
-            tokens.next() => string name;
-            name.replace(";", "");
-            name.replace(",", "");
-            if (name.length() == 0) continue;
-            if (!object.length() || name == "result" || name == "output" ||
-                name == "processed" || name == "thumbnail") {
-                name => object;
-                typeName => kind;
+        file.readLine() => string raw;
+        raw.trim() => string line;
+        if (!line.length() || line.find("//") == 0 || line.find("@import") == 0) {
+            raw + "\n" +=> source;
+            continue;
+        }
+        if (initialize.length()) {
+            initialize +=> source;
+            "" => initialize;
+        }
+        raw + "\n" +=> source;
+        if (!depth) {
+            StringTokenizer tokens;
+            line.substring(0) => string declaration;
+            declaration.replace(",", " ");
+            declaration.replace(";", "");
+            tokens.set(declaration);
+            if (tokens.more()) {
+                tokens.next() => string typeName;
+                if ((typeName == "RasterImage" || typeName == "RasterLayers" || typeName == "VectorImage" || typeName == "TextFolio" ||
+                     typeName == "TextDocument" || typeName == "VideoTimeline" || typeName == "Model3D" ||
+                     typeName == "MediaTimelineSession" || typeName == "AudioBuffer" || typeName == "AudioWaveProject" ||
+                     typeName == "MediaTimelineMixer" || typeName == "MediaAutomationLane" ||
+                     typeName == "KeyframeCurve" || typeName == "MidiSequence") &&
+                    line.find("(") < 0 && line.find("[") < 0 && line.find("=") < 0) {
+                    while (tokens.more()) {
+                        tokens.next() => string object;
+                        if (!isIdentifier(object)) break;
+                        object => string existing;
+                        if (names.size() < 12) { names << existing; types << typeName; }
+                    }
+                }
             }
+            if (line.find("check(") == 0) {
+                1 => pending;
+                ""=>statement;
+            }
+            if (!isAudio) for (0 => int i; i < names.size(); i++)
+                if (line.find(names[i]+".") == 0) 1 => pending;
+            if (isAudio && !pending && line.find("<<<")!=0 && line.charAt(line.length()-1)==59)
+                for (0=>int i;i<names.size();i++)
+                    if (line.find(names[i]+".")==0 || line.find("("+names[i]+",")>=0) {
+                        1=>pending;
+                        ""=>statement;
+                    }
+        }
+        if (pending) statement+" "+line=>statement;
+        scopeChange(line) +=> depth;
+        if (!depth && pending && line.charAt(line.length()-1) == 59 && names.size() && states<12 && family!="BLD-46") {
+            if (isAudio) {
+                line.rfind("\"")=>int endQuote;
+                -1=>int startQuote;
+                if (endQuote>0) line.substring(0,endQuote).rfind("\"")=>startQuote;
+                if (startQuote>=0)
+                    line.substring(startQuote,endQuote-startQuote+1)+" => showProcess.action;\n" +=> source;
+                else "\"Updated state\" => showProcess.action;\n" +=> source;
+            }
+            // Prefer a result object, then fall back to the earliest initialized input.
+            "showProcess.count => int showBefore" + states + ";\n" +=> source;
+            for (names.size()-1 => int j; j>=0 && !isAudio; j--) {
+                if (names[j] == "result" || names[j] == "output" || names[j] == "processed" ||
+                    types[j] == "MediaTimelineSession" || types[j] == "RasterLayers" || types[j] == "VideoTimeline")
+                    "if(showProcess.count == showBefore" + states + ") showProcess.frame(" + names[j] + ");\n" +=> source;
+            }
+            if (isAudio) for (names.size()-1=>int j;j>=0;j--)
+                if (statement.find(names[j]+".")>=0 || statement.find("("+names[j])>=0 ||
+                    statement.find(","+names[j]+")")>=0 ||
+                    (types[j]=="MediaTimelineSession" && statement.find("playlist.")>=0))
+                    "if(showProcess.count == showBefore" + states + ") showProcess.frame(" + names[j] + ");\n" +=> source;
+            for (0 => int j;j<names.size() && !isAudio;j++)
+                "if(showProcess.count == showBefore" + states + ") showProcess.frame(" + names[j] + ");\n" +=> source;
+            states++;
+            0 => pending;
+            "" => statement;
         }
     }
     file.close();
-    if (!object.length()) return "";
+    if (!names.size()) return "";
+    if (family=="BLD-46") "\nshowProcess.skeletal();\n" +=> source;
+    else for (0 => int i; i < names.size(); i++) {
+        if (types[i] == "Model3D" && family=="BLD-47")
+            "\nshowProcess.blendMotion(" + names[i] + ");\n" +=> source;
+        else if (types[i] == "Model3D" || types[i] == "VideoTimeline" ||
+                 (types[i] == "VectorImage" && (family=="GLX-16" || family=="GLX-17" ||
+                                               family=="GLX-18" || family=="GLX-19")))
+            "\nshowProcess.motion(" + names[i] + ");\n" +=> source;
+    }
     source.replace("@import \"../../../", "@import \"../../");
     source.replace("me.dir()", "\"" + exampleRoot + family + "/\"");
-    if (kind == "VectorImage") {
-        "\n" + object + ".save(\"" + prefix + "result.svg\");\n" +=> source;
-    } else if (kind == "AudioBuffer") {
-        "\n" + object + ".save(\"" + prefix + "result.wav\");\n" +=> source;
-    } else {
-        "\n" + object + ".save(\"" + prefix + "result.png\");\n" +=> source;
-    }
     prefix + "capture.ck" => string capture;
     writeText(capture, source);
     return capture;
 }
 
+fun string processSequence(string prefix, string dir) {
+    string filenames[0];
+    prefix.substring(dir.length()+1) => string stem;
+    for (0 => int i; i<60; i++) {
+        stem + "step-" + i + ".png" => string name;
+        if (!exists(dir+"/"+name)) break;
+        filenames << name;
+    }
+    if (filenames.size() < 2) return "";
+    "ffconcat version 1.0\n" => string list;
+    for (0=>int i;i<filenames.size();i++) {
+        "file '" + filenames[i] + "'\n"
+            + "duration " + (2.5/filenames.size()) + "\n" +=> list;
+    }
+    "file '" + filenames[filenames.size()-1] + "'\n" +=> list;
+    prefix + "process.ffconcat" => string path;
+    writeText(path,list);
+    return path;
+}
+
+fun string[] processSteps(string script) {
+    FileIO file;
+    string steps[0];
+    if (!file.open(exampleRoot+script,FileIO.READ)) return steps;
+    while (file.more()) {
+        file.readLine().trim() => string line;
+        if (line.find("//")==0 || line.find("<<<")>=0 || line.find("@import")==0) continue;
+        line.find("\");") => int last;
+        if(last < 0) continue;
+        last-1 => int first;
+        while (first >= 0 && line.charAt(first)!=34) first--;
+        if (first < 0 || last-first<5 || line.find("me.exit")>=0) continue;
+        line.substring(first+1,last-first-1) => string caption;
+        if (caption.find(":")>=0 || caption.find("\\")>=0) continue;
+        steps << caption;
+    }
+    file.close();
+    if (!steps.size()) {
+        steps << "Set up the input" << "Apply the ChucK operation" << "Check the change";
+    }
+    if (steps.size()>4) {
+        [steps[0],steps[steps.size()/3],steps[2*steps.size()/3],steps[steps.size()-1]] @=> steps;
+    }
+    return steps;
+}
+
 fun void renderFamily(string row, string dir, int index, int total, string partPath) {
     field(row, 0) => string family;
+    " AUD-13 AUD-15 AUD-18 AUD-19 AUD-21 AUD-22 AUD-23 AUD-40 AUD-42 AUD-43 AUD-44 AUD-55 AUD-56 AUD-57 AUD-58 AUD-59 AUD-64 ARD-09 ARD-10 ARD-11 ARD-12 ARD-13 ARD-14 ARD-15 ARD-16 ARD-17 ARD-18 ARD-19 ARD-20 ARD-37 ARD-39 ARD-40 ARD-42 ARD-43 " => string audioProofs;
+    if (audioProofs.find(" "+family+" ")>=0) {
+        dir + "/" + family + "-" + Std.rand2(10000000,99999999) + "-demo-" => string prefix;
+        dir + "/" + family + "-demo.log" => string logPath;
+        run("chuck --silent --chugin-path-user:" + nativePlugins + " --chugin-path-packages: "
+            + exampleRoot + "ShowreelAudio.ck:" + family.substring(0,3) + ":" + Std.atoi(family.substring(4))
+            + ":" + prefix + " > " + logPath + " 2>&1", "audio demonstration failed. See " + logPath);
+        readEvidence(logPath) @=> string report[];
+        require(!report[0].length() && exists(prefix+"result.mkv"),"audio demonstration incomplete. See " + logPath);
+        chout <= "Recording " <= family <= " with animated audio data" <= IO.newline();
+        renderScene(dir,family,field(row,3),field(row,4),prefix+"result.mkv",
+                    field(row,1),"",index,total,partPath);
+        return;
+    }
+    if (family.find("GIM-")==0 || family.find("GLX-")==0 || family.find("BLD-")==0 ||
+        family.find("KDN-")==0 || family.find("SCR-")==0) {
+        (family.find("GIM-")==0 ? "ShowreelRaster.ck" :
+            (family.find("GLX-")==0 ? "ShowreelVector.ck" :
+                (family.find("BLD-")==0 ? "ShowreelModel.ck" :
+                    (family.find("KDN-")==0 ? "ShowreelVideo.ck" : "ShowreelFolio.ck")))) => string producer;
+        dir + "/" + family + "-" + Std.rand2(10000000,99999999) + "-demo-" => string prefix;
+        dir + "/" + family + "-demo.log" => string logPath;
+        run("chuck --silent --chugin-path-user:" + nativePlugins + " --chugin-path-packages: "
+            + exampleRoot + producer + ":" + Std.atoi(family.substring(4)) + ":" + prefix
+            + " > " + logPath + " 2>&1", "visual demonstration failed. See " + logPath);
+        readEvidence(logPath) @=> string report[];
+        require(!report[0].length() && exists(prefix+"result.mkv"),
+                "visual demonstration incomplete. See " + logPath);
+        chout <= "Recording " <= family <= " with a production-scale canvas" <= IO.newline();
+        renderScene(dir,family,field(row,3),field(row,4),prefix+"result.mkv",
+                    field(row,1),"",index,total,partPath);
+        return;
+    }
     "" => string failedLog;
     for (1 => int slot; slot <= 9; 4 +=> slot) {
         field(row, slot) => string script;
@@ -766,16 +946,26 @@ fun void renderFamily(string row, string dir, int index, int total, string partP
         runner + exampleRoot + script => string command;
         if (args.length()) ":" + args +=> command;
         visualCapture(family, script, args, prefix) => string capture;
+        0 => int captured;
         if (capture.length()) {
-            Std.system(runner + capture + " > " + prefix + "capture.log 2>&1") => int captureStatus;
+            runner + capture => string captureCommand;
+            if (args.length()) ":"+args +=> captureCommand;
+            Std.system(captureCommand + " > " + prefix + "capture.log 2>&1") => int captureStatus;
             readEvidence(prefix + "capture.log") @=> string captureReport[];
-            if (!captureStatus && !captureReport[0].length() && findArtifact(prefix).length())
-                runner + capture => command;
+            if (!captureStatus && !captureReport[0].length() && (exists(prefix+"step-0.png") || captureReport[1].length()))
+                1 => captured;
+            if (!captured && args.length()) {
+                prefix + "retry-" => prefix;
+                field(row, slot + 1) => args;
+                args.replace("$", dir + "/");
+                args.replace("%", prefix);
+                runner + exampleRoot + script + ":" + args => command;
+            }
         }
         // A successful instrumented capture has already executed the example.
         0 => int status;
         string report[];
-        if (capture.length() && command == runner + capture) {
+        if (captured) {
             readEvidence(prefix + "capture.log") @=> report;
         } else {
             Std.system(command + " > " + logPath + " 2>&1") => status;
@@ -788,15 +978,24 @@ fun void renderFamily(string row, string dir, int index, int total, string partP
         }
         findArtifact(prefix) => string artifact;
         if (!report[1].length() && !artifact.length()) continue;
-        "" => string picture;
-        if (artifact.length() &&
+        processSequence(prefix,dir) => string picture;
+        if (!picture.length() && exists(prefix+"step-0.png")) prefix+"step-0.png"=>picture;
+        if (!picture.length() && artifact.length() &&
+            (artifact.find(".mkv")>=0 || artifact.find(".mp4")>=0 || artifact.find(".gif")>=0)) prefix+artifact => picture;
+        if (!picture.length() && artifact.length() &&
             previewArtifact(prefix + artifact, dir + "/preview.png", accent(family), dir))
             dir + "/preview.png" => picture;
-        report[1] => string evidence;
-        if (artifact.length() && !evidence.length()) "Generated " + artifact => evidence;
+        if ((family.find("AUD-")==0 || family.find("ARD-")==0) &&
+            (!picture.length() || " ARD-01 ARD-02 ARD-06 ARD-08 ARD-21 ARD-23 ARD-38 ARD-44 ARD-45 ARD-47 ARD-48 ARD-49 ARD-50 ARD-51 ARD-52 ARD-53 ARD-57 ARD-65 ".find(" "+family+" ")>=0)) {
+            writeText(prefix+"measured.txt",report[1]+"\n");
+            run(runner+exampleRoot+"ShowreelAudioEvidence.ck:"+family+":"+prefix+"measured.txt:"+prefix+"observed-"
+                + " > " + prefix + "observed.log 2>&1","could not visualize the measured result for "+family);
+            require(exists(prefix+"observed-result.mkv"),"missing visual result for "+family);
+            prefix+"observed-result.mkv"=>picture;
+        }
         chout <= "Recording " <= family <= " with " <= script <= IO.newline();
         renderScene(dir, family, field(row, slot + 2), field(row, slot + 3),
-                    evidence, picture, index, total, partPath);
+                    picture, script, report[1], index, total, partPath);
         return;
     }
     require(0, "could not demonstrate " + family + ". See " + failedLog);
@@ -814,19 +1013,28 @@ if (me.args() == 1 && me.arg(0) == "plan") {
         <= " seconds, one procedural music track" <= IO.newline();
     me.exit();
 }
-require(me.args() == 0 || (me.args() == 2 && me.arg(0) == "resume"), "use :plan or :resume:RUN_ID");
-require(families.size() == 389, "expected 389 families");
+require(me.args() == 1 || me.args() == 2, "use :GIM, :GLX, :BLD, :KDN, :SCR, :AUDIO or :plan");
+me.arg(0) => string group;
+require(group=="GIM" || group=="GLX" || group=="BLD" || group=="KDN" ||
+        group=="SCR" || group=="AUDIO", "unknown showreel group");
+string selected[0];
+for (0=>int i;i<families.size();i++) {
+    field(families[i],0) => string family;
+    if (family.find(group+"-")==0 || (group=="AUDIO" && (family.find("AUD-")==0 || family.find("ARD-")==0)))
+        selected << families[i];
+}
+require(selected.size()>0,"empty group");
 run("if not exist build mkdir build", "could not open the build directory");
 Std.rand2(10000000, 99999999) => int runId;
 if (me.args() == 2) {
     Std.atoi(me.arg(1)) => runId;
     require(runId >= 10000000 && runId <= 99999999 && Std.itoa(runId) == me.arg(1), "invalid run ID");
 }
-"build/tgp-showreel-" + runId => string directory;
-if (me.args() == 0) run("mkdir build\\tgp-showreel-" + runId, "could not create the run directory");
-chout <= "Showreel run ID: " <= runId <= IO.newline();
+"build/tgp-series-" + group + "-" + runId => string directory;
+if (me.args() == 1) run("mkdir build\\tgp-series-" + group + "-" + runId, "could not create the run directory");
+chout <= "Showreel " <= group <= " run ID: " <= runId <= IO.newline();
 if (!exists(directory + "/fixtures.ready")) {
-    run("copy /Y \"%WINDIR%\\Fonts\\segoeui.ttf\" \"" + "build\\tgp-showreel-" + runId + "\\font.ttf\" > nul",
+    run("copy /Y \"%WINDIR%\\Fonts\\segoeui.ttf\" \"build\\tgp-series-" + group + "-" + runId + "\\font.ttf\" > nul",
         "could not load the Windows Segoe UI font");
     generateFixtures(directory);
     writeText(directory + "/fixtures.ready", "ready\n");
@@ -834,20 +1042,20 @@ if (!exists(directory + "/fixtures.ready")) {
 FileIO list;
 require(list.open(directory + "/parts.ffconcat", FileIO.WRITE), "could not create the recording list");
 list <= "ffconcat version 1.0\n";
-for (0 => int i; i < families.size(); i++) {
+for (0 => int i; i < selected.size(); i++) {
     "part-" + i + ".mp4" => string partName;
     directory + "/" + partName => string partPath;
     if (!exists(partPath) || !exists(partPath + ".ready")) {
-        renderFamily(families[i], directory, i, families.size(), partPath);
-        writeText(partPath + ".ready", field(families[i], 0) + "\n");
+        renderFamily(selected[i],directory,i,selected.size(),partPath);
+        writeText(partPath + ".ready",field(selected[i],0)+"\n");
     }
     list <= "file '" <= partName <= "'\n";
 }
 list.close();
-composeMusic(directory + "/music.wav", families.size()*sceneDuration);
+composeMusic(directory+"/music.wav",selected.size()*sceneDuration);
 run(ffmpeg + "-y -f concat -safe 1 -i " + directory + "/parts.ffconcat -i " + directory + "/music.wav "
     + "-map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 160k "
-    + "-af afade=t=in:d=0.25,afade=t=out:st=" + (families.size()*2.5-1.0) + ":d=1 "
-    + "-movflags +faststart " + directory + "/showreel.mp4",
+    + "-af afade=t=in:d=0.25,afade=t=out:st=" + (selected.size()*2.5-1.0) + ":d=1 "
+    + "-movflags +faststart " + directory + "/" + group + ".mp4",
     "could not record the final MP4");
-chout <= "Recorded " <= directory <= "/showreel.mp4" <= IO.newline();
+chout <= "Recorded " <= directory <= "/" <= group <= ".mp4" <= IO.newline();
