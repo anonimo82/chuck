@@ -904,7 +904,7 @@ CK_DLL_MFUN(audio_buffer_waveform) {
         auto row=[&](double v){return static_cast<size_t>(std::llround((1-v)*0.5*(h-1)));};
         for(size_t x=0;x<static_cast<size_t>(w);++x) {
             size_t begin=x*uint64_t(p->frames())/w;
-            size_t end=std::max(begin+1,(x+1)*uint64_t(p->frames())/w);
+            size_t end=std::max<uint64_t>(begin+1,(x+1)*uint64_t(p->frames())/w);
             double lo=1,hi=-1;
             for(size_t i=begin;i<end;++i) {
                 double v=p->value(i,channel);
@@ -988,7 +988,7 @@ CK_DLL_MFUN(audio_buffer_waveform_heightmap) {
         std::vector<double> heights(2*w);
         for(size_t x=0;x<static_cast<size_t>(w);++x) {
             size_t begin=x*uint64_t(p->frames())/w;
-            size_t end=std::max(begin+1,(x+1)*uint64_t(p->frames())/w);
+            size_t end=std::max<uint64_t>(begin+1,(x+1)*uint64_t(p->frames())/w);
             double lo=1,hi=-1;
             for(size_t i=begin;i<end;++i) {
                 double v=p->value(i,channel);
@@ -1012,7 +1012,7 @@ CK_DLL_MFUN(audio_buffer_envelope) {
         std::vector<double> out(count*2);
         for(size_t x=0;x<static_cast<size_t>(count);++x) {
             size_t begin=x*uint64_t(p->frames())/count;
-            size_t end=std::max(begin+1,(x+1)*uint64_t(p->frames())/count);
+            size_t end=std::max<uint64_t>(begin+1,(x+1)*uint64_t(p->frames())/count);
             double lo=1,hi=-1;
             for(size_t i=begin;i<end;++i) {
                 double v=p->value(i,channel);
@@ -1087,7 +1087,7 @@ CK_DLL_MFUN(audio_buffer_waveform_range) {
         auto row=[&](double v){return static_cast<size_t>(std::llround((1-v)*0.5*(h-1)));};
         for(size_t x=0;x<static_cast<size_t>(w);++x) {
             size_t begin=x*uint64_t(count)/w;
-            size_t end=std::max(begin+1,(x+1)*uint64_t(count)/w);
+            size_t end=std::max<uint64_t>(begin+1,(x+1)*uint64_t(count)/w);
             double lo=1,hi=-1;
             for(size_t i=begin;i<end;++i) {
                 double v=p->value(static_cast<size_t>(first)+i,channel);

@@ -19208,7 +19208,23 @@ contourSolid.faces(0) => bevelFaces;
 check(!contourSolid.bevelContours(bevelXY,[4,4],3.0,1.1,3,0.5) &&
       !contourSolid.bevelContours(bevelXY,[4,4],3.0,0.5,0,0.5) &&
       contourSolid.faces(0)==bevelFaces);
-check(glyphMesh.bevelContours(contourXY,contourSizes,6.0,0.1,2,0.5) &&
+// Smoke-test vector-to-bevel integration with a deterministic outline.
+// The Sans glyph above can have different curvature on different runners.
+VectorImage bevelOutline;
+bevelOutline.create(64,64);
+bevelOutline.addPath("M 4 4 L 48 4 L 48 48 L 4 48 Z M 16 16 L 16 36 L 36 36 L 36 16 Z",0xffffff,1.0);
+float bevelOutlineXY[0];
+int bevelOutlineSizes[0];
+for (0 => int sub; sub < bevelOutline.pathSubpaths(0); sub++) {
+    float points[0];
+    bevelOutline.sampleClosedSubpath(0,sub,2,points) => int count;
+    if (count < 3) break;
+    points.size(2*count);
+    if (bevelOutline.sampleClosedSubpath(0,sub,2,points) != count) break;
+    bevelOutlineSizes << count;
+    for (auto coordinate : points) bevelOutlineXY << coordinate;
+}
+check(bevelOutlineSizes.size()==2 && glyphMesh.bevelContours(bevelOutlineXY,bevelOutlineSizes,6.0,0.1,2,0.5) &&
       3*glyphMesh.faces(0)==2*glyphMesh.edges(0) &&
       glyphMesh.meshVertices(0)-glyphMesh.edges(0)+glyphMesh.faces(0)==0);
 Model3D repeatSource, repeated, mirrored;

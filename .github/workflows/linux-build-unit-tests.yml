@@ -9,13 +9,15 @@ on:
 jobs:
   linux-build-unit-tests:
 
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
     - uses: actions/checkout@v2
 
     - name: Dependencies - Linux
-      run: sudo apt update && sudo apt install --fix-missing -y libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev pkg-config librsvg2-dev libcairo2-dev libassimp-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev ffmpeg
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake ninja-build pkg-config libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg libpng-dev libjpeg-dev libwebp-dev libxml2-dev libminizip-dev zlib1g-dev
 
     - name: Compile - Linux
       run: cd src/ && make -j linux-pulse
@@ -27,4 +29,12 @@ jobs:
       run: git clone --depth 1 https://github.com/craigsapp/midifile.git "$RUNNER_TEMP/midifile"
 
     - name: Build and test all multimedia Chugins
-      run: make -C tools/multimedia test MIDIFILE="$RUNNER_TEMP/midifile"
+      run: |
+        cmake -S tools/multimedia -B build/multimedia-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIDIFILE_SOURCE_DIR="$RUNNER_TEMP/midifile"
+        cmake --build build/multimedia-ci --parallel 2
+        cmake --install build/multimedia-ci --prefix "$RUNNER_TEMP/multimedia-install"
+        export CHUCK_EXE="$GITHUB_WORKSPACE/src/chuck"
+        export CHUGIN_DIR="$RUNNER_TEMP/multimedia-install/chugins"
+        python3 tools/multimedia/raster/test_raster.py
+        python3 tools/multimedia/audio/test_audio.py
+        python3 tools/multimedia/test_multimedia.py
