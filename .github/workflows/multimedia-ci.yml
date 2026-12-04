@@ -26,18 +26,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-26.04, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential bison flex cmake ninja-build pkg-config libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg
+          sudo apt-get install -y build-essential bison flex cmake ninja-build pkg-config libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg libpng-dev libjpeg-dev libwebp-dev libxml2-dev libminizip-dev zlib1g-dev
       - name: macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install cmake ninja pkg-config imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg
-      - name: Build VM and all eight chugins
+        run: |
+          brew install cmake ninja pkgconf imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg zlib libpng jpeg-turbo webp libxml2 minizip
+          for formula in libxml2 zlib jpeg-turbo; do
+            export PKG_CONFIG_PATH="$(brew --prefix "$formula")/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          done
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+      - name: Build VM and multimedia chugins
         shell: bash
         run: |
           set -euo pipefail
@@ -81,25 +86,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
+      - name: Read Windows dependency manifest
+        id: windows-packages
+        shell: pwsh
+        run: |
+          $packages = Get-Content -LiteralPath tools/multimedia/windows-packages.txt
+          "install=$($packages -join ' ')" >> $env:GITHUB_OUTPUT
       - uses: msys2/setup-msys2@v2
+        id: msys2
         with:
           msystem: UCRT64
           update: true
-          location: C:\msys64
-          install: >-
-            git
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-python
-            mingw-w64-ucrt-x86_64-imagemagick
-            mingw-w64-ucrt-x86_64-librsvg
-            mingw-w64-ucrt-x86_64-cairo
-            mingw-w64-ucrt-x86_64-assimp
-            mingw-w64-ucrt-x86_64-libsndfile
-            mingw-w64-ucrt-x86_64-pango
-            mingw-w64-ucrt-x86_64-glib2
-            mingw-w64-ucrt-x86_64-ffmpeg
+          install: ${{ steps.windows-packages.outputs.install }}
       - name: Build Windows VM
         shell: pwsh
         run: |
@@ -107,10 +105,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and test multimedia
         shell: pwsh
+        env:
+          MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $cmake = (Get-Command cmake.exe -ErrorAction Stop).Source
+          $cmake = Join-Path $env:MSYS2_ROOT 'ucrt64/bin/cmake.exe'
           $chuck = (Resolve-Path src/visual-studio/x64/Release/chuck.exe).Path
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -MsysRoot C:\msys64 -ChuckExe $chuck -CMakeExe $cmake
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -MsysRoot $env:MSYS2_ROOT -ChuckExe $chuck -CMakeExe $cmake -Mode Full
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: always()
