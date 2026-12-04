@@ -37,11 +37,12 @@ jobs:
       - name: macOS dependencies
         if: runner.os == 'macOS'
         run: |
-          brew install cmake ninja pkgconf imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg zlib libpng jpeg-turbo webp libxml2 minizip
-          for formula in libxml2 zlib jpeg-turbo; do
+          brew install cmake ninja pkgconf imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg-full zlib libpng jpeg-turbo webp libxml2 minizip
+          for formula in libxml2 zlib jpeg-turbo ffmpeg-full; do
             export PKG_CONFIG_PATH="$(brew --prefix "$formula")/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           done
           echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - name: Build VM and multimedia chugins
         shell: bash
         run: |
