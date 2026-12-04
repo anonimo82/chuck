@@ -2,11 +2,6 @@ name: Multimedia CI
 
 on:
   workflow_dispatch:
-    inputs:
-      run_unix:
-        description: Run the experimental Linux and macOS jobs as well
-        type: boolean
-        default: false
   pull_request:
     branches: [main]
     paths:
@@ -26,25 +21,30 @@ permissions:
 
 jobs:
   unix:
-    if: github.event_name == 'workflow_dispatch' && inputs.run_unix
     name: Multimedia / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-26.04, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential bison flex cmake ninja-build pkg-config libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg
+          sudo apt-get install -y build-essential bison flex cmake ninja-build pkg-config libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg libpng-dev libjpeg-dev libwebp-dev libxml2-dev libminizip-dev zlib1g-dev
       - name: macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install cmake ninja pkg-config imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg
-      - name: Build VM and all eight chugins
+        run: |
+          brew install cmake ninja pkgconf imagemagick librsvg cairo assimp libsndfile pango glib ffmpeg-full zlib libpng jpeg-turbo webp libxml2 minizip
+          for formula in libxml2 zlib jpeg-turbo ffmpeg-full; do
+            export PKG_CONFIG_PATH="$(brew --prefix "$formula")/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          done
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+      - name: Build VM and multimedia chugins
         shell: bash
         run: |
           set -euo pipefail
@@ -66,6 +66,10 @@ jobs:
           set -euo pipefail
           export CHUCK_EXE="$GITHUB_WORKSPACE/src/chuck"
           export CHUGIN_DIR="$RUNNER_TEMP/multimedia-install/chugins"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            # Use Cairo's FreeType backend for the SVG outline assertions.
+            export PANGOCAIRO_BACKEND=fc
+          fi
           {
             "$CHUCK_EXE" --version
             python3 tools/multimedia/raster/test_raster.py
@@ -110,9 +114,10 @@ jobs:
         env:
           MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $chuck = (Resolve-Path src/visual-studio/x64/Release/chuck.exe).Path
           $cmake = Join-Path $env:MSYS2_ROOT 'ucrt64/bin/cmake.exe'
-          & ./tools/multimedia/build-and-test.ps1 -MsysRoot $env:MSYS2_ROOT -ChuckExe $chuck -CMakeExe $cmake -Mode Full
+          $chuck = (Resolve-Path src/visual-studio/x64/Release/chuck.exe).Path
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -MsysRoot $env:MSYS2_ROOT -ChuckExe $chuck -CMakeExe $cmake -Mode Full
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package Windows x64 build
         shell: pwsh
         env:

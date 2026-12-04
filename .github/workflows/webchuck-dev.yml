@@ -1,6 +1,6 @@
-name: WebChucK IDE Development - Emscripten Build 
+name: WebChucK IDE Development - Emscripten Build
 
-on: 
+on:
   push:
     branches: [ main ]
   pull_request:
@@ -36,7 +36,12 @@ jobs:
           if-no-files-found: error
 
       - name: Copy files to server
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && env.HOST_WEBCHUCK != '' && env.HOST_USERNAME != '' && env.PRIVATEKEY_WEBCHUCK != '' && env.PATH_WEBCHUCK_DEV != ''
+        env:
+          HOST_WEBCHUCK: ${{ secrets.HOST_WEBCHUCK }}
+          HOST_USERNAME: ${{ secrets.HOST_USERNAME }}
+          PRIVATEKEY_WEBCHUCK: ${{ secrets.PRIVATEKEY_WEBCHUCK }}
+          PATH_WEBCHUCK_DEV: ${{ secrets.PATH_WEBCHUCK_DEV }}
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.HOST_WEBCHUCK }}
