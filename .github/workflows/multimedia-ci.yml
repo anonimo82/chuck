@@ -10,6 +10,7 @@ on:
       - '.github/workflows/multimedia-ci.yml'
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - 'tools/multimedia/**'
       - 'src/**'
@@ -117,6 +118,31 @@ jobs:
           $chuck = (Resolve-Path src/visual-studio/x64/Release/chuck.exe).Path
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/multimedia/build-and-test.ps1 -MsysRoot $env:MSYS2_ROOT -ChuckExe $chuck -CMakeExe $cmake -Mode Full
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package Windows x64 build
+        shell: pwsh
+        env:
+          MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $runtime = Join-Path $env:RUNNER_TEMP 'runtime-dependencies.txt'
+          @(
+            'Install the UCRT64 packages listed below with MSYS2 for ImageMagick coders and FFmpeg.'
+            'Use the UCRT64 shell or add ucrt64/bin to PATH. For ImageMagick, set MAGICK_HOME to the ucrt64 directory and MAGICK_CODER_MODULE_PATH to its ImageMagick modules coders directory.'
+            ''
+          ) + (Get-Content tools/multimedia/windows-packages.txt) | Set-Content -LiteralPath $runtime
+          Add-Content -LiteralPath $runtime -Value @('', 'MSYS2 package versions used for this build:')
+          & "$env:MSYS2_ROOT/usr/bin/pacman.exe" -Q | Add-Content -LiteralPath $runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $env:MSYS2_ROOT 'ucrt64/bin/python.exe'
+          $env:PATH = "$env:MSYS2_ROOT/ucrt64/bin;$env:PATH"
+          & $python tools/multimedia/package.py --target windows-x64 --revision $env:GITHUB_SHA `
+            --chuck src/visual-studio/x64/Release/chuck.exe --chugins build/multimedia-windows/install/chugins `
+            --runtime $runtime --notices "$env:MSYS2_ROOT/ucrt64/share/licenses" --output dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-great-project-windows-x64
+          path: dist/*
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,8 +1,10 @@
 name: Linux - Build & Unit Tests
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
 
@@ -17,24 +19,49 @@ jobs:
     - name: Dependencies - Linux
       run: |
         sudo apt-get update
-        sudo apt-get install -y cmake ninja-build pkg-config libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg libpng-dev libjpeg-dev libwebp-dev libxml2-dev libminizip-dev zlib1g-dev
+        sudo apt-get install -y cmake ninja-build bison flex pkg-config \
+          libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev \
+          librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev \
+          libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg \
+          zlib1g-dev libpng-dev libjpeg-dev libwebp-dev libxml2-dev libminizip-dev
 
     - name: Compile - Linux
       run: cd src/ && make -j linux-pulse
-      
+
     - name: Unit Tests - Linux
       run: cd src/ && export PATH=$PATH:$(pwd) && cd test/ && python test.py
 
     - name: Fetch MIDI dependency
       run: git clone --depth 1 https://github.com/craigsapp/midifile.git "$RUNNER_TEMP/midifile"
 
-    - name: Build and test all multimedia Chugins
+    - name: Build and install multimedia chugins
       run: |
-        cmake -S tools/multimedia -B build/multimedia-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIDIFILE_SOURCE_DIR="$RUNNER_TEMP/midifile"
+        cmake -S tools/multimedia -B build/multimedia-ci -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release -DMIDIFILE_SOURCE_DIR="$RUNNER_TEMP/midifile"
         cmake --build build/multimedia-ci --parallel 2
         cmake --install build/multimedia-ci --prefix "$RUNNER_TEMP/multimedia-install"
+
+    - name: Test multimedia chugins
+      run: |
         export CHUCK_EXE="$GITHUB_WORKSPACE/src/chuck"
         export CHUGIN_DIR="$RUNNER_TEMP/multimedia-install/chugins"
         python3 tools/multimedia/raster/test_raster.py
         python3 tools/multimedia/audio/test_audio.py
         python3 tools/multimedia/test_multimedia.py
+
+    - name: Package Linux x64 build
+      run: |
+        cat > "$RUNNER_TEMP/runtime-dependencies.txt" <<'EOF'
+        Target: Ubuntu 26.04 x64.
+        Install using APT:
+        sudo apt-get install libsndfile1-dev libpulse-dev libasound2-dev libmagickwand-dev librsvg2-dev libcairo2-dev libassimp-dev libpango1.0-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev ffmpeg zlib1g-dev libpng-dev libjpeg-dev libwebp-dev libxml2-dev libminizip-dev
+        EOF
+        python3 tools/multimedia/package.py --target ubuntu-26.04-x64 \
+          --revision "$GITHUB_SHA" --chuck src/chuck \
+          --chugins "$RUNNER_TEMP/multimedia-install/chugins" \
+          --runtime "$RUNNER_TEMP/runtime-dependencies.txt" --output dist
+    - uses: actions/upload-artifact@v4
+      with:
+        name: the-great-project-linux-x64
+        path: dist/*
+        if-no-files-found: error

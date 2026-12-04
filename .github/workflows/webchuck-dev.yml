@@ -1,6 +1,6 @@
-name: WebChucK IDE Development - Emscripten Build 
+name: WebChucK IDE Development - Emscripten Build
 
-on: 
+on:
   push:
     branches: [ main ]
   pull_request:
@@ -25,6 +25,15 @@ jobs:
 
       - name: Compile - Web
         run: cd src/ && make -j web
+
+      - name: Upload compiled WebChucK files
+        uses: actions/upload-artifact@v4
+        with:
+          name: webchuck
+          path: |
+            src/host-web/webchuck/js/webchuck.js
+            src/host-web/webchuck/js/webchuck.wasm
+          if-no-files-found: error
 
       - name: Copy files to server
         if: github.event_name == 'push' && env.HOST_WEBCHUCK != '' && env.HOST_USERNAME != '' && env.PRIVATEKEY_WEBCHUCK != '' && env.PATH_WEBCHUCK_DEV != ''
