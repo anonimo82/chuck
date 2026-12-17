@@ -1,6 +1,6 @@
 // Keep a heat grid. Each pixel gathers heat from the row below and loses some at every step.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 float heat[3072];

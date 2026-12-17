@@ -1,6 +1,6 @@
 // Evaluate the local pose and apply the parent's rotation to obtain the child's world-space pose.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int i; i<5; i++) {

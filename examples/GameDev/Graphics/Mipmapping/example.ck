@@ -1,6 +1,6 @@
 // Repeatedly downsample the texture by averaging four texels. The four strips sample progressively smaller levels.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 float level[64];

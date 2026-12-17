@@ -1,6 +1,6 @@
 // Use separate layers for clouds, rain, and snow. Wind tilts raindrops and moves snowflakes more slowly.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 canvas.fillRect(0,0,64,48,@(0.12,0.18,0.27));

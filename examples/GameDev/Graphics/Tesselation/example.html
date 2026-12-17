@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Tesselation/example.ck:build/tess
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Subdivide the UV domain and split each quad into two triangles. Evaluate the surface deformation at the new vertices.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 fun int elevation(int x,int y) { return (y+3*Math.sin(x*0.21))$int; }

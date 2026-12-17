@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Projected textures/example.ck:bui
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Transform each plane point into projector space. Divide by depth and sample only inside the projected rectangle.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {

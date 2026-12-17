@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Mipmapping/example.ck:build/mipma
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Repeatedly downsample the texture by averaging four texels. The four strips sample progressively smaller levels.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 float level[64];

@@ -1,6 +1,6 @@
 // Place the lens flare elements along the line from the light to the center of the screen. Reduce their intensity when the light is occluded.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 12 => int lightX;

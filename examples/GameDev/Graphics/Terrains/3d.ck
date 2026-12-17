@@ -1,6 +1,6 @@
 // Combine waves at different frequencies to build a height map. Project rows at increasing distances and shade the ridges by elevation.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int z; z<12; z++)

@@ -1,6 +1,6 @@
 // Differentiate the height map along both axes. Shade with the perturbed normal while keeping the silhouette fixed.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 fun float height(int x,int y) { return 2*Math.sin(x*0.36)*Math.cos(y*0.26); }

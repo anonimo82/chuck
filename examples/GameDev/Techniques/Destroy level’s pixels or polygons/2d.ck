@@ -1,6 +1,6 @@
 // Carve a disk out of the solid-pixel map and redraw the terrain. Use the same map for collision detection.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 int solid[3072];

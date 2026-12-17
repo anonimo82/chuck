@@ -1,6 +1,6 @@
 // Extrude the silhouette edges away from the light. This 2D cross section tests whether a point lies inside the volume, illustrating the geometry behind a 3D stencil implementation.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 fun float side(float ax,float ay,float bx,float by,float x,float y) {

@@ -1,6 +1,6 @@
 // Evaluate the cubic Bezier basis along U and V. The product of the basis functions weights the sixteen patch control points.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 fun float base(int i,float t) {

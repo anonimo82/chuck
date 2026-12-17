@@ -1,6 +1,6 @@
 // Add waves with different phases to animate the water surface. Use the height derivative to shade the crests.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 1.5 => float timeValue;

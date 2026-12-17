@@ -1,6 +1,6 @@
 // Subdivide space into child nodes and visit those that intersect the query. This example subdivides once. In a full tree, repeat the operation within dense children.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 [5,12,41,38,28,58,50] @=> int xx[];

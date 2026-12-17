@@ -1,6 +1,6 @@
 // Transfer diffuse energy between three surfaces using fixed form factors. Each iteration transfers only the energy received in the preceding step.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 [1.0,0.0,0.0] @=> float outgoing[];

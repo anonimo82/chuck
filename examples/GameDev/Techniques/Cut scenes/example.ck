@@ -1,6 +1,6 @@
 // Put the shots on a timeline. Advance the camera and fade according to the scene time.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 [10,30,51] @=> int centers[];

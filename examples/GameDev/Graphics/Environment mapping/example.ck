@@ -1,6 +1,6 @@
 // Reflect the view ray about the sphere normal. Use the reflected direction to sample a synthetic environment.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 @(0,0,-1) => vec3 view;

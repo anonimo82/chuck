@@ -1,6 +1,6 @@
 // Update particle position, velocity, and lifetime at the simulation step. Draw only the particles that are still active.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int i; i<36; i++) {

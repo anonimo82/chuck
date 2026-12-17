@@ -1,6 +1,6 @@
 // Reconstruct the sphere normal at every pixel. Its dot product with the light direction gives the diffuse lighting.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 @(-0.4,-0.5,0.75) => vec3 light;
