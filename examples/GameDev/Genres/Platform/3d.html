@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Platform (3D)</title>
+<title>3D platform game</title>
 <style>
 :root{color-scheme:light dark}
 body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
@@ -16,66 +16,134 @@ h2{margin-top:2rem}h3{margin-top:1.5rem}
 </head>
 <body>
 <main>
-<h1>Platform (3D)</h1>
-<p class="lead">A platform jump is governed by vertical motion and horizontal overlap. The important event is a downward crossing of a surface that can support the actor.</p>
+<h1>3D platform game</h1>
+<p class="lead">Build a spatial platform course with a gap, a collectible, a patrol, a checkpoint and an exit. The player has two horizontal coordinates, so jumping far enough is only part of crossing the gap.</p>
 <nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
 <h2 id="run">Run the example</h2>
-<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<p>Use ChucK 1.5.5.9 from the repository root. The scene and inputs are generated in the script.</p>
 <pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Platform/3d.ck&quot;</code></pre>
 <h2 id="implementation">How the implementation works</h2>
-<p>Keep the previous elevation before integrating gravity. Compare old and proposed elevations to decide whether the trajectory crossed the platform top. Snap the actor to that surface once contact is accepted.</p>
-<h3>Build the starting state</h3>
-<p>Generate a destination box by defining its top plane and X/Z footprint. Give the avatar an initial upward and lateral velocity.</p>
-<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">@(0.,0.,0.) =&gt; vec3 position;
-@(1.6,4.2,0.9) =&gt; vec3 velocity;
-for (int tick; tick &lt; 100; tick++) {
-    position.y =&gt; float oldY;
-    9.8*0.02 -=&gt; velocity.y;
-    velocity*0.02 +=&gt; position;
-    if (velocity.y &lt; 0 &amp;&amp; oldY &gt;= 0 &amp;&amp; position.y &lt;= 0
-        &amp;&amp; position.x &gt;= 1.1 &amp;&amp; position.x &lt;= 2.3 &amp;&amp; position.z &gt;= 0.4 &amp;&amp; position.z &lt;= 1.2) {</code></pre></figure>
-<h3>Resolve a turn or tick</h3>
-<p>Advance gravity and position at a fixed timestep. Check for a downward crossing of the top plane.</p>
-<figure><figcaption>Source lines 13–15</figcaption><pre><code class="language-chuck">    if (position.y &lt; -2.0) { &lt;&lt;&lt; &quot;Missed box&quot;, position &gt;&gt;&gt;; break; }
-    20::ms =&gt; now;
-}</code></pre></figure>
-<h3>Read the outcome</h3>
-<p>Accept a landing only if both horizontal coordinates overlap the footprint. A side-view platformer has one horizontal overlap test.</p>
-<figure><figcaption>Source lines 9–15</figcaption><pre><code class="language-chuck">        0.0 =&gt; position.y;
-        &lt;&lt;&lt; &quot;Landed on box&quot;, position &gt;&gt;&gt;;
-        break;
+<h3>Define the two platform footprints</h3>
+<p>Build each island as a rectangular footprint on the X/Z ground plane. The first straddles Z = 0. The destination lies in a corridor from Z = 0.5 to 2.0. Generate the token and checkpoint from world coordinates rather than screen positions.</p>
+<figure><figcaption>Source lines 5–14</figcaption><pre><code class="language-chuck">fun int support(vec3 point) {
+    return point.x &lt; 3.0 &amp;&amp; Math.fabs(point.z) &lt;= 1.0
+        || point.x &gt;= 6.0 &amp;&amp; point.x &lt;= 18.0 &amp;&amp; point.z &gt;= 0.5 &amp;&amp; point.z &lt;= 2.0;
+}
+
+@(0.,0.,0.) =&gt; vec3 position =&gt; vec3 checkpoint;
+@(2.,0.,0.) =&gt; vec3 token;
+0.0 =&gt; float vy;
+1 =&gt; int grounded =&gt; int patrol;
+0 =&gt; int tokens =&gt; int falls =&gt; int finished;</code></pre></figure>
+<h3>Test both horizontal axes at contact</h3>
+<p>Interpolate the point where a downward motion crosses the ground height. Both X and Z must fit the footprint. A patrol can be stomped only while descending and inside its narrower X/Z footprint. The bounce follows the hit rather than depending on projected screen overlap.</p>
+<figure><figcaption>Source lines 26–41</figcaption><pre><code class="language-chuck">    if (patrol &amp;&amp; previous.y &gt;= 0.6 &amp;&amp; position.y &lt; 0.6) {
+        previous + (position-previous)*((previous.y-0.6)/(previous.y-position.y)) =&gt; vec3 contact;
+        if (Math.fabs(contact.x-8.0) &lt;= 0.8 &amp;&amp; Math.fabs(contact.z-1.0) &lt;= 0.45) {
+            0 =&gt; patrol;
+            0.6 =&gt; position.y;
+            1.5 =&gt; vy;
+            &lt;&lt;&lt; &quot;Stomped the patrol&quot; &gt;&gt;&gt;;
+        }
     }
-    if (position.y &lt; -2.0) { &lt;&lt;&lt; &quot;Missed box&quot;, position &gt;&gt;&gt;; break; }
-    20::ms =&gt; now;
-}</code></pre></figure>
-<h2>Test the footprint at a landing</h2>
-<p>Without collisions, gravity makes the jumping avatar return to the original height near 0.84 seconds. At that time the scripted lateral speeds put X near 1.34 and Z near 0.76, inside both intervals of the destination. Doubling just the Z velocity sends it past Z = 1.2 while X still fits. That isolates the additional overlap check that a side view does not have.</p>
+    if (previous.y &gt;= 0.0 &amp;&amp; position.y &lt;= 0.0 &amp;&amp; vy &lt; 0) {
+        previous + (position-previous)*(previous.y/(previous.y-position.y)) =&gt; vec3 contact;
+        if (support(contact) &amp;&amp; support(position)) {
+            0.0 =&gt; position.y =&gt; vy;
+            1 =&gt; grounded;
+            if (position.x &gt;= 6.0 &amp;&amp; checkpoint.x == 0.0) {
+                @(6.5,0.,1.0) =&gt; checkpoint;</code></pre></figure>
+<h3>Restore the full world position after a fall</h3>
+<p>A respawn includes X, Y and Z. The checkpoint sits on the far platform and is activated after a valid landing. A successful course finishes grounded at X ≥ 17 with the token in inventory.</p>
+<figure><figcaption>Source lines 50–62</figcaption><pre><code class="language-chuck">    if (position.y &lt; -3.0 || (patrol &amp;&amp; position.y &lt; 0.6 &amp;&amp; Math.fabs(position.x-8.0) &lt;= 0.6
+        &amp;&amp; Math.fabs(position.z-1.0) &lt;= 0.45)) {
+        falls++;
+        checkpoint =&gt; position;
+        0.0 =&gt; vy;
+        1 =&gt; grounded;
+        &lt;&lt;&lt; &quot;Respawn at&quot;, position &gt;&gt;&gt;;
+    }
+    if (position.x &gt;= 17.0 &amp;&amp; grounded &amp;&amp; tokens &gt; 0) 1 =&gt; finished;
+    &lt;&lt;&lt; &quot;Tick&quot;, tick, &quot;world position&quot;, position, &quot;grounded&quot;, grounded &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Course complete&quot;, finished, &quot;tokens&quot;, tokens, &quot;falls&quot;, falls &gt;&gt;&gt;;</code></pre></figure>
+<h2>Work through the default input</h2>
+<p>The default w input moves the player along +X and +Z in the jump. At the far side the trace shows Z = 1, inside the destination footprint. Replace that w with d and the actor still travels far enough along X, but stays at Z = 0, misses the island and falls.</p>
 <h2>Design choices and limitations</h2>
-<p>The side-view footprint is an interval. A three-dimensional platform uses two horizontal coordinates, and a fast actor may need the position at the exact crossing time rather than its end-of-step footprint.</p>
+<p>The example exposes world-space simulation and control through the trace. To build a visual version, project the procedural islands, token and avatar from a follow camera. Keep the physics in world coordinates, especially when the camera rotates.</p>
 <h2 id="check">Verify and experiment</h2>
-<p>Baseline output from the default run.</p>
-<pre><code class="language-text">Landed on box #(1.3440,0.0000,0.7560)</code></pre>
-<p>Keep the same jump arc and move the avatar sideways. A geometric miss must remain a miss even though the actor reaches the correct height.</p>
-<p>Double the Z velocity to overshoot the footprint while leaving X unchanged.</p>
-<h2>Further reading</h2>
-<p><a href="https://gamedev.net/tutorials/programming/general-and-gameplay-programming/the-guide-to-implementing-2d-platformers-r2936">GameDev.net — The guide to implementing 2D platformers</a></p>
+<p>Run the supplied sequence, then replace the one w with d. The first run completes. The alternate route misses the destination footprint and reports a fall.</p>
+<pre><code class="language-text">&quot;Token collected&quot; :(string)
+&quot;Stomped the patrol&quot; :(string)
+&quot;Checkpoint activated&quot; :(string)
+Course complete 1 tokens 1 falls 0</code></pre>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Platform/3d.ck:ddjdddddddddddddd&quot;</code></pre>
+<p>Compare the <a href="2d.html">2D platform game</a> for the corresponding movement and landing rules.</p>
 <h2 id="source">Complete ChucK source</h2>
 <p><a href="3d.ck">Open the runnable ChucK file</a></p>
-<details><summary>Full source</summary><pre><code class="language-chuck">@(0.,0.,0.) =&gt; vec3 position;
-@(1.6,4.2,0.9) =&gt; vec3 velocity;
-for (int tick; tick &lt; 100; tick++) {
-    position.y =&gt; float oldY;
-    9.8*0.02 -=&gt; velocity.y;
-    velocity*0.02 +=&gt; position;
-    if (velocity.y &lt; 0 &amp;&amp; oldY &gt;= 0 &amp;&amp; position.y &lt;= 0
-        &amp;&amp; position.x &gt;= 1.1 &amp;&amp; position.x &lt;= 2.3 &amp;&amp; position.z &gt;= 0.4 &amp;&amp; position.z &lt;= 1.2) {
-        0.0 =&gt; position.y;
-        &lt;&lt;&lt; &quot;Landed on box&quot;, position &gt;&gt;&gt;;
-        break;
+<details><summary>Full source</summary><pre><code class="language-chuck">// d/a move on X, w/s move on Z, j jumps forward, and . waits.
+&quot;ddjwdddddddddddddd&quot; =&gt; string controls;
+if (me.args()) me.arg(0) =&gt; controls;
+
+fun int support(vec3 point) {
+    return point.x &lt; 3.0 &amp;&amp; Math.fabs(point.z) &lt;= 1.0
+        || point.x &gt;= 6.0 &amp;&amp; point.x &lt;= 18.0 &amp;&amp; point.z &gt;= 0.5 &amp;&amp; point.z &lt;= 2.0;
+}
+
+@(0.,0.,0.) =&gt; vec3 position =&gt; vec3 checkpoint;
+@(2.,0.,0.) =&gt; vec3 token;
+0.0 =&gt; float vy;
+1 =&gt; int grounded =&gt; int patrol;
+0 =&gt; int tokens =&gt; int falls =&gt; int finished;
+for (int tick; tick &lt; controls.length() &amp;&amp; !finished; tick++) {
+    controls.charAt(tick) =&gt; int action;
+    position =&gt; vec3 previous;
+    if (action == 100 || action == 106 || action == 119) 1.0 +=&gt; position.x;
+    if (action == 97) Math.max(0.0,position.x-1.0) =&gt; position.x;
+    if (action == 119) 1.0 +=&gt; position.z;
+    if (action == 115) 1.0 -=&gt; position.z;
+    if (action == 106 &amp;&amp; grounded) 2.4 =&gt; vy;
+    0.6 -=&gt; vy;
+    vy +=&gt; position.y;
+    0 =&gt; grounded;
+    if (patrol &amp;&amp; previous.y &gt;= 0.6 &amp;&amp; position.y &lt; 0.6) {
+        previous + (position-previous)*((previous.y-0.6)/(previous.y-position.y)) =&gt; vec3 contact;
+        if (Math.fabs(contact.x-8.0) &lt;= 0.8 &amp;&amp; Math.fabs(contact.z-1.0) &lt;= 0.45) {
+            0 =&gt; patrol;
+            0.6 =&gt; position.y;
+            1.5 =&gt; vy;
+            &lt;&lt;&lt; &quot;Stomped the patrol&quot; &gt;&gt;&gt;;
+        }
     }
-    if (position.y &lt; -2.0) { &lt;&lt;&lt; &quot;Missed box&quot;, position &gt;&gt;&gt;; break; }
-    20::ms =&gt; now;
-}</code></pre></details>
+    if (previous.y &gt;= 0.0 &amp;&amp; position.y &lt;= 0.0 &amp;&amp; vy &lt; 0) {
+        previous + (position-previous)*(previous.y/(previous.y-position.y)) =&gt; vec3 contact;
+        if (support(contact) &amp;&amp; support(position)) {
+            0.0 =&gt; position.y =&gt; vy;
+            1 =&gt; grounded;
+            if (position.x &gt;= 6.0 &amp;&amp; checkpoint.x == 0.0) {
+                @(6.5,0.,1.0) =&gt; checkpoint;
+                &lt;&lt;&lt; &quot;Checkpoint activated&quot; &gt;&gt;&gt;;
+            }
+        }
+    }
+    if (!tokens &amp;&amp; (position-token).magnitude() &lt; 0.5) {
+        tokens++;
+        &lt;&lt;&lt; &quot;Token collected&quot; &gt;&gt;&gt;;
+    }
+    if (position.y &lt; -3.0 || (patrol &amp;&amp; position.y &lt; 0.6 &amp;&amp; Math.fabs(position.x-8.0) &lt;= 0.6
+        &amp;&amp; Math.fabs(position.z-1.0) &lt;= 0.45)) {
+        falls++;
+        checkpoint =&gt; position;
+        0.0 =&gt; vy;
+        1 =&gt; grounded;
+        &lt;&lt;&lt; &quot;Respawn at&quot;, position &gt;&gt;&gt;;
+    }
+    if (position.x &gt;= 17.0 &amp;&amp; grounded &amp;&amp; tokens &gt; 0) 1 =&gt; finished;
+    &lt;&lt;&lt; &quot;Tick&quot;, tick, &quot;world position&quot;, position, &quot;grounded&quot;, grounded &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Course complete&quot;, finished, &quot;tokens&quot;, tokens, &quot;falls&quot;, falls &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>
