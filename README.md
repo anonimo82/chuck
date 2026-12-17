@@ -1,6 +1,6 @@
 # The Great Project — ChucK Multimedia Extensions
 
-**The entire repository was created by ChatGPT, and I take no credit for it.**\
+**The entire repository was created by ChatGPT, and I take no credit for it.**
 
 **A programmable multimedia framework built on ChucK.**
 
