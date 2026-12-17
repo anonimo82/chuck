@@ -1,7 +1,6 @@
 # The Great Project — ChucK Multimedia Extensions
 
 **The entire repository was created by ChatGPT, and I take no credit for it.**\
-**The YouTube videos will be available starting at midnight (00:00) on December 5, 2026.**
 
 **A programmable multimedia framework built on ChucK.**
 
