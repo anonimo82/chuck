@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beat em up match</title>
+<title>One-on-one fighting game</title>
 <style>
 :root{color-scheme:light dark}
 body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
@@ -16,76 +16,101 @@ h2{margin-top:2rem}h3{margin-top:1.5rem}
 </head>
 <body>
 <main>
-<h1>Beat em up match</h1>
-<p class="lead">A fighting match is a loop over player and rival intentions. The prototype uses a few discrete actions so the interaction matrix can be tested before adding movement and animation.</p>
+<h1>One-on-one fighting game</h1>
+<p class="lead">Build an original arena duel with spacing, two attack heights, guards, recovery and a best-of-three match. The script runs both fighters from repeatable input sequences so each exchange is easy to inspect.</p>
 <nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
 <h2 id="run">Run the example</h2>
-<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<p>Use ChucK 1.5.5.9 from the repository root. The scene and inputs are generated in the script.</p>
 <pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Beat em up match/example.ck&quot;</code></pre>
 <h2 id="implementation">How the implementation works</h2>
-<p>Take a snapshot of both chosen commands, then apply the pair of damage outcomes. This prevents the actor processed first from gaining an unintended advantage in a simultaneous exchange.</p>
-<h3>Build the starting state</h3>
-<p>Represent each turn as a pair of commands. The player supplies one command and the rival reads from its repeating sequence.</p>
-<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">fun int damage(int attack, int defense) {
-    if (attack == 99 &amp;&amp; defense != 103) return 3;
-    if (attack == 112 &amp;&amp; defense == 103) return 4;
-    return 0;
-}
-&quot;cgpcgc&quot; =&gt; string moves;
-if (me.args()) me.arg(0) =&gt; moves;
-&quot;pcgcpp&quot; =&gt; string rival;</code></pre></figure>
-<h3>Resolve a turn or tick</h3>
-<p>Use the same damage function in both directions. A strike is blocked by guard, and a grab scores against guard. Compute both outcomes from the selected commands before moving on.</p>
-<figure><figcaption>Source lines 13–20</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; a &gt; 0 &amp;&amp; b &gt; 0; i++) {
-    moves.charAt(i) =&gt; int x;
-    rival.charAt(i%rival.length()) =&gt; int y;
-    damage(y,x) -=&gt; a;
-    damage(x,y) -=&gt; b;
-    &lt;&lt;&lt; &quot;round and health&quot;,i+1,Math.max(0,a) $ int,Math.max(0,b) $ int &gt;&gt;&gt;;
-}
-&lt;&lt;&lt; &quot;health difference&quot;,a-b &gt;&gt;&gt;;</code></pre></figure>
-<h3>Read the outcome</h3>
-<p>Subtract the damage from both health values and end the loop when either reaches zero. The trace shows each round and both remaining health values.</p>
-<figure><figcaption>Source lines 16–20</figcaption><pre><code class="language-chuck">    damage(y,x) -=&gt; a;
-    damage(x,y) -=&gt; b;
-    &lt;&lt;&lt; &quot;round and health&quot;,i+1,Math.max(0,a) $ int,Math.max(0,b) $ int &gt;&gt;&gt;;
-}
-&lt;&lt;&lt; &quot;health difference&quot;,a-b &gt;&gt;&gt;;</code></pre></figure>
+<h3>Give fighters space and a round state</h3>
+<p>The fighters start four cells apart. Each tick reads a command for each fighter and proposes both positions before applying movement. Reject proposals that cross the opponent. Track health and recovery independently for both fighters.</p>
+<figure><figcaption>Source lines 13–19</figcaption><pre><code class="language-chuck">[0,4] @=&gt; int position[];
+[10,10] @=&gt; int health[];
+[0,0] @=&gt; int recovery[];
+[0,0] @=&gt; int rounds[];
+for (1 =&gt; int roundId; roundId &lt;= 3 &amp;&amp; rounds[0] &lt; 2 &amp;&amp; rounds[1] &lt; 2; roundId++) {
+    0 =&gt; position[0] =&gt; recovery[0] =&gt; recovery[1];
+    4 =&gt; position[1];</code></pre></figure>
+<h3>Resolve range and guard height</h3>
+<p>A jab only reaches one cell. Standing guard blocks a jab, and crouching guard blocks a sweep. A sweep reaches two cells and costs an extra recovery tick. The fight resolves both strikes against the same snapshot so the first fighter processed gains no priority.</p>
+<figure><figcaption>Source lines 7–10</figcaption><pre><code class="language-chuck">fun int damage(int attack, int guard, int gap) {
+    if (attack == 106 &amp;&amp; gap &lt;= 1 &amp;&amp; guard != 103) return 2;
+    if (attack == 107 &amp;&amp; gap &lt;= 2 &amp;&amp; guard != 99) return 3;
+    return 0;</code></pre></figure>
+<h3>Finish the round and reset combat state</h3>
+<p>Each attack resolves into a damage amount before either health value changes. A knockout or the end of the command stream ends the round. The fighter with more remaining health receives a win, while equal health leaves the scoreboard unchanged. The next round resets positions, health and recovery.</p>
+<figure><figcaption>Source lines 36–41</figcaption><pre><code class="language-chuck">        damage(playerAction,rivalAction,gap) =&gt; int toRival;
+        damage(rivalAction,playerAction,gap) =&gt; int toPlayer;
+        if (playerAction == 107) 1 =&gt; recovery[0];
+        if (rivalAction == 107) 1 =&gt; recovery[1];
+        Math.max(0,health[0]-toPlayer) =&gt; health[0];
+        Math.max(0,health[1]-toRival) =&gt; health[1];</code></pre></figure>
+<h2>Work through the default input</h2>
+<p>From the default starting gap of four, two forward actions bring the player to gap two. The jab cannot reach at that distance. On the next tick the sweep deals three damage through standing guard. As a result, the early trace shows a miss followed by a hit even though the fighters have not moved between those two attacks.</p>
 <h2>Design choices and limitations</h2>
-<p>In a real-time implementation, split an attack into startup, active and recovery ticks. Put the hit decision in the active interval and remember which targets this attack has already hit.</p>
+<p>The arena uses discrete cells and ticks. In an animated implementation, give each attack startup, active and recovery frames. Resolve a hit during the active window and keep the hitbox, guard direction and recovery timing aligned with that frame. The sample uses health to resolve a timeout and allows a drawn round.</p>
 <h2 id="check">Verify and experiment</h2>
-<p>Baseline output from the default run.</p>
-<pre><code class="language-text">round and health 1 12 9
-round and health 2 12 9
-round and health 3 12 5
-round and health 4 9 2
-round and health 5 5 2
-round and health 6 5 0
-health difference 6</code></pre>
-<p>Swap the two input sequences and check that exchanging sides exchanges the health deltas. A simultaneous knockout needs an explicit match result.</p>
-<p>Pass :gggggg and compare the results with :cccccc. Use the trace to identify when the rival grabs and when it strikes.</p>
+<p>The default player wins 2–0. To check guard height, pass ffk as player input and ccc as rival input. At gap two the sweep is blocked. Change the rival sequence to ggg and confirm the same attack deals three damage.</p>
+<pre><code class="language-text">Round 1 tick 0 gap 3 damage 0 0 health 10 10
+Round 1 tick 1 gap 2 damage 0 0 health 10 10
+Round 1 tick 2 gap 2 damage 0 0 health 10 10
+Round 1 tick 3 gap 2 damage 0 3 health 10 7
+Round wins 1 0
+Round wins 2 0
+Match 2 0</code></pre>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Beat em up match/example.ck:ffk:ccc&quot;</code></pre>
 <h2 id="source">Complete ChucK source</h2>
 <p><a href="example.ck">Open the runnable ChucK file</a></p>
-<details><summary>Full source</summary><pre><code class="language-chuck">// Resolve both actions simultaneously. A block absorbs a strike, a grab defeats a block, and a strike interrupts a grab. Pass :cgpc to try a different sequence.
+<details><summary>Full source</summary><pre><code class="language-chuck">// Tick inputs: f forward, b back, j jab, k sweep, g standing guard, c crouching guard, . wait.
+&quot;ffjkjkjkjkjk&quot; =&gt; string playerInput;
+&quot;..ggc.kg..c.&quot; =&gt; string rivalInput;
+if (me.args() &gt; 0) me.arg(0) =&gt; playerInput;
+if (me.args() &gt; 1) me.arg(1) =&gt; rivalInput;
 
-fun int damage(int attack, int defense) {
-    if (attack == 99 &amp;&amp; defense != 103) return 3;
-    if (attack == 112 &amp;&amp; defense == 103) return 4;
+fun int damage(int attack, int guard, int gap) {
+    if (attack == 106 &amp;&amp; gap &lt;= 1 &amp;&amp; guard != 103) return 2;
+    if (attack == 107 &amp;&amp; gap &lt;= 2 &amp;&amp; guard != 99) return 3;
     return 0;
 }
-&quot;cgpcgc&quot; =&gt; string moves;
-if (me.args()) me.arg(0) =&gt; moves;
-&quot;pcgcpp&quot; =&gt; string rival;
-12 =&gt; int a;
-12 =&gt; int b;
-for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; a &gt; 0 &amp;&amp; b &gt; 0; i++) {
-    moves.charAt(i) =&gt; int x;
-    rival.charAt(i%rival.length()) =&gt; int y;
-    damage(y,x) -=&gt; a;
-    damage(x,y) -=&gt; b;
-    &lt;&lt;&lt; &quot;round and health&quot;,i+1,Math.max(0,a) $ int,Math.max(0,b) $ int &gt;&gt;&gt;;
+
+[0,4] @=&gt; int position[];
+[10,10] @=&gt; int health[];
+[0,0] @=&gt; int recovery[];
+[0,0] @=&gt; int rounds[];
+for (1 =&gt; int roundId; roundId &lt;= 3 &amp;&amp; rounds[0] &lt; 2 &amp;&amp; rounds[1] &lt; 2; roundId++) {
+    0 =&gt; position[0] =&gt; recovery[0] =&gt; recovery[1];
+    4 =&gt; position[1];
+    10 =&gt; health[0] =&gt; health[1];
+    for (int tick; tick &lt; playerInput.length() &amp;&amp; health[0] &gt; 0 &amp;&amp; health[1] &gt; 0; tick++) {
+        playerInput.charAt(tick) =&gt; int playerAction;
+        46 =&gt; int rivalAction;
+        if (rivalInput.length()) rivalInput.charAt(tick % rivalInput.length()) =&gt; rivalAction;
+        if (recovery[0] &gt; 0) { recovery[0]--; 46 =&gt; playerAction; }
+        if (recovery[1] &gt; 0) { recovery[1]--; 46 =&gt; rivalAction; }
+        position[0] =&gt; int playerNext;
+        position[1] =&gt; int rivalNext;
+        if (playerAction == 102) playerNext++;
+        if (playerAction == 98 &amp;&amp; playerNext &gt; 0) playerNext--;
+        if (rivalAction == 102) rivalNext--;
+        if (rivalAction == 98 &amp;&amp; rivalNext &lt; 6) rivalNext++;
+        if (playerNext &lt; rivalNext) { playerNext =&gt; position[0]; rivalNext =&gt; position[1]; }
+
+        position[1] - position[0] =&gt; int gap;
+        damage(playerAction,rivalAction,gap) =&gt; int toRival;
+        damage(rivalAction,playerAction,gap) =&gt; int toPlayer;
+        if (playerAction == 107) 1 =&gt; recovery[0];
+        if (rivalAction == 107) 1 =&gt; recovery[1];
+        Math.max(0,health[0]-toPlayer) =&gt; health[0];
+        Math.max(0,health[1]-toRival) =&gt; health[1];
+        &lt;&lt;&lt; &quot;Round&quot;, roundId, &quot;tick&quot;, tick, &quot;gap&quot;, gap, &quot;damage&quot;, toPlayer, toRival, &quot;health&quot;, health[0], health[1] &gt;&gt;&gt;;
+        50::ms =&gt; now;
+    }
+    if (health[0] &gt; health[1]) rounds[0]++;
+    if (health[1] &gt; health[0]) rounds[1]++;
+    &lt;&lt;&lt; &quot;Round wins&quot;, rounds[0], rounds[1] &gt;&gt;&gt;;
 }
-&lt;&lt;&lt; &quot;health difference&quot;,a-b &gt;&gt;&gt;;</code></pre></details>
+&lt;&lt;&lt; &quot;Match&quot;, rounds[0], rounds[1] &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

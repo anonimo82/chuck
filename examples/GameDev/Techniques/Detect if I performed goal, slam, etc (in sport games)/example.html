@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Detect if I performed goal, slam, etc (in sport games)</title>
+<title>Detect a goal in soccer and a basket in basketball</title>
 <style>
 :root{color-scheme:light dark}
 body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
@@ -16,77 +16,130 @@ h2{margin-top:2rem}h3{margin-top:1.5rem}
 </head>
 <body>
 <main>
-<h1>Detect if I performed goal, slam, etc (in sport games)</h1>
-<p class="lead">A goal or dunk is an event where a moving object crosses a boundary inside a scoring region. Direction can be part of the scoring rule.</p>
+<h1>Detect a goal in soccer and a basket in basketball</h1>
+<p class="lead">Score a moving ball when it passes through the actual opening. A soccer goal needs the entire ball beyond the goal line between the posts and below the crossbar. A basket needs a downward pass through the hoop followed by clearance below the rim.</p>
 <nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
 <h2 id="run">Run the example</h2>
-<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<p>Use ChucK 1.5.5.9 from the repository root. The scene and inputs are generated in the script.</p>
 <pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Detect if I performed goal, slam, etc (in sport games)/example.ck&quot;</code></pre>
 <h2 id="implementation">How the implementation works</h2>
-<p>Compare previous and next positions, find the time of intersection with the goal plane, and evaluate whether the crossing point lies in the valid opening.</p>
-<h3>Set up the input and state</h3>
-<p>Use consecutive ball positions to detect a crossing in the required direction. Compute the fraction of the step where it crosses the goal or hoop plane.</p>
-<figure><figcaption>Source lines 4–11</figcaption><pre><code class="language-chuck">fun vec2 crossing(float t, vec2 before, vec2 after) {
-    return before + t*(after-before);
+<h3>Soccer — Arm the goal on entry</h3>
+<p>Measure X along the attacking direction, Y vertically, and Z between goalposts. The scripted net begins at X = 10. Interpolate the ball center where it crosses that plane and check its radius against the mouth. The armed flag remembers that valid entry across ticks.</p>
+<figure><figcaption>Source lines 7–17</figcaption><pre><code class="language-chuck">fun int goalMouth(vec3 center, float radius) {
+    return center.z-radius &gt;= -3.66 &amp;&amp; center.z+radius &lt;= 3.66
+        &amp;&amp; center.y-radius &gt;= 0.0 &amp;&amp; center.y+radius &lt;= 2.44;
 }
 
-8.5 =&gt; float beforeX;
-11.0 =&gt; float afterX;
-10.0 =&gt; float door;
-if (beforeX &lt; door &amp;&amp; afterX &gt;= door) {</code></pre></figure>
-<h3>Implement the update</h3>
-<p>Interpolate the two coordinates on that plane. Use a rectangle for the goal opening and a radial check for the hoop.</p>
-<figure><figcaption>Source lines 20–26</figcaption><pre><code class="language-chuck">if (beforeY &gt; rim &amp;&amp; afterY &lt;= rim) {
-    (rim-beforeY)/(afterY-beforeY) =&gt; float t;
-    crossing(t,@(0.1,0.12),@(0.05,0.04)) =&gt; vec2 point;
-    // Require the dunk state to distinguish a dunk from a shot.
-    1 =&gt; int dunkInProgress;
-    &lt;&lt;&lt; &quot;dunk&quot;, dunkInProgress &amp;&amp; point.x*point.x+point.y*point.y &lt; 0.22*0.22 &gt;&gt;&gt;;
-}</code></pre></figure>
-<h3>Verify the result</h3>
-<p>Require dunk state as well as a downward hoop crossing to distinguish a dunk from other made shots.</p>
-<figure><figcaption>Source lines 21–26</figcaption><pre><code class="language-chuck">    (rim-beforeY)/(afterY-beforeY) =&gt; float t;
-    crossing(t,@(0.1,0.12),@(0.05,0.04)) =&gt; vec2 point;
-    // Require the dunk state to distinguish a dunk from a shot.
-    1 =&gt; int dunkInProgress;
-    &lt;&lt;&lt; &quot;dunk&quot;, dunkInProgress &amp;&amp; point.x*point.x+point.y*point.y &lt; 0.22*0.22 &gt;&gt;&gt;;
-}</code></pre></figure>
+fun void soccerStep(vec3 before, vec3 after) {
+    goalLine + soccerRadius =&gt; float fullCrossing;
+    if (after.x &lt; before.x) 0 =&gt; throughGoal;
+    if (before.x &lt; goalLine &amp;&amp; after.x &gt;= goalLine)
+        goalMouth(before+(after-before)*((goalLine-before.x)/(after.x-before.x)),soccerRadius) =&gt; throughGoal;
+    if (throughGoal &amp;&amp; before.x &lt; fullCrossing &amp;&amp; after.x &gt;= fullCrossing) {</code></pre></figure>
+<h3>Soccer — Finish when the ball is fully over the line</h3>
+<p>A center just over the line is insufficient. Wait until it reaches X = 10 + radius, then check the opening again and increase the score once. A ball traveling back toward the field clears the pending goal. Shots wide or above the bar never score.</p>
+<figure><figcaption>Source lines 17–20</figcaption><pre><code class="language-chuck">    if (throughGoal &amp;&amp; before.x &lt; fullCrossing &amp;&amp; after.x &gt;= fullCrossing) {
+        before+(after-before)*((fullCrossing-before.x)/(after.x-before.x)) =&gt; vec3 center;
+        if (goalMouth(center,soccerRadius)) soccerScore++;
+        0 =&gt; throughGoal;</code></pre></figure>
+<h3>Basketball — Confirm a downward pass and rim clearance</h3>
+<p>Interpolate the X/Z point where the ball descends through rim height. The hoop radius minus ball radius gives the allowed center offset. Arm the basket only when it fits, then award it when the whole ball clears the plane. A jumper and a dunk use the same scoring geometry. An animation or action flag can label them separately.</p>
+<figure><figcaption>Source lines 24–38</figcaption><pre><code class="language-chuck">fun int passesRim(vec3 before, vec3 after, float height, float clearance) {
+    if (before.y &lt;= height || after.y &gt; height) return 0;
+    before + (after-before)*((height-before.y)/(after.y-before.y)) =&gt; vec3 center;
+    return center.x*center.x + center.z*center.z &lt;= clearance*clearance;
+}
+
+3.05 =&gt; float rimHeight;
+0.12 =&gt; float basketballRadius;
+0.23-basketballRadius =&gt; float clearance;
+0 =&gt; int throughRim =&gt; int basketballScore;
+fun void basketStep(vec3 before, vec3 after) {
+    if (after.y &gt; before.y) 0 =&gt; throughRim;
+    if (passesRim(before,after,rimHeight,clearance)) 1 =&gt; throughRim;
+    if (throughRim &amp;&amp; before.y &gt; rimHeight-basketballRadius &amp;&amp; after.y &lt;= rimHeight-basketballRadius) {
+        if (passesRim(before,after,rimHeight-basketballRadius,clearance)) basketballScore++;</code></pre></figure>
+<h2>Work through the default input</h2>
+<p>The soccer ball has radius 0.11. When its center reaches X = 10.05, part of it is still on the field side and the recorded score stays zero. At X = 10.11 the ball has cleared the line. In basketball the rim radius of 0.23 and ball radius of 0.12 give a center clearance of 0.11. A shot with a 0.20 offset misses even if it crosses downward.</p>
 <h2>Design choices and limitations</h2>
-<p>Count the crossing once. A ball remaining in the zone for several ticks or crossing in the opposite direction should follow your explicit scoring rules.</p>
+<p>The two detectors expect consecutive position samples from an existing ball simulation. Post and rim collisions should be resolved by that simulation before applying a scoring event. The teaching fixture checks clearances at selected planes and does not model rebounds, net physics, or official rule exceptions.</p>
 <h2 id="check">Verify and experiment</h2>
-<p>Baseline output from the default run.</p>
-<pre><code class="language-text">goal 1 @(1.6000,1.6000)
-dunk 1</code></pre>
-<p>Test a shot that crosses between ticks and a shot that passes next to the opening. The crossing test should distinguish them.</p>
-<p>Move the interpolated goal crossing outside the posts or disable dunk state. Compare the printed results.</p>
+<p>Run the supplied fixtures. Look for zero before clearance and one after a successful passage in each sport. At the end, the wide shot, high shot, rim miss and upward shot all leave their sport’s score unchanged.</p>
+<pre><code class="language-text">Soccer before whole ball crosses 0
+Soccer in the net 1
+Soccer subsequent movement leaves score 1
+Soccer wide leaves score 1
+Soccer over the crossbar leaves score 1
+Basketball before whole ball clears 0
+Basketball through the hoop 1
+Basketball subsequent movement leaves score 1
+Basketball rim miss leaves score 1
+Basketball upward pass leaves score 1</code></pre>
 <h2 id="source">Complete ChucK source</h2>
 <p><a href="example.ck">Open the runnable ChucK file</a></p>
-<details><summary>Full source</summary><pre><code class="language-chuck">// Find where the ball&#x27;s path crosses the target plane. A goal crosses the goal line. A dunk crosses the hoop&#x27;s horizontal plane from above.
+<details><summary>Full source</summary><pre><code class="language-chuck">// Soccer scores when the entire ball crosses into the net through the goal mouth.
+// Basketball scores when the ball descends through the hoop and fully clears the rim.
+0.11 =&gt; float soccerRadius;
+10.0 =&gt; float goalLine;
+0 =&gt; int throughGoal =&gt; int soccerScore;
 
-// Measure u and v on the target plane.
-fun vec2 crossing(float t, vec2 before, vec2 after) {
-    return before + t*(after-before);
+fun int goalMouth(vec3 center, float radius) {
+    return center.z-radius &gt;= -3.66 &amp;&amp; center.z+radius &lt;= 3.66
+        &amp;&amp; center.y-radius &gt;= 0.0 &amp;&amp; center.y+radius &lt;= 2.44;
 }
 
-8.5 =&gt; float beforeX;
-11.0 =&gt; float afterX;
-10.0 =&gt; float door;
-if (beforeX &lt; door &amp;&amp; afterX &gt;= door) {
-    (door-beforeX)/(afterX-beforeX) =&gt; float t;
-    crossing(t,@(1.0,1.3),@(2.0,1.8)) =&gt; vec2 point;
-    &lt;&lt;&lt; &quot;goal&quot;, point.x &gt; 0 &amp;&amp; point.x &lt; 3 &amp;&amp; point.y &gt; 0 &amp;&amp; point.y &lt; 2, point &gt;&gt;&gt;;
+fun void soccerStep(vec3 before, vec3 after) {
+    goalLine + soccerRadius =&gt; float fullCrossing;
+    if (after.x &lt; before.x) 0 =&gt; throughGoal;
+    if (before.x &lt; goalLine &amp;&amp; after.x &gt;= goalLine)
+        goalMouth(before+(after-before)*((goalLine-before.x)/(after.x-before.x)),soccerRadius) =&gt; throughGoal;
+    if (throughGoal &amp;&amp; before.x &lt; fullCrossing &amp;&amp; after.x &gt;= fullCrossing) {
+        before+(after-before)*((fullCrossing-before.x)/(after.x-before.x)) =&gt; vec3 center;
+        if (goalMouth(center,soccerRadius)) soccerScore++;
+        0 =&gt; throughGoal;
+    }
 }
 
-3.4 =&gt; float beforeY;
-2.8 =&gt; float afterY;
-3.05 =&gt; float rim;
-if (beforeY &gt; rim &amp;&amp; afterY &lt;= rim) {
-    (rim-beforeY)/(afterY-beforeY) =&gt; float t;
-    crossing(t,@(0.1,0.12),@(0.05,0.04)) =&gt; vec2 point;
-    // Require the dunk state to distinguish a dunk from a shot.
-    1 =&gt; int dunkInProgress;
-    &lt;&lt;&lt; &quot;dunk&quot;, dunkInProgress &amp;&amp; point.x*point.x+point.y*point.y &lt; 0.22*0.22 &gt;&gt;&gt;;
-}</code></pre></details>
+fun int passesRim(vec3 before, vec3 after, float height, float clearance) {
+    if (before.y &lt;= height || after.y &gt; height) return 0;
+    before + (after-before)*((height-before.y)/(after.y-before.y)) =&gt; vec3 center;
+    return center.x*center.x + center.z*center.z &lt;= clearance*clearance;
+}
+
+3.05 =&gt; float rimHeight;
+0.12 =&gt; float basketballRadius;
+0.23-basketballRadius =&gt; float clearance;
+0 =&gt; int throughRim =&gt; int basketballScore;
+fun void basketStep(vec3 before, vec3 after) {
+    if (after.y &gt; before.y) 0 =&gt; throughRim;
+    if (passesRim(before,after,rimHeight,clearance)) 1 =&gt; throughRim;
+    if (throughRim &amp;&amp; before.y &gt; rimHeight-basketballRadius &amp;&amp; after.y &lt;= rimHeight-basketballRadius) {
+        if (passesRim(before,after,rimHeight-basketballRadius,clearance)) basketballScore++;
+        0 =&gt; throughRim;
+    }
+}
+
+soccerStep(@(9.5,1.0,0.0),@(10.05,1.0,0.1));
+&lt;&lt;&lt; &quot;Soccer before whole ball crosses&quot;, soccerScore &gt;&gt;&gt;;
+soccerStep(@(10.05,1.0,0.1),@(10.4,1.0,0.2));
+&lt;&lt;&lt; &quot;Soccer in the net&quot;, soccerScore &gt;&gt;&gt;;
+soccerStep(@(10.4,1.0,0.2),@(10.7,1.0,0.3));
+&lt;&lt;&lt; &quot;Soccer subsequent movement leaves score&quot;, soccerScore &gt;&gt;&gt;;
+soccerStep(@(9.5,1.0,3.8),@(10.4,1.0,3.8));
+&lt;&lt;&lt; &quot;Soccer wide leaves score&quot;, soccerScore &gt;&gt;&gt;;
+soccerStep(@(9.5,2.5,0.0),@(10.4,2.5,0.0));
+&lt;&lt;&lt; &quot;Soccer over the crossbar leaves score&quot;, soccerScore &gt;&gt;&gt;;
+
+basketStep(@(0.03,3.3,0.01),@(0.04,3.0,0.01));
+&lt;&lt;&lt; &quot;Basketball before whole ball clears&quot;, basketballScore &gt;&gt;&gt;;
+basketStep(@(0.04,3.0,0.01),@(0.04,2.8,0.01));
+&lt;&lt;&lt; &quot;Basketball through the hoop&quot;, basketballScore &gt;&gt;&gt;;
+basketStep(@(0.04,2.8,0.01),@(0.04,2.5,0.01));
+&lt;&lt;&lt; &quot;Basketball subsequent movement leaves score&quot;, basketballScore &gt;&gt;&gt;;
+basketStep(@(0.2,3.3,0.0),@(0.2,2.8,0.0));
+&lt;&lt;&lt; &quot;Basketball rim miss leaves score&quot;, basketballScore &gt;&gt;&gt;;
+basketStep(@(0.02,2.8,0.0),@(0.02,3.3,0.0));
+&lt;&lt;&lt; &quot;Basketball upward pass leaves score&quot;, basketballScore &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

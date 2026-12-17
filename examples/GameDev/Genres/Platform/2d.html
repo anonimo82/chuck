@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Platform (2D)</title>
+<title>2D platform game</title>
 <style>
 :root{color-scheme:light dark}
 body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
@@ -16,87 +16,120 @@ h2{margin-top:2rem}h3{margin-top:1.5rem}
 </head>
 <body>
 <main>
-<h1>Platform (2D)</h1>
-<p class="lead">A platform jump is governed by vertical motion and horizontal overlap. The important event is a downward crossing of a surface that can support the actor.</p>
+<h1>2D platform game</h1>
+<p class="lead">Build a side-view platform course with a collectible, a jump across a pit, an enemy you can stomp, a checkpoint and a grounded exit. Jumping is part of the level loop, alongside exploration and progression.</p>
 <nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
 <h2 id="run">Run the example</h2>
-<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<p>Use ChucK 1.5.5.9 from the repository root. The scene and inputs are generated in the script.</p>
 <pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Platform/2d.ck&quot;</code></pre>
 <h2 id="implementation">How the implementation works</h2>
-<p>Keep the previous elevation before integrating gravity. Compare old and proposed elevations to decide whether the trajectory crossed the platform top. Snap the actor to that surface once contact is accepted.</p>
-<h3>Build the starting state</h3>
-<p>Track horizontal position, height, vertical velocity, and grounded state. Accept a jump only when grounded, then apply gravity each tick.</p>
-<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;ddjdddddddd&quot; =&gt; string moves;
-if (me.args()) me.arg(0) =&gt; moves;
-0 =&gt; int x;
-0.0 =&gt; float y;
-0.0 =&gt; float vy;
-1 =&gt; int ground;
-for (0 =&gt; int i; i &lt; moves.length(); i++) {
-    if (moves.charAt(i) == 106 &amp;&amp; ground) {</code></pre></figure>
-<h3>Resolve a turn or tick</h3>
-<p>Treat the floor as present outside the gap. Test whether the character crossed the floor height this tick before snapping back to ground.</p>
-<figure><figcaption>Source lines 14–23</figcaption><pre><code class="language-chuck">    if (moves.charAt(i) == 100 || !ground) x++;
-    0.6 -=&gt; vy;
-    vy +=&gt; y;
-    if ((x &lt; 3 || x &gt; 5) &amp;&amp; y &lt;= 0 &amp;&amp; y-vy &gt;= 0) {
-        0 =&gt; y =&gt; vy;
-        1 =&gt; ground;
-    } else 0 =&gt; ground;
-    &lt;&lt;&lt; &quot;x and elevation&quot;,x,y &gt;&gt;&gt;;
-    if (y &lt; -3 || x &gt;= 9) break;
-}</code></pre></figure>
-<h3>Read the outcome</h3>
-<p>Allow horizontal movement during the jump and end when the player drops below the level or reaches the goal coordinate.</p>
-<figure><figcaption>Source lines 17–23</figcaption><pre><code class="language-chuck">    if ((x &lt; 3 || x &gt; 5) &amp;&amp; y &lt;= 0 &amp;&amp; y-vy &gt;= 0) {
-        0 =&gt; y =&gt; vy;
-        1 =&gt; ground;
-    } else 0 =&gt; ground;
-    &lt;&lt;&lt; &quot;x and elevation&quot;,x,y &gt;&gt;&gt;;
-    if (y &lt; -3 || x &gt;= 9) break;
-}</code></pre></figure>
+<h3>Design a course from intervals</h3>
+<p>The starting ground ends at X = 3, and the far side begins at X = 6. The token is on the starting side. A successful run must collect it and reach the exit grounded. All assets are represented by coordinates in code.</p>
+<figure><figcaption>Source lines 5–9</figcaption><pre><code class="language-chuck">fun int groundAt(float x) { return x &lt; 3.0 || x &gt;= 6.0; }
+2.0 =&gt; float tokenX;
+0.0 =&gt; float x =&gt; float y =&gt; float vy =&gt; float checkpoint;
+1 =&gt; int grounded =&gt; int enemyAlive;
+0 =&gt; int tokens =&gt; int falls =&gt; int finished;</code></pre></figure>
+<h3>Separate the jump, stomp and landing</h3>
+<p>Horizontal motion and vertical integration produce a proposed position. On a descending crossing of the patrol’s top, compute X at contact. A stomp removes the hazard and starts a bounce. Otherwise, check the crossing of ground height and confirm that support still exists at the end of the step.</p>
+<figure><figcaption>Source lines 21–35</figcaption><pre><code class="language-chuck">    if (enemyAlive &amp;&amp; oldY &gt;= 0.6 &amp;&amp; y &lt; 0.6) {
+        oldX + (x-oldX)*((oldY-0.6)/(oldY-y)) =&gt; float contactX;
+        if (Math.fabs(contactX-8.0) &lt;= 0.8) {
+            0 =&gt; enemyAlive;
+            0.6 =&gt; y;
+            1.5 =&gt; vy;
+            &lt;&lt;&lt; &quot;Stomped the patrol&quot; &gt;&gt;&gt;;
+        }
+    }
+    if (oldY &gt;= 0.0 &amp;&amp; y &lt;= 0.0 &amp;&amp; vy &lt; 0
+        &amp;&amp; groundAt(oldX+(x-oldX)*oldY/(oldY-y)) &amp;&amp; groundAt(x)) {
+        0.0 =&gt; y =&gt; vy;
+        1 =&gt; grounded;
+        if (x &gt;= 6.0 &amp;&amp; checkpoint == 0.0) {
+            6.0 =&gt; checkpoint;</code></pre></figure>
+<h3>Complete the gameplay loop</h3>
+<p>On a fall or an unprotected encounter with the patrol, restore the spawn or checkpoint and reset motion. The example keeps collected tokens and defeated enemies across a fall. The end condition requires both the token and a grounded position at the exit.</p>
+<figure><figcaption>Source lines 44–55</figcaption><pre><code class="language-chuck">    if (y &lt; -3.0 || (enemyAlive &amp;&amp; y &lt; 0.6 &amp;&amp; Math.fabs(x-8.0) &lt;= 0.6)) {
+        falls++;
+        checkpoint =&gt; x;
+        0.0 =&gt; y =&gt; vy;
+        1 =&gt; grounded;
+        &lt;&lt;&lt; &quot;Respawn at&quot;, x &gt;&gt;&gt;;
+    }
+    if (x &gt;= 17.0 &amp;&amp; grounded &amp;&amp; tokens &gt; 0) 1 =&gt; finished;
+    &lt;&lt;&lt; &quot;Tick&quot;, tick, &quot;position&quot;, x,y, &quot;grounded&quot;, grounded &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Course complete&quot;, finished, &quot;tokens&quot;, tokens, &quot;falls&quot;, falls &gt;&gt;&gt;;</code></pre></figure>
+<h2>Work through the default input</h2>
+<p>The default run collects the token at X = 2 and jumps on the next action. Gravity lowers the character again over the patrol, and a valid stomp changes the falling arc into a bounce. The player then lands on the far side safely and reaches X = 17 to finish.</p>
 <h2>Design choices and limitations</h2>
-<p>The side-view footprint is an interval. A three-dimensional platform uses two horizontal coordinates, and a fast actor may need the position at the exact crossing time rather than its end-of-step footprint.</p>
+<p>The fixture shows the logic in a console trace. A side-view renderer can draw the two floor intervals, the gap, the patrol and the player from the same world data. For more levels, store surfaces with widths and heights and query the earliest valid contact.</p>
 <h2 id="check">Verify and experiment</h2>
-<p>Baseline output from the default run.</p>
-<pre><code class="language-text">x and elevation 1 0.000000
-x and elevation 2 0.000000
-x and elevation 3 1.600000
-x and elevation 4 2.600000
-x and elevation 5 3.000000
-x and elevation 6 2.800000
-x and elevation 7 2.000000
-x and elevation 8 0.600000
-x and elevation 9 0.000000</code></pre>
-<p>Keep the same jump arc and move the avatar sideways. A geometric miss must remain a miss even though the actor reaches the correct height.</p>
-<p>Replace the default jump command with d, for example :ddddddddddd. Compare the fall with the trajectory of the default run.</p>
-<h2>Further reading</h2>
-<p><a href="https://gamedev.net/tutorials/programming/general-and-gameplay-programming/the-guide-to-implementing-2d-platformers-r2936">GameDev.net — The guide to implementing 2D platformers</a></p>
+<p>The default run prints Course complete 1 with one token and zero falls. Holding forward without jumping repeatedly reaches the pit and respawns at the start.</p>
+<pre><code class="language-text">&quot;Token collected&quot; :(string)
+&quot;Stomped the patrol&quot; :(string)
+&quot;Checkpoint activated&quot; :(string)
+Course complete 1 tokens 1 falls 0</code></pre>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Platform/2d.ck:dddddddddddd&quot;</code></pre>
+<p>Compare the <a href="3d.html">3D platform game</a> for the corresponding movement and landing rules.</p>
 <h2 id="source">Complete ChucK source</h2>
 <p><a href="2d.ck">Open the runnable ChucK file</a></p>
-<details><summary>Full source</summary><pre><code class="language-chuck">// Apply gravity each tick and snap the character to the landing height on contact. Use d to advance and j to jump across the gap.
+<details><summary>Full source</summary><pre><code class="language-chuck">// d/a run along the course; j jumps forward; . waits.
+&quot;ddjddddddddddddddddd&quot; =&gt; string controls;
+if (me.args()) me.arg(0) =&gt; controls;
 
-&quot;ddjdddddddd&quot; =&gt; string moves;
-if (me.args()) me.arg(0) =&gt; moves;
-0 =&gt; int x;
-0.0 =&gt; float y;
-0.0 =&gt; float vy;
-1 =&gt; int ground;
-for (0 =&gt; int i; i &lt; moves.length(); i++) {
-    if (moves.charAt(i) == 106 &amp;&amp; ground) {
-        2.2 =&gt; vy;
-        0 =&gt; ground;
-    }
-    if (moves.charAt(i) == 100 || !ground) x++;
+fun int groundAt(float x) { return x &lt; 3.0 || x &gt;= 6.0; }
+2.0 =&gt; float tokenX;
+0.0 =&gt; float x =&gt; float y =&gt; float vy =&gt; float checkpoint;
+1 =&gt; int grounded =&gt; int enemyAlive;
+0 =&gt; int tokens =&gt; int falls =&gt; int finished;
+for (int tick; tick &lt; controls.length() &amp;&amp; !finished; tick++) {
+    controls.charAt(tick) =&gt; int action;
+    x =&gt; float oldX;
+    y =&gt; float oldY;
+    if (action == 100 || action == 106) 1.0 +=&gt; x;
+    if (action == 97) Math.max(0.0,x-1.0) =&gt; x;
+    if (action == 106 &amp;&amp; grounded) 2.4 =&gt; vy;
+
     0.6 -=&gt; vy;
     vy +=&gt; y;
-    if ((x &lt; 3 || x &gt; 5) &amp;&amp; y &lt;= 0 &amp;&amp; y-vy &gt;= 0) {
-        0 =&gt; y =&gt; vy;
-        1 =&gt; ground;
-    } else 0 =&gt; ground;
-    &lt;&lt;&lt; &quot;x and elevation&quot;,x,y &gt;&gt;&gt;;
-    if (y &lt; -3 || x &gt;= 9) break;
-}</code></pre></details>
+    0 =&gt; grounded;
+    if (enemyAlive &amp;&amp; oldY &gt;= 0.6 &amp;&amp; y &lt; 0.6) {
+        oldX + (x-oldX)*((oldY-0.6)/(oldY-y)) =&gt; float contactX;
+        if (Math.fabs(contactX-8.0) &lt;= 0.8) {
+            0 =&gt; enemyAlive;
+            0.6 =&gt; y;
+            1.5 =&gt; vy;
+            &lt;&lt;&lt; &quot;Stomped the patrol&quot; &gt;&gt;&gt;;
+        }
+    }
+    if (oldY &gt;= 0.0 &amp;&amp; y &lt;= 0.0 &amp;&amp; vy &lt; 0
+        &amp;&amp; groundAt(oldX+(x-oldX)*oldY/(oldY-y)) &amp;&amp; groundAt(x)) {
+        0.0 =&gt; y =&gt; vy;
+        1 =&gt; grounded;
+        if (x &gt;= 6.0 &amp;&amp; checkpoint == 0.0) {
+            6.0 =&gt; checkpoint;
+            &lt;&lt;&lt; &quot;Checkpoint activated&quot; &gt;&gt;&gt;;
+        }
+    }
+    if (tokens == 0 &amp;&amp; Math.fabs(x-tokenX) &lt; 0.5 &amp;&amp; Math.fabs(y) &lt; 0.5) {
+        tokens++;
+        &lt;&lt;&lt; &quot;Token collected&quot; &gt;&gt;&gt;;
+    }
+
+    if (y &lt; -3.0 || (enemyAlive &amp;&amp; y &lt; 0.6 &amp;&amp; Math.fabs(x-8.0) &lt;= 0.6)) {
+        falls++;
+        checkpoint =&gt; x;
+        0.0 =&gt; y =&gt; vy;
+        1 =&gt; grounded;
+        &lt;&lt;&lt; &quot;Respawn at&quot;, x &gt;&gt;&gt;;
+    }
+    if (x &gt;= 17.0 &amp;&amp; grounded &amp;&amp; tokens &gt; 0) 1 =&gt; finished;
+    &lt;&lt;&lt; &quot;Tick&quot;, tick, &quot;position&quot;, x,y, &quot;grounded&quot;, grounded &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Course complete&quot;, finished, &quot;tokens&quot;, tokens, &quot;falls&quot;, falls &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

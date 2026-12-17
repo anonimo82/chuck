@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rock, Paper, Scissors (being strong against some opponents, but weak against others)</title>
+<title>Cyclic combat advantages</title>
 <style>
 :root{color-scheme:light dark}
 body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
@@ -16,58 +16,68 @@ h2{margin-top:2rem}h3{margin-top:1.5rem}
 </head>
 <body>
 <main>
-<h1>Rock, Paper, Scissors (being strong against some opponents, but weak against others)</h1>
-<p class="lead">A rock-paper-scissors rule maps two choices to win, loss, or tie. It is an interaction matrix with a cyclic relationship.</p>
+<h1>Cyclic combat advantages</h1>
+<p class="lead">Build a matchup system for three combatant types. Every unit in the demo has equal attack, defense and starting health. The only variable in the damage exchange is the pairing of types.</p>
 <nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
 <h2 id="run">Run the example</h2>
-<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<p>Use ChucK 1.5.5.9 from the repository root. The scene and inputs are generated in the script.</p>
 <pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Rock, Paper, Scissors (being strong against some opponents, but weak against others)/example.ck&quot;</code></pre>
 <h2 id="implementation">How the implementation works</h2>
-<p>Assign compact IDs in cycle order and derive an outcome from their modular difference. Resolve identical choices first or map a zero difference to a tie.</p>
-<h3>Set up the input and state</h3>
-<p>Assign cyclic IDs to the three choices.</p>
-<figure><figcaption>Source lines 3–9</figcaption><pre><code class="language-chuck">[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
-for (0 =&gt; int a; a &lt; 3; a++) {
-    for (0 =&gt; int b; b &lt; 3; b++) {
-        (a-b+3)%3 =&gt; int d;
-        &lt;&lt;&lt; kind[a], kind[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
-    }
-}</code></pre></figure>
-<h3>Implement the update</h3>
-<p>Subtract the opponent’s ID and use positive modulo three to keep the result within the cycle.</p>
-<figure><figcaption>Source lines 3–9</figcaption><pre><code class="language-chuck">[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
-for (0 =&gt; int a; a &lt; 3; a++) {
-    for (0 =&gt; int b; b &lt; 3; b++) {
-        (a-b+3)%3 =&gt; int d;
-        &lt;&lt;&lt; kind[a], kind[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
-    }
-}</code></pre></figure>
-<h3>Verify the result</h3>
-<p>Map the three differences to tie, win, and loss. Print every pairing to check the matchup rules.</p>
+<h3>Set equal base stats</h3>
+<p>Stone, Current and Grove use the same attack value of 12, defense of 4 and health of 30. A neutral attack therefore begins at eight damage. Read the type matchup separately from the stat calculation.</p>
+<figure><figcaption>Source lines 2–5</figcaption><pre><code class="language-chuck">[&quot;Stone&quot;,&quot;Current&quot;,&quot;Grove&quot;] @=&gt; string names[];
+12 =&gt; int attack;
+4 =&gt; int defense;
+30 =&gt; int startingHealth;</code></pre></figure>
+<h3>Compute a directional damage modifier</h3>
+<p>Type index one beats zero, index two beats one, and index zero beats two. The modular difference turns that relation into three outcomes. Multiply base damage by 1.5 for advantage and 0.5 for disadvantage, using integer arithmetic in this fixture.</p>
+<figure><figcaption>Source lines 6–11</figcaption><pre><code class="language-chuck">fun int damage(int attackType, int defenseType) {
+    (attackType-defenseType+3)%3 =&gt; int difference;
+    Math.max(0,attack-defense) =&gt; int baseDamage;
+    if (difference == 1) return baseDamage * 3 / 2;
+    if (difference == 2) return baseDamage / 2;
+    return baseDamage;</code></pre></figure>
+<h3>Apply separate attack and counterattack results</h3>
+<p>Calculate damage twice, swapping the type order on the counterattack. Subtract the received amount from each unit’s starting health. This exposes both directions of the matchup without changing attack or defense.</p>
+<figure><figcaption>Source lines 15–18</figcaption><pre><code class="language-chuck">        damage(unit,opponent) =&gt; int dealt;
+        damage(opponent,unit) =&gt; int received;
+        &lt;&lt;&lt; names[unit], &quot;vs&quot;, names[opponent], &quot;damage dealt&quot;, dealt, &quot;received&quot;, received,
+            &quot;health after exchange&quot;, startingHealth-received, startingHealth-dealt &gt;&gt;&gt;;</code></pre></figure>
+<h2>Work through the default input</h2>
+<p>Stone versus Current deals four and receives twelve, leaving Stone at 18 HP and Current at 26. The same Stone unit versus Grove deals twelve and receives four, leaving Stone at 26 HP. A mirror matchup deals eight in both directions. The three outcomes come entirely from the types.</p>
 <h2>Design choices and limitations</h2>
-<p>Keep the order and the sign convention in one place. A longer graph of strengths might require an explicit matrix rather than modular arithmetic.</p>
+<p>Integer arithmetic rounds fractions down. Pick and document a rounding rule before adding critical hits or armor. An explicit matchup table is easier to extend when types have immunities, asymmetric interactions, or relationships that do not form one cycle.</p>
 <h2 id="check">Verify and experiment</h2>
-<p>Baseline output from the default run.</p>
-<pre><code class="language-text">rock rock outcome 0
-rock paper outcome -1
-rock scissors outcome 1
-paper rock outcome 1
-paper paper outcome 0
-paper scissors outcome -1
-scissors rock outcome -1
-scissors paper outcome 1
-scissors scissors outcome 0</code></pre>
-<p>Print the nine combinations and verify three ties and one win plus one loss for every choice.</p>
-<p>Inspect reversed matchups and confirm that a win becomes a loss while a tie stays a tie.</p>
+<p>Inspect the Stone rows for 8/8, 4/12 and 12/4. Raise the shared attack to 16. The absolute damage changes while the advantage cycle remains the same.</p>
+<pre><code class="language-text">Stone vs Stone damage dealt 8 received 8 health after exchange 22 22
+Stone vs Current damage dealt 4 received 12 health after exchange 18 26
+Stone vs Grove damage dealt 12 received 4 health after exchange 26 18
+Current vs Stone damage dealt 12 received 4 health after exchange 26 18
+Current vs Current damage dealt 8 received 8 health after exchange 22 22
+Current vs Grove damage dealt 4 received 12 health after exchange 18 26
+Grove vs Stone damage dealt 4 received 12 health after exchange 18 26
+Grove vs Current damage dealt 12 received 4 health after exchange 26 18
+Grove vs Grove damage dealt 8 received 8 health after exchange 22 22</code></pre>
 <h2 id="source">Complete ChucK source</h2>
 <p><a href="example.ck">Open the runnable ChucK file</a></p>
-<details><summary>Full source</summary><pre><code class="language-chuck">// Encode rock, paper, and scissors in cyclic order. The difference modulo three distinguishes ties, wins, and losses.
-
-[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
-for (0 =&gt; int a; a &lt; 3; a++) {
-    for (0 =&gt; int b; b &lt; 3; b++) {
-        (a-b+3)%3 =&gt; int d;
-        &lt;&lt;&lt; kind[a], kind[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
+<details><summary>Full source</summary><pre><code class="language-chuck">// All combatants have the same attack and defense. Only their type changes.
+[&quot;Stone&quot;,&quot;Current&quot;,&quot;Grove&quot;] @=&gt; string names[];
+12 =&gt; int attack;
+4 =&gt; int defense;
+30 =&gt; int startingHealth;
+fun int damage(int attackType, int defenseType) {
+    (attackType-defenseType+3)%3 =&gt; int difference;
+    Math.max(0,attack-defense) =&gt; int baseDamage;
+    if (difference == 1) return baseDamage * 3 / 2;
+    if (difference == 2) return baseDamage / 2;
+    return baseDamage;
+}
+for (int unit; unit &lt; names.size(); unit++) {
+    for (int opponent; opponent &lt; names.size(); opponent++) {
+        damage(unit,opponent) =&gt; int dealt;
+        damage(opponent,unit) =&gt; int received;
+        &lt;&lt;&lt; names[unit], &quot;vs&quot;, names[opponent], &quot;damage dealt&quot;, dealt, &quot;received&quot;, received,
+            &quot;health after exchange&quot;, startingHealth-received, startingHealth-dealt &gt;&gt;&gt;;
     }
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>

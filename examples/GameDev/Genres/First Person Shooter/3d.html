@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>First Person Shooter</title>
+<title>First-person shooter arena</title>
 <style>
 :root{color-scheme:light dark}
 body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
@@ -16,74 +16,148 @@ h2{margin-top:2rem}h3{margin-top:1.5rem}
 </head>
 <body>
 <main>
-<h1>First Person Shooter</h1>
-<p class="lead">A first-person shot starts at the camera and follows its forward direction. The gameplay question is which eligible volume the shot reaches first.</p>
+<h1>First-person shooter arena</h1>
+<p class="lead">Build an original first-person arena with movement, turns, walls, a sentry and limited ammunition. The player must navigate around cover, collect ammunition and eliminate the sentry. The trace reports what the camera and combat operate on each tick.</p>
 <nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
 <h2 id="run">Run the example</h2>
-<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<p>Use ChucK 1.5.5.9 from the repository root. The scene and inputs are generated in the script.</p>
 <pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/First Person Shooter/3d.ck&quot;</code></pre>
 <h2 id="implementation">How the implementation works</h2>
-<p>Create simple spherical target bounds and project each center offset onto the view ray. The perpendicular distance bounds the intersection and the nearer root gives the entry point when it is positive.</p>
-<h3>Build the starting state</h3>
-<p>Generate spherical hit volumes for a target and a closer obstruction. The camera eye and forward direction define the first-person view.</p>
-<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">@(0.,1.5,0.) =&gt; vec3 eye;
-@(0.,0.,1.) =&gt; vec3 aim;
-[@(0.,1.5,8.), @(0.,1.5,4.)] @=&gt; vec3 center[];
-[0.65,0.45] @=&gt; float radius[];
-if (me.args() &amp;&amp; me.arg(0) == &quot;clear&quot;) 2.0 =&gt; center[1].x;
-100.0 =&gt; float closest;
--1 =&gt; int hitId;
-for (int i; i &lt; center.size(); i++) {</code></pre></figure>
-<h3>Resolve a turn or tick</h3>
-<p>Project each center onto the shot ray. The perpendicular distance determines whether the ray intersects the sphere, and the entry depth determines which impact happens first.</p>
-<figure><figcaption>Source lines 13–22</figcaption><pre><code class="language-chuck">    if (discriminant &lt; 0) continue;
-    projection - Math.sqrt(discriminant) =&gt; float distance;
-    if (distance &gt; 0 &amp;&amp; distance &lt; closest) {
-        i =&gt; hitId;
-        distance =&gt; closest;
+<h3>Generate an arena and an eye position</h3>
+<p>Each string is a row of ground cells, with walls marked by #. The eye is a 3D position at standing height. Four headings define its forward vector, so the same movement input is relative to the direction the player is facing.</p>
+<figure><figcaption>Source lines 2–7</figcaption><pre><code class="language-chuck">[&quot;#########&quot;,&quot;#...#...#&quot;,&quot;#...#...#&quot;,&quot;#...#...#&quot;,&quot;#.......#&quot;,&quot;#.......#&quot;,&quot;#########&quot;] @=&gt; string map[];
+[@(1.,0.,0.),@(0.,0.,1.),@(-1.,0.,0.),@(0.,0.,-1.)] @=&gt; vec3 forward[];
+@(1.5,1.5,1.5) =&gt; vec3 eye;
+@(7.5,1.5,1.5) =&gt; vec3 sentry;
+@(3.5,1.5,5.5) =&gt; vec3 supply;
+&quot;frwwwwlwwwwwwlff&quot; =&gt; string controls;</code></pre></figure>
+<h3>Clip movement and shots to the level</h3>
+<p>Reject a move into a blocked cell. For fire, compare a sphere intersection at the sentry against the nearest sampled wall distance. A wall closer than the target stops the shot. Use the same wall query when deciding whether the sentry can retaliate.</p>
+<figure><figcaption>Source lines 17–31</figcaption><pre><code class="language-chuck">fun float wallDepth(vec3 start, vec3 ray, float reach) {
+    for (0.05 =&gt; float depth; depth &lt; reach; 0.05 +=&gt; depth)
+        if (blocked(start+ray*depth)) return depth;
+    return reach;
+}
+
+fun float enemyDepth(vec3 start, vec3 ray) {
+    sentry-start =&gt; vec3 offset;
+    offset.dot(ray) =&gt; float along;
+    0.35*0.35-offset.dot(offset)+along*along =&gt; float discriminant;
+    if (discriminant &lt; 0.0) return -1.0;
+    along-Math.sqrt(discriminant) =&gt; float entry;
+    if (entry &gt; 0.0) return entry;
+    along+Math.sqrt(discriminant) =&gt; float leave;
+    if (leave &gt; 0.0) return leave;</code></pre></figure>
+<h3>Tie navigation to combat resources</h3>
+<p>Shoot once facing the wall, then walk around it via the lower corridor. The ammunition pickup supports the two hits needed to clear the arena. When the sentry can see the player nearby, its periodic counterfire makes route and timing matter.</p>
+<figure><figcaption>Source lines 48–65</figcaption><pre><code class="language-chuck">    if (!collected &amp;&amp; (eye-supply).magnitude() &lt; 0.5) {
+        1 =&gt; collected;
+        2 +=&gt; ammunition;
+        &lt;&lt;&lt; &quot;Ammo picked up&quot; &gt;&gt;&gt;;
     }
-}
-100 =&gt; int health;
-if (hitId == 0) 35 -=&gt; health;
-&lt;&lt;&lt; &quot;Impact index:&quot;, hitId, &quot;target health:&quot;, health &gt;&gt;&gt;;</code></pre></figure>
-<h3>Read the outcome</h3>
-<p>Apply damage only if the nearest hit is the target. An obstruction still terminates the shot.</p>
-<figure><figcaption>Source lines 18–22</figcaption><pre><code class="language-chuck">    }
-}
-100 =&gt; int health;
-if (hitId == 0) 35 -=&gt; health;
-&lt;&lt;&lt; &quot;Impact index:&quot;, hitId, &quot;target health:&quot;, health &gt;&gt;&gt;;</code></pre></figure>
+    if (action == 102 &amp;&amp; ammunition &gt; 0) {
+        ammunition--;
+        enemyDepth(eye,ray) =&gt; float target;
+        if (target &gt; 0.0 &amp;&amp; target &lt; wallDepth(eye,ray,12.0)) {
+            enemyHealth--;
+            &lt;&lt;&lt; &quot;Sentry hit&quot;, target &gt;&gt;&gt;;
+        } else &lt;&lt;&lt; &quot;Shot blocked or missed&quot; &gt;&gt;&gt;;
+    } else if (action == 102) &lt;&lt;&lt; &quot;Out of ammunition&quot; &gt;&gt;&gt;;
+    eye-sentry =&gt; vec3 toPlayer;
+    toPlayer.magnitude() =&gt; float distance;
+    if (enemyHealth &gt; 0 &amp;&amp; tick % 3 == 2 &amp;&amp; distance &gt; 0.0 &amp;&amp; distance &lt; 4.5
+        &amp;&amp; wallDepth(sentry,toPlayer/distance,5.0) &gt;= distance) {
+        health--;</code></pre></figure>
+<h2>Work through the default input</h2>
+<p>The default route turns south, travels to the bottom corridor and then turns east. After passing the ammo pickup, it faces north from X = 7.5. The sentry is four units ahead, so its spherical bound is entered about 3.65 units down the ray. The wall behind it is farther away, allowing the shot to count.</p>
 <h2>Design choices and limitations</h2>
-<p>Use the nearest positive hit for damage and place the visual impact at that same distance. The display effect is derived from the query, so its placement cannot disagree with the target receiving damage.</p>
+<p>This version demonstrates the gameplay loop through a first-person camera state rather than a rendered 3D window. A renderer would use the eye and orientation as its view. The ray marcher is approximate, so an exact grid traversal or physics raycast is the next step for thin geometry. The sample uses discrete headings and one-unit cell movement.</p>
 <h2 id="check">Verify and experiment</h2>
-<p>Baseline output from the default run.</p>
-<pre><code class="language-text">Impact index: 1 target health: 100</code></pre>
-<p>Run the clear variant to move the obstruction aside. Compare the selected hit and target health with the blocked case.</p>
-<p>Run with :clear to move the obstruction aside. The target health should decrease from 100 to 65.</p>
+<p>The default route prints Shot blocked or missed, Ammo picked up, and Arena cleared. Pass fw to try firing at the wall and moving forward with no route around the obstacle. The sentry remains active.</p>
+<pre><code class="language-text">&quot;Shot blocked or missed&quot; :(string)
+&quot;Ammo picked up&quot; :(string)
+&quot;Sentry fires back&quot; :(string)
+Sentry hit 3.650000
+&quot;Sentry fires back&quot; :(string)
+Sentry hit 3.650000
+&quot;Arena cleared&quot; :(string)</code></pre>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/First Person Shooter/3d.ck:fw&quot;</code></pre>
 <h2 id="source">Complete ChucK source</h2>
 <p><a href="3d.ck">Open the runnable ChucK file</a></p>
-<details><summary>Full source</summary><pre><code class="language-chuck">// First-person hitscan with one blocker and one target.
-@(0.,1.5,0.) =&gt; vec3 eye;
-@(0.,0.,1.) =&gt; vec3 aim;
-[@(0.,1.5,8.), @(0.,1.5,4.)] @=&gt; vec3 center[];
-[0.65,0.45] @=&gt; float radius[];
-if (me.args() &amp;&amp; me.arg(0) == &quot;clear&quot;) 2.0 =&gt; center[1].x;
-100.0 =&gt; float closest;
--1 =&gt; int hitId;
-for (int i; i &lt; center.size(); i++) {
-    center[i] - eye =&gt; vec3 offset;
-    offset.x*aim.x + offset.y*aim.y + offset.z*aim.z =&gt; float projection;
-    radius[i]*radius[i] - ((offset.x*offset.x + offset.y*offset.y + offset.z*offset.z) - projection*projection) =&gt; float discriminant;
-    if (discriminant &lt; 0) continue;
-    projection - Math.sqrt(discriminant) =&gt; float distance;
-    if (distance &gt; 0 &amp;&amp; distance &lt; closest) {
-        i =&gt; hitId;
-        distance =&gt; closest;
-    }
+<details><summary>Full source</summary><pre><code class="language-chuck">// Procedural first-person arena. w/s move, l/r turn, f fires, . waits.
+[&quot;#########&quot;,&quot;#...#...#&quot;,&quot;#...#...#&quot;,&quot;#...#...#&quot;,&quot;#.......#&quot;,&quot;#.......#&quot;,&quot;#########&quot;] @=&gt; string map[];
+[@(1.,0.,0.),@(0.,0.,1.),@(-1.,0.,0.),@(0.,0.,-1.)] @=&gt; vec3 forward[];
+@(1.5,1.5,1.5) =&gt; vec3 eye;
+@(7.5,1.5,1.5) =&gt; vec3 sentry;
+@(3.5,1.5,5.5) =&gt; vec3 supply;
+&quot;frwwwwlwwwwwwlff&quot; =&gt; string controls;
+if (me.args()) me.arg(0) =&gt; controls;
+
+fun int blocked(vec3 position) {
+    Math.floor(position.x) $ int =&gt; int column;
+    Math.floor(position.z) $ int =&gt; int row;
+    return row &lt; 0 || row &gt;= map.size() || column &lt; 0 || column &gt;= map[row].length()
+        || map[row].charAt(column) == 35;
 }
-100 =&gt; int health;
-if (hitId == 0) 35 -=&gt; health;
-&lt;&lt;&lt; &quot;Impact index:&quot;, hitId, &quot;target health:&quot;, health &gt;&gt;&gt;;</code></pre></details>
+
+fun float wallDepth(vec3 start, vec3 ray, float reach) {
+    for (0.05 =&gt; float depth; depth &lt; reach; 0.05 +=&gt; depth)
+        if (blocked(start+ray*depth)) return depth;
+    return reach;
+}
+
+fun float enemyDepth(vec3 start, vec3 ray) {
+    sentry-start =&gt; vec3 offset;
+    offset.dot(ray) =&gt; float along;
+    0.35*0.35-offset.dot(offset)+along*along =&gt; float discriminant;
+    if (discriminant &lt; 0.0) return -1.0;
+    along-Math.sqrt(discriminant) =&gt; float entry;
+    if (entry &gt; 0.0) return entry;
+    along+Math.sqrt(discriminant) =&gt; float leave;
+    if (leave &gt; 0.0) return leave;
+    return -1.0;
+}
+
+0 =&gt; int heading =&gt; int collected;
+2 =&gt; int ammunition =&gt; int enemyHealth;
+5 =&gt; int health;
+for (int tick; tick &lt; controls.length() &amp;&amp; health &gt; 0 &amp;&amp; enemyHealth &gt; 0; tick++) {
+    controls.charAt(tick) =&gt; int action;
+    if (action == 114) (heading+1)%4 =&gt; heading;
+    if (action == 108) (heading+3)%4 =&gt; heading;
+    forward[heading] =&gt; vec3 ray;
+    if (action == 119 || action == 115) {
+        eye + ray*(action == 119 ? 1.0 : -1.0) =&gt; vec3 next;
+        if (!blocked(next)) next =&gt; eye;
+        else &lt;&lt;&lt; &quot;Movement blocked by wall&quot; &gt;&gt;&gt;;
+    }
+    if (!collected &amp;&amp; (eye-supply).magnitude() &lt; 0.5) {
+        1 =&gt; collected;
+        2 +=&gt; ammunition;
+        &lt;&lt;&lt; &quot;Ammo picked up&quot; &gt;&gt;&gt;;
+    }
+    if (action == 102 &amp;&amp; ammunition &gt; 0) {
+        ammunition--;
+        enemyDepth(eye,ray) =&gt; float target;
+        if (target &gt; 0.0 &amp;&amp; target &lt; wallDepth(eye,ray,12.0)) {
+            enemyHealth--;
+            &lt;&lt;&lt; &quot;Sentry hit&quot;, target &gt;&gt;&gt;;
+        } else &lt;&lt;&lt; &quot;Shot blocked or missed&quot; &gt;&gt;&gt;;
+    } else if (action == 102) &lt;&lt;&lt; &quot;Out of ammunition&quot; &gt;&gt;&gt;;
+    eye-sentry =&gt; vec3 toPlayer;
+    toPlayer.magnitude() =&gt; float distance;
+    if (enemyHealth &gt; 0 &amp;&amp; tick % 3 == 2 &amp;&amp; distance &gt; 0.0 &amp;&amp; distance &lt; 4.5
+        &amp;&amp; wallDepth(sentry,toPlayer/distance,5.0) &gt;= distance) {
+        health--;
+        &lt;&lt;&lt; &quot;Sentry fires back&quot; &gt;&gt;&gt;;
+    }
+    &lt;&lt;&lt; &quot;Eye&quot;, eye, &quot;heading&quot;, heading, &quot;wall depth&quot;, wallDepth(eye,ray,12.0),
+        &quot;ammo&quot;, ammunition, &quot;health&quot;, health, &quot;sentry health&quot;, enemyHealth &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}
+if (!enemyHealth) &lt;&lt;&lt; &quot;Arena cleared&quot; &gt;&gt;&gt;;
+else if (!health) &lt;&lt;&lt; &quot;Player defeated&quot; &gt;&gt;&gt;;
+else &lt;&lt;&lt; &quot;Arena still active&quot; &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

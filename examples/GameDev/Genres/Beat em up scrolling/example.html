@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beat em up scrolling</title>
+<title>Side-scrolling beat ’em up</title>
 <style>
 :root{color-scheme:light dark}
 body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
@@ -16,72 +16,104 @@ h2{margin-top:2rem}h3{margin-top:1.5rem}
 </head>
 <body>
 <main>
-<h1>Beat em up scrolling</h1>
-<p class="lead">A scrolling brawler has two related coordinates, progress through the stage and a lane within the stage. Opponents only block or receive an attack through the rules you assign to their lane and range.</p>
+<h1>Side-scrolling beat ’em up</h1>
+<p class="lead">Build an original lane-based street stage. Push through two encounters, line up attacks with enemies in depth, and open the next section by clearing the current group.</p>
 <nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
 <h2 id="run">Run the example</h2>
-<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<p>Use ChucK 1.5.5.9 from the repository root. The scene and inputs are generated in the script.</p>
 <pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Beat em up scrolling/example.ck&quot;</code></pre>
 <h2 id="implementation">How the implementation works</h2>
-<p>Resolve an attack against the enemy in the current lane. Movement and combat modify world state. The gate reads that state after the attack and limits further progress while opponents remain.</p>
-<h3>Build the starting state</h3>
-<p>Give the player a forward coordinate and a lane. Store one opponent&#x27;s position and health per lane.</p>
-<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;ddjwswjd&quot; =&gt; string moves;
-if (me.args()) me.arg(0) =&gt; moves;
-[3,3] @=&gt; int enemies[];
-[1,1] @=&gt; int health[];
-0 =&gt; int x;
-0 =&gt; int lane;
-for (0 =&gt; int i; i &lt; moves.length(); i++) {
-    moves.charAt(i) =&gt; int keyCode;</code></pre></figure>
-<h3>Resolve a turn or tick</h3>
-<p>Resolve j against the opponent in the current lane and require attack range. Let w and s change lanes independently of forward movement.</p>
-<figure><figcaption>Source lines 11–16</figcaption><pre><code class="language-chuck">    if (keyCode == 119) 1 =&gt; lane;
-    if (keyCode == 115) 0 =&gt; lane;
-    if (keyCode == 106 &amp;&amp; enemies[lane]-x &lt;= 1 &amp;&amp; health[lane]) health[lane]--;
-    if (keyCode == 100 &amp;&amp; (x &lt; 2 || health[0]+health[1] == 0)) x++;
-    &lt;&lt;&lt; &quot;x, lane, enemies&quot;,x,lane,health[0]+health[1] &gt;&gt;&gt;;
-}</code></pre></figure>
-<h3>Read the outcome</h3>
-<p>Clamp forward progress at the gate while either opponent is alive. Open the route as soon as both health values reach zero.</p>
-<figure><figcaption>Source lines 11–16</figcaption><pre><code class="language-chuck">    if (keyCode == 119) 1 =&gt; lane;
-    if (keyCode == 115) 0 =&gt; lane;
-    if (keyCode == 106 &amp;&amp; enemies[lane]-x &lt;= 1 &amp;&amp; health[lane]) health[lane]--;
-    if (keyCode == 100 &amp;&amp; (x &lt; 2 || health[0]+health[1] == 0)) x++;
-    &lt;&lt;&lt; &quot;x, lane, enemies&quot;,x,lane,health[0]+health[1] &gt;&gt;&gt;;
-}</code></pre></figure>
+<h3>Lay out encounters in world space</h3>
+<p>Generate four enemies with X positions, lane IDs and health. The first pair guards the early gate. The second pair only becomes active after the first group is cleared. Their world coordinates are independent of the screen and camera.</p>
+<figure><figcaption>Source lines 5–9</figcaption><pre><code class="language-chuck">[3,3,7,8] @=&gt; int enemyX[];
+[0,1,1,0] @=&gt; int enemyLane[];
+[2,2,2,2] @=&gt; int health[];
+[2,2,2,3] @=&gt; int enemyPower[];
+[2,7] @=&gt; int gate[];</code></pre></figure>
+<h3>Resolve a hit in the current lane</h3>
+<p>A strike needs both the correct lane and a world-space distance of at most one. A successful strike consumes one point of health. The sample breaks after the first hit so one button press does not damage two enemies.</p>
+<figure><figcaption>Source lines 17–26</figcaption><pre><code class="language-chuck">    if (action == 106 &amp;&amp; encounter &lt; gate.size()) {
+        for (start =&gt; int i; i &lt; start+2; i++) {
+            if (health[i] &gt; 0 &amp;&amp; lane == enemyLane[i] &amp;&amp; Math.abs(enemyX[i]-playerX) &lt;= 1) {
+                health[i]--;
+                &lt;&lt;&lt; &quot;Strike&quot;, i, &quot;enemy health&quot;, health[i] &gt;&gt;&gt;;
+                break;
+            }
+        }
+    }
+    if (encounter &lt; gate.size() &amp;&amp; health[start]+health[start+1] == 0) {</code></pre></figure>
+<h3>Open the gate and advance the camera</h3>
+<p>Clear both enemies to advance the encounter index. Only then can movement pass the current gate. The camera follows the furthest point reached with a two-cell offset. Surviving enemies can retaliate on their periodic tick when the player is still in reach.</p>
+<figure><figcaption>Source lines 26–32</figcaption><pre><code class="language-chuck">    if (encounter &lt; gate.size() &amp;&amp; health[start]+health[start+1] == 0) {
+        encounter++;
+        &lt;&lt;&lt; &quot;Gate opened&quot;, encounter &gt;&gt;&gt;;
+    }
+    if (action == 100 &amp;&amp; (encounter == gate.size() || playerX &lt; gate[encounter])) playerX++;
+    if (action == 97 &amp;&amp; playerX &gt; cameraX) playerX--;
+    Math.max(cameraX,playerX-2) =&gt; cameraX;</code></pre></figure>
+<h2>Work through the default input</h2>
+<p>At world X = 2, the player can reach the first enemy at X = 3 but only in lane zero. After two hits, that opponent is gone. The other opponent is still active, so the gate stays shut until the player changes lanes and defeats it. The next exchange can now occur farther along the stage.</p>
 <h2>Design choices and limitations</h2>
-<p>Decouple the camera from the progress gate. A camera clamp changes what is visible, while a movement clamp changes which interactions the actor can reach. Apply both when the arena design calls for them.</p>
+<p>The demo has two lanes and fixed enemy positions. A continuous brawler can use a depth coordinate and test overlap in both axes. Preserve the separation between world-space collision and the camera offset. For an animated combat system, damage and retaliation should each have their own timing and hit state.</p>
 <h2 id="check">Verify and experiment</h2>
-<p>Baseline output from the default run.</p>
-<pre><code class="language-text">x, lane, enemies 1 0 2
-x, lane, enemies 2 0 2
-x, lane, enemies 2 0 1
-x, lane, enemies 2 1 1
-x, lane, enemies 2 0 1
-x, lane, enemies 2 1 1
-x, lane, enemies 2 1 0
-x, lane, enemies 3 1 0</code></pre>
-<p>Attack in the wrong lane and confirm that the gate stays closed. Defeat the last opponent and check that forward input can advance again.</p>
-<p>Pass :dddd and observe the gate stop progress. Then run the default sequence and find the attacks that release it.</p>
+<p>The default script opens both gates and clears the stage. Run the forward-only sequence to verify that movement remains at the first gate and nearby enemies can still deal damage.</p>
+<pre><code class="language-text">Strike 0 enemy health 1
+Strike 0 enemy health 0
+Strike 1 enemy health 1
+Strike 1 enemy health 0
+Gate opened 1
+Strike 2 enemy health 1
+Strike 2 enemy health 0
+Strike 3 enemy health 1
+Strike 3 enemy health 0
+Gate opened 2
+&quot;Stage cleared&quot; :(string)</code></pre>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Beat em up scrolling/example.ck:dddddddddddd&quot;</code></pre>
 <h2 id="source">Complete ChucK source</h2>
 <p><a href="example.ck">Open the runnable ChucK file</a></p>
-<details><summary>Full source</summary><pre><code class="language-chuck">// Advance along a two-lane street. Enemies hold the gate shut. Use d to advance, w and s to change lanes, and j to attack.
+<details><summary>Full source</summary><pre><code class="language-chuck">// Walk along the stage with d/a, change lanes with w/s, and strike with j.
+&quot;ddjjwjjdddddjjsjjddd&quot; =&gt; string commands;
+if (me.args()) me.arg(0) =&gt; commands;
 
-&quot;ddjwswjd&quot; =&gt; string moves;
-if (me.args()) me.arg(0) =&gt; moves;
-[3,3] @=&gt; int enemies[];
-[1,1] @=&gt; int health[];
-0 =&gt; int x;
-0 =&gt; int lane;
-for (0 =&gt; int i; i &lt; moves.length(); i++) {
-    moves.charAt(i) =&gt; int keyCode;
-    if (keyCode == 119) 1 =&gt; lane;
-    if (keyCode == 115) 0 =&gt; lane;
-    if (keyCode == 106 &amp;&amp; enemies[lane]-x &lt;= 1 &amp;&amp; health[lane]) health[lane]--;
-    if (keyCode == 100 &amp;&amp; (x &lt; 2 || health[0]+health[1] == 0)) x++;
-    &lt;&lt;&lt; &quot;x, lane, enemies&quot;,x,lane,health[0]+health[1] &gt;&gt;&gt;;
-}</code></pre></details>
+[3,3,7,8] @=&gt; int enemyX[];
+[0,1,1,0] @=&gt; int enemyLane[];
+[2,2,2,2] @=&gt; int health[];
+[2,2,2,3] @=&gt; int enemyPower[];
+[2,7] @=&gt; int gate[];
+12 =&gt; int playerHealth;
+0 =&gt; int playerX =&gt; int lane =&gt; int encounter =&gt; int cameraX;
+for (int tick; tick &lt; commands.length() &amp;&amp; playerHealth &gt; 0 &amp;&amp; playerX &lt; 10; tick++) {
+    commands.charAt(tick) =&gt; int action;
+    if (action == 119) 1 =&gt; lane;
+    if (action == 115) 0 =&gt; lane;
+    2*encounter =&gt; int start;
+    if (action == 106 &amp;&amp; encounter &lt; gate.size()) {
+        for (start =&gt; int i; i &lt; start+2; i++) {
+            if (health[i] &gt; 0 &amp;&amp; lane == enemyLane[i] &amp;&amp; Math.abs(enemyX[i]-playerX) &lt;= 1) {
+                health[i]--;
+                &lt;&lt;&lt; &quot;Strike&quot;, i, &quot;enemy health&quot;, health[i] &gt;&gt;&gt;;
+                break;
+            }
+        }
+    }
+    if (encounter &lt; gate.size() &amp;&amp; health[start]+health[start+1] == 0) {
+        encounter++;
+        &lt;&lt;&lt; &quot;Gate opened&quot;, encounter &gt;&gt;&gt;;
+    }
+    if (action == 100 &amp;&amp; (encounter == gate.size() || playerX &lt; gate[encounter])) playerX++;
+    if (action == 97 &amp;&amp; playerX &gt; cameraX) playerX--;
+    Math.max(cameraX,playerX-2) =&gt; cameraX;
+    if (encounter &lt; gate.size() &amp;&amp; tick % 4 == 3) {
+        for (2*encounter =&gt; int i; i &lt; 2*encounter+2; i++)
+            if (health[i] &gt; 0 &amp;&amp; lane == enemyLane[i] &amp;&amp; Math.abs(enemyX[i]-playerX) &lt;= 1)
+                Math.max(0,playerHealth-enemyPower[i]) =&gt; playerHealth;
+    }
+    &lt;&lt;&lt; &quot;Stage&quot;, playerX, &quot;screen&quot;, playerX-cameraX, &quot;lane&quot;, lane, &quot;health&quot;, playerHealth &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}
+if (playerX &gt;= 10) &lt;&lt;&lt; &quot;Stage cleared&quot; &gt;&gt;&gt;;
+else if (!playerHealth) &lt;&lt;&lt; &quot;Player defeated&quot; &gt;&gt;&gt;;
+else &lt;&lt;&lt; &quot;Encounters cleared&quot;, encounter &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>
