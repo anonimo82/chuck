@@ -1,13 +1,13 @@
 // Check the crate's destination cell before moving either object. Keep both positions if the path is blocked.
 
-1 => int giocatore;
-2 => int cassa;
-5 => int muro;
+1 => int player;
+2 => int crate;
+5 => int wall;
 for (0 => int i; i < 5; i++) {
-    giocatore+1 => int avanti;
-    if (avanti == cassa && cassa+1 != muro) {
-        cassa++;
-        giocatore++;
+    player+1 => int forward;
+    if (forward == crate && crate+1 != wall) {
+        crate++;
+        player++;
     }
-    <<< "player and crate",giocatore,cassa >>>;
+    <<< "player and crate",player,crate >>>;
 }

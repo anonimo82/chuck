@@ -1,17 +1,17 @@
 // Alternate between the player's action and the enemy's response. Potions are limited. Use a to attack and p to heal.
 
-"aapaa" => string mosse;
-if (me.args()) me.arg(0) => mosse;
-12 => int eroe;
-14 => int guardiano;
-1 => int pozioni;
-for (0 => int i; i < mosse.length() && eroe > 0 && guardiano > 0; i++) {
-    if (mosse.charAt(i)==112 && pozioni) {
-        Math.min(12,eroe+6) $ int => eroe;
-        pozioni--;
+"aapaa" => string moves;
+if (me.args()) me.arg(0) => moves;
+12 => int hero;
+14 => int watcher;
+1 => int potions;
+for (0 => int i; i < moves.length() && hero > 0 && watcher > 0; i++) {
+    if (moves.charAt(i)==112 && potions) {
+        Math.min(12,hero+6) $ int => hero;
+        potions--;
     }
-    if (mosse.charAt(i)==97) 4 -=> guardiano;
-    if (guardiano > 0) 3 -=> eroe;
-    <<< "hero, guardian, potions",Math.max(0,eroe) $ int,Math.max(0,guardiano) $ int,pozioni >>>;
+    if (moves.charAt(i)==97) 4 -=> watcher;
+    if (watcher > 0) 3 -=> hero;
+    <<< "hero, guardian, potions",Math.max(0,hero) $ int,Math.max(0,watcher) $ int,potions >>>;
 }
-if (guardiano <= 0) <<< "mission complete, +10 experience" >>>;
+if (watcher <= 0) <<< "mission complete, +10 experience" >>>;

@@ -22,12 +22,12 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Scroll at a constant speed. Jump with j before each obstacle. End the run if the character is too low when crossing it.
 
-&quot;..j......j..&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
+&quot;..j......j..&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
 0.0 =&gt; float y;
 0.0 =&gt; float vy;
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    if (mosse.charAt(i)==106 &amp;&amp; y==0) 2 =&gt; vy;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i)==106 &amp;&amp; y==0) 2 =&gt; vy;
     0.55 -=&gt; vy;
     Math.max(0,y+vy) =&gt; y;
     if (y==0) 0 =&gt; vy;

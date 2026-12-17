@@ -22,16 +22,16 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Check the crate&#x27;s destination cell before moving either object. Keep both positions if the path is blocked.
 
-1 =&gt; int giocatore;
-2 =&gt; int cassa;
-5 =&gt; int muro;
+1 =&gt; int player;
+2 =&gt; int crate;
+5 =&gt; int wall;
 for (0 =&gt; int i; i &lt; 5; i++) {
-    giocatore+1 =&gt; int avanti;
-    if (avanti == cassa &amp;&amp; cassa+1 != muro) {
-        cassa++;
-        giocatore++;
+    player+1 =&gt; int forward;
+    if (forward == crate &amp;&amp; crate+1 != wall) {
+        crate++;
+        player++;
     }
-    &lt;&lt;&lt; &quot;player and crate&quot;,giocatore,cassa &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;player and crate&quot;,player,crate &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

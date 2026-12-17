@@ -22,14 +22,14 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Keep the passenger&#x27;s offset by applying the platform&#x27;s displacement while in contact. Once they separate, apply the character&#x27;s own velocity.
 
-0.0 =&gt; float piattaforma;
+0.0 =&gt; float platform;
 0.4 =&gt; float x;
 for (0 =&gt; int i; i &lt; 8; i++) {
-    2.0 * Math.sin((i+1)*0.25) =&gt; float avanti;
-    if (i &lt; 5) avanti - piattaforma +=&gt; x;
-    avanti =&gt; piattaforma;
+    2.0 * Math.sin((i+1)*0.25) =&gt; float forward;
+    if (i &lt; 5) forward - platform +=&gt; x;
+    forward =&gt; platform;
     0.1 +=&gt; x;
-    &lt;&lt;&lt; &quot;platform and passenger&quot;, piattaforma, x &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;platform and passenger&quot;, platform, x &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

@@ -22,21 +22,21 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Resolve both actions simultaneously. A block absorbs a strike, a grab defeats a block, and a strike interrupts a grab. Pass :cgpc to try a different sequence.
 
-fun int danno(int attacco, int difesa) {
-    if (attacco == 99 &amp;&amp; difesa != 103) return 3;
-    if (attacco == 112 &amp;&amp; difesa == 103) return 4;
+fun int damage(int attack, int defense) {
+    if (attack == 99 &amp;&amp; defense != 103) return 3;
+    if (attack == 112 &amp;&amp; defense == 103) return 4;
     return 0;
 }
-&quot;cgpcgc&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
-&quot;pcgcpp&quot; =&gt; string rivale;
+&quot;cgpcgc&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+&quot;pcgcpp&quot; =&gt; string rival;
 12 =&gt; int a;
 12 =&gt; int b;
-for (0 =&gt; int i; i &lt; mosse.length() &amp;&amp; a &gt; 0 &amp;&amp; b &gt; 0; i++) {
-    mosse.charAt(i) =&gt; int x;
-    rivale.charAt(i%rivale.length()) =&gt; int y;
-    danno(y,x) -=&gt; a;
-    danno(x,y) -=&gt; b;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; a &gt; 0 &amp;&amp; b &gt; 0; i++) {
+    moves.charAt(i) =&gt; int x;
+    rival.charAt(i%rival.length()) =&gt; int y;
+    damage(y,x) -=&gt; a;
+    damage(x,y) -=&gt; b;
     &lt;&lt;&lt; &quot;round and health&quot;,i+1,Math.max(0,a) $ int,Math.max(0,b) $ int &gt;&gt;&gt;;
 }
 &lt;&lt;&lt; &quot;health difference&quot;,a-b &gt;&gt;&gt;;</code></pre></details>

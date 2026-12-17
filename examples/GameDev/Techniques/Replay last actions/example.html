@@ -25,25 +25,25 @@ chuck --silent &quot;examples/GameDev/Techniques/Replay last actions/example.ck:
 <details><summary>Full source</summary><pre><code>// Record inputs in a ring buffer. Save the state before the oldest input so playback can reconstruct the last actions.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 [3,5,-2,7,-4,8,-3] @=&gt; int input[];
-int azioni[4];
-int prima[4];
+int actions[4];
+int before[4];
 0 =&gt; int x;
 for (0 =&gt; int i; i&lt;input.size(); i++) {
-    x =&gt; prima[i%4];
-    input[i] =&gt; azioni[i%4];
+    x =&gt; before[i%4];
+    input[i] =&gt; actions[i%4];
     input[i] +=&gt; x;
 }
-input.size()%4 =&gt; int inizio;
-prima[inizio] =&gt; int replica;
+input.size()%4 =&gt; int start;
+before[start] =&gt; int replica;
 for (0 =&gt; int i; i&lt;4; i++) {
-    azioni[(inizio+i)%4] +=&gt; replica;
-    tela.disco(8+replica,6+10*i,3,@(0.4,0.85,1));
+    actions[(start+i)%4] +=&gt; replica;
+    canvas.fillCircle(8+replica,6+10*i,3,@(0.4,0.85,1));
 }
 &lt;&lt;&lt; &quot;original and replayed state&quot;,x,replica &gt;&gt;&gt;;
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

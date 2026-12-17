@@ -22,28 +22,28 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Collect a dot on the first visit to a cell. Move the guard after each command and end the game if both occupy the same cell. Use wasd to move.
 
-[&quot;#####&quot;,&quot;#...#&quot;,&quot;#.#.#&quot;,&quot;#...#&quot;,&quot;#####&quot;] @=&gt; string mappa[];
-&quot;ddssaa&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
-int raccolte[25];
+[&quot;#####&quot;,&quot;#...#&quot;,&quot;#.#.#&quot;,&quot;#...#&quot;,&quot;#####&quot;] @=&gt; string map[];
+&quot;ddssaa&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+int collected[25];
 1 =&gt; int x =&gt; int y;
-[18,17,16,11,6,7,8,13] @=&gt; int giro[];
-0 =&gt; int punti;
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    mosse.charAt(i) =&gt; int t;
+[18,17,16,11,6,7,8,13] @=&gt; int lap[];
+0 =&gt; int points;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    moves.charAt(i) =&gt; int t;
     x+(t==100)-(t==97) =&gt; int nx;
     y+(t==115)-(t==119) =&gt; int ny;
-    if (mappa[ny].charAt(nx) != 35) {
+    if (map[ny].charAt(nx) != 35) {
         nx =&gt; x;
         ny =&gt; y;
     }
-    5*y+x =&gt; int cella;
-    if (!raccolte[cella]) {
-        1 =&gt; raccolte[cella];
-        punti++;
+    5*y+x =&gt; int cell;
+    if (!collected[cell]) {
+        1 =&gt; collected[cell];
+        points++;
     }
-    &lt;&lt;&lt; &quot;cell and score&quot;,cella,punti &gt;&gt;&gt;;
-    if (giro[i%giro.size()] == cella || punti == 8) break;
+    &lt;&lt;&lt; &quot;cell and score&quot;,cell,points &gt;&gt;&gt;;
+    if (lap[i%lap.size()] == cell || points == 8) break;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

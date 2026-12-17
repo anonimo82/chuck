@@ -22,12 +22,12 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Apply the impulse on the button&#x27;s rising edge while grounded. Shorten the jump if the player releases the button while still rising.
 
-[0,1,1,0,0,0,0,0,0,0,0,0,0,0] @=&gt; int tasto[];
+[0,1,1,0,0,0,0,0,0,0,0,0,0,0] @=&gt; int keyCode[];
 0.0 =&gt; float y;
 0.0 =&gt; float vy;
-for (1 =&gt; int i; i &lt; tasto.size(); i++) {
-    if (tasto[i] &amp;&amp; !tasto[i-1] &amp;&amp; y == 0) 7.0 =&gt; vy;
-    if (!tasto[i] &amp;&amp; tasto[i-1] &amp;&amp; vy &gt; 3) 3 =&gt; vy;
+for (1 =&gt; int i; i &lt; keyCode.size(); i++) {
+    if (keyCode[i] &amp;&amp; !keyCode[i-1] &amp;&amp; y == 0) 7.0 =&gt; vy;
+    if (!keyCode[i] &amp;&amp; keyCode[i-1] &amp;&amp; vy &gt; 3) 3 =&gt; vy;
     0.98 -=&gt; vy;
     Math.max(0, y+0.1*vy) =&gt; y;
     if (y == 0) 0 =&gt; vy;

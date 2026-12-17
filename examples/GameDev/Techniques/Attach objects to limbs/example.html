@@ -22,11 +22,11 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Rotate the local offset by the arm angle. Add it to the wrist&#x27;s world-space position.
 
-@(2.0,3.0,0.0) =&gt; vec3 polso;
+@(2.0,3.0,0.0) =&gt; vec3 wrist;
 @(0.5,0.2,0.0) =&gt; vec3 offset;
 for (0 =&gt; int i; i &lt; 4; i++) {
     i*pi/6 =&gt; float a;
-    &lt;&lt;&lt; &quot;object&quot;, polso + @(offset.x*Math.cos(a)-offset.y*Math.sin(a), offset.x*Math.sin(a)+offset.y*Math.cos(a),0.0) &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;object&quot;, wrist + @(offset.x*Math.cos(a)-offset.y*Math.sin(a), offset.x*Math.sin(a)+offset.y*Math.cos(a),0.0) &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

@@ -25,18 +25,18 @@ chuck --silent &quot;examples/GameDev/Graphics/Motion blur/example.ck:build/moti
 <details><summary>Full source</summary><pre><code>// Integrate several positions over the exposure interval. Averaging the samples spreads the color along the motion path.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
-    0 =&gt; int coperti;
+    0 =&gt; int covered;
     for (0 =&gt; int i; i&lt;8; i++) {
         x-12-5*i =&gt; int dx;
         y-24 =&gt; int dy;
-        if (dx*dx+dy*dy &lt; 36) coperti++;
+        if (dx*dx+dy*dy &lt; 36) covered++;
     }
-    tela.metti(x,y,0.09*@(1,1,1)+coperti/8.0*@(0.22,0.7,0.85));
+    canvas.setPixel(x,y,0.09*@(1,1,1)+covered/8.0*@(0.22,0.7,0.85));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

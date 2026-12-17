@@ -25,18 +25,18 @@ chuck --silent &quot;examples/GameDev/Graphics/Lens flares/example.ck:build/lens
 <details><summary>Full source</summary><pre><code>// Place the lens flare elements along the line from the light to the center of the screen. Reduce their intensity when the light is occluded.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-12 =&gt; int luceX;
-11 =&gt; int luceY;
-0.7 =&gt; float visibile;
+PixelCanvas canvas;
+canvas.resize(64,48);
+12 =&gt; int lightX;
+11 =&gt; int lightY;
+0.7 =&gt; float visible;
 for (0 =&gt; int i; i&lt;5; i++) {
     0.5*i =&gt; float t;
-    (luceX+(32-luceX)*t)$int =&gt; int x;
-    (luceY+(24-luceY)*t)$int =&gt; int y;
-    tela.disco(x,y,5-i,visibile/(1+0.35*i)*@(1,0.56+0.09*i,0.45));
+    (lightX+(32-lightX)*t)$int =&gt; int x;
+    (lightY+(24-lightY)*t)$int =&gt; int y;
+    canvas.fillCircle(x,y,5-i,visible/(1+0.35*i)*@(1,0.56+0.09*i,0.45));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

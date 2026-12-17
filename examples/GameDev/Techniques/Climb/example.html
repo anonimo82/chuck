@@ -22,16 +22,16 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Enter the ladder state when the character is in contact and the player presses up. Use the climbing speed and clamp the height at the top.
 
-[0,1,1,1,1,1,1,1,0] @=&gt; int su[];
+[0,1,1,1,1,1,1,1,0] @=&gt; int up[];
 0.0 =&gt; float y;
-3.0 =&gt; float cima;
-0 =&gt; int scala;
-for (0 =&gt; int i; i &lt; su.size(); i++) {
+3.0 =&gt; float top;
+0 =&gt; int scale;
+for (0 =&gt; int i; i &lt; up.size(); i++) {
     // The character starts at the foot of the ladder.
-    if (!scala &amp;&amp; y==0 &amp;&amp; su[i]) 1 =&gt; scala;
-    if (scala &amp;&amp; su[i]) Math.min(cima, y+0.5) =&gt; y;
-    if (y==cima) 0 =&gt; scala;
-    &lt;&lt;&lt; &quot;elevation&quot;, y, &quot;climbing&quot;, scala &gt;&gt;&gt;;
+    if (!scale &amp;&amp; y==0 &amp;&amp; up[i]) 1 =&gt; scale;
+    if (scale &amp;&amp; up[i]) Math.min(top, y+0.5) =&gt; y;
+    if (y==top) 0 =&gt; scale;
+    &lt;&lt;&lt; &quot;elevation&quot;, y, &quot;climbing&quot;, scale &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

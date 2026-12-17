@@ -23,28 +23,28 @@
 <details><summary>Full source</summary><pre><code>// Find where the ball&#x27;s path crosses the target plane. A goal crosses the goal line. A dunk crosses the hoop&#x27;s horizontal plane from above.
 
 // Measure u and v on the target plane.
-fun vec2 incrocio(float t, vec2 prima, vec2 dopo) {
-    return prima + t*(dopo-prima);
+fun vec2 crossing(float t, vec2 before, vec2 after) {
+    return before + t*(after-before);
 }
 
-8.5 =&gt; float primaX;
-11.0 =&gt; float dopoX;
-10.0 =&gt; float porta;
-if (primaX &lt; porta &amp;&amp; dopoX &gt;= porta) {
-    (porta-primaX)/(dopoX-primaX) =&gt; float t;
-    incrocio(t,@(1.0,1.3),@(2.0,1.8)) =&gt; vec2 punto;
-    &lt;&lt;&lt; &quot;goal&quot;, punto.x &gt; 0 &amp;&amp; punto.x &lt; 3 &amp;&amp; punto.y &gt; 0 &amp;&amp; punto.y &lt; 2, punto &gt;&gt;&gt;;
+8.5 =&gt; float beforeX;
+11.0 =&gt; float afterX;
+10.0 =&gt; float door;
+if (beforeX &lt; door &amp;&amp; afterX &gt;= door) {
+    (door-beforeX)/(afterX-beforeX) =&gt; float t;
+    crossing(t,@(1.0,1.3),@(2.0,1.8)) =&gt; vec2 point;
+    &lt;&lt;&lt; &quot;goal&quot;, point.x &gt; 0 &amp;&amp; point.x &lt; 3 &amp;&amp; point.y &gt; 0 &amp;&amp; point.y &lt; 2, point &gt;&gt;&gt;;
 }
 
-3.4 =&gt; float primaY;
-2.8 =&gt; float dopoY;
-3.05 =&gt; float ferro;
-if (primaY &gt; ferro &amp;&amp; dopoY &lt;= ferro) {
-    (ferro-primaY)/(dopoY-primaY) =&gt; float t;
-    incrocio(t,@(0.1,0.12),@(0.05,0.04)) =&gt; vec2 punto;
+3.4 =&gt; float beforeY;
+2.8 =&gt; float afterY;
+3.05 =&gt; float rim;
+if (beforeY &gt; rim &amp;&amp; afterY &lt;= rim) {
+    (rim-beforeY)/(afterY-beforeY) =&gt; float t;
+    crossing(t,@(0.1,0.12),@(0.05,0.04)) =&gt; vec2 point;
     // Require the dunk state to distinguish a dunk from a shot.
-    1 =&gt; int schiacciataInCorso;
-    &lt;&lt;&lt; &quot;dunk&quot;, schiacciataInCorso &amp;&amp; punto.x*punto.x+punto.y*punto.y &lt; 0.22*0.22 &gt;&gt;&gt;;
+    1 =&gt; int dunkInProgress;
+    &lt;&lt;&lt; &quot;dunk&quot;, dunkInProgress &amp;&amp; point.x*point.x+point.y*point.y &lt; 0.22*0.22 &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

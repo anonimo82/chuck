@@ -22,7 +22,7 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Swap two adjacent gems and mark all matches before removing them. Apply gravity one column at a time and refill empty cells with a procedural sequence.
 
-[1,1,2, 2,3,1, 3,2,3] @=&gt; int griglia[];
+[1,1,2, 2,3,1, 3,2,3] @=&gt; int grid[];
 2 =&gt; int a;
 5 =&gt; int b;
 if (me.args() == 2) {
@@ -30,37 +30,37 @@ if (me.args() == 2) {
     Std.atoi(me.arg(1)) =&gt; b;
 }
 if (a &lt; 0 || b &lt; 0 || a &gt;= 9 || b &gt;= 9 || Math.fabs(a%3-b%3)+Math.fabs(a/3-b/3) != 1) me.exit();
-griglia[a] =&gt; int temporaneo;
-griglia[b] =&gt; griglia[a];
-temporaneo =&gt; griglia[b];
-int rimosse[9];
+grid[a] =&gt; int temporary;
+grid[b] =&gt; grid[a];
+temporary =&gt; grid[b];
+int removed[9];
 for (0 =&gt; int i; i &lt; 3; i++) {
-    if (griglia[3*i] == griglia[3*i+1] &amp;&amp; griglia[3*i] == griglia[3*i+2])
-        1 =&gt; rimosse[3*i] =&gt; rimosse[3*i+1] =&gt; rimosse[3*i+2];
-    if (griglia[i] == griglia[i+3] &amp;&amp; griglia[i] == griglia[i+6])
-        1 =&gt; rimosse[i] =&gt; rimosse[i+3] =&gt; rimosse[i+6];
+    if (grid[3*i] == grid[3*i+1] &amp;&amp; grid[3*i] == grid[3*i+2])
+        1 =&gt; removed[3*i] =&gt; removed[3*i+1] =&gt; removed[3*i+2];
+    if (grid[i] == grid[i+3] &amp;&amp; grid[i] == grid[i+6])
+        1 =&gt; removed[i] =&gt; removed[i+3] =&gt; removed[i+6];
 }
-0 =&gt; int punti;
+0 =&gt; int points;
 for (0 =&gt; int x; x &lt; 3; x++) {
-    2 =&gt; int riga;
+    2 =&gt; int row;
     for (2 =&gt; int y; y &gt;= 0; y--) {
-        if (rimosse[y*3+x]) punti++;
+        if (removed[y*3+x]) points++;
         else {
-            griglia[y*3+x] =&gt; griglia[riga*3+x];
-            riga--;
+            grid[y*3+x] =&gt; grid[row*3+x];
+            row--;
         }
     }
-    while (riga &gt;= 0) {
-        (x+riga)%3+1 =&gt; griglia[riga*3+x];
-        riga--;
+    while (row &gt;= 0) {
+        (x+row)%3+1 =&gt; grid[row*3+x];
+        row--;
     }
 }
-if (!punti) {
-    griglia[a] =&gt; griglia[b];
-    temporaneo =&gt; griglia[a];
+if (!points) {
+    grid[a] =&gt; grid[b];
+    temporary =&gt; grid[a];
 }
-for (0 =&gt; int y; y &lt; 3; y++) &lt;&lt;&lt; griglia[3*y],griglia[3*y+1],griglia[3*y+2] &gt;&gt;&gt;;
-&lt;&lt;&lt; &quot;score&quot;,punti &gt;&gt;&gt;;</code></pre></details>
+for (0 =&gt; int y; y &lt; 3; y++) &lt;&lt;&lt; grid[3*y],grid[3*y+1],grid[3*y+2] &gt;&gt;&gt;;
+&lt;&lt;&lt; &quot;score&quot;,points &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

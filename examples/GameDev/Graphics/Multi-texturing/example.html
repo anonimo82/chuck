@@ -25,15 +25,15 @@ chuck --silent &quot;examples/GameDev/Graphics/Multi-texturing/example.ck:build/
 <details><summary>Full source</summary><pre><code>// Blend two procedural textures using a mask and independent coordinates. The checkerboard is the base material.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
     0.22+0.3*((x/8+y/8)%2) =&gt; float base;
-    0.5+0.5*Math.sin(0.5*x+0.16*y) =&gt; float banda;
+    0.5+0.5*Math.sin(0.5*x+0.16*y) =&gt; float band;
     x/63.0 =&gt; float mix;
-    tela.metti(x,y,(1-mix)*base*@(0.4,0.8,1)+mix*banda*@(1,0.37,0.12));
+    canvas.setPixel(x,y,(1-mix)*base*@(0.4,0.8,1)+mix*band*@(1,0.37,0.12));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

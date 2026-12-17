@@ -22,15 +22,15 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Consume the key only when the player interacts near the door. Remember that it is open for subsequent interactions.
 
-0 =&gt; int chiavi;
-0 =&gt; int aperta;
+0 =&gt; int keys;
+0 =&gt; int isOpen;
 for (0 =&gt; int i; i &lt; 4; i++) {
-    if (i == 1) chiavi++;
-    else if (i != 0 &amp;&amp; !aperta &amp;&amp; chiavi &gt; 0) {
-        chiavi--;
-        1 =&gt; aperta;
+    if (i == 1) keys++;
+    else if (i != 0 &amp;&amp; !isOpen &amp;&amp; keys &gt; 0) {
+        keys--;
+        1 =&gt; isOpen;
     }
-    &lt;&lt;&lt; &quot;door and inventory&quot;,aperta,chiavi &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;door and inventory&quot;,isOpen,keys &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

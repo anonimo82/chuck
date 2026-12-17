@@ -25,8 +25,8 @@ chuck --silent &quot;examples/GameDev/Graphics/Explosions/example.ck:build/explo
 <details><summary>Full source</summary><pre><code>// Emit fragments radially and slow them with drag. Draw a bright front and trails that fade with age.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int i; i&lt;24; i++) {
     i*2*pi/24 =&gt; float a;
     2+i%4 =&gt; float v;
@@ -36,11 +36,11 @@ for (0 =&gt; int i; i&lt;24; i++) {
         v*Math.cos(a) +=&gt; x;
         v*Math.sin(a)+0.16*k +=&gt; y;
         0.83 *=&gt; v;
-        tela.metti(x$int,y$int,@(1,0.8-0.12*k,0.18));
+        canvas.setPixel(x$int,y$int,@(1,0.8-0.12*k,0.18));
     }
 }
-tela.disco(32,24,4,@(1,0.9,0.56));
-tela.mostra(me);</code></pre></details>
+canvas.fillCircle(32,24,4,@(1,0.9,0.56));
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

@@ -22,11 +22,11 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Encode rock, paper, and scissors in cyclic order. The difference modulo three distinguishes ties, wins, and losses.
 
-[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string tipo[];
+[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
 for (0 =&gt; int a; a &lt; 3; a++) {
     for (0 =&gt; int b; b &lt; 3; b++) {
         (a-b+3)%3 =&gt; int d;
-        &lt;&lt;&lt; tipo[a], tipo[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
+        &lt;&lt;&lt; kind[a], kind[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
     }
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>

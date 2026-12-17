@@ -22,16 +22,16 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Translate each key to an action through a lookup table. Check whether a new binding is already in use before assigning it.
 
-int azioni[0];
-1 =&gt; azioni[&quot;A&quot;];
-2 =&gt; azioni[&quot;D&quot;];
-3 =&gt; azioni[&quot;SPA&quot;];
-&quot;K&quot; =&gt; string nuovo;
-if (azioni[nuovo] == 0) {
-    azioni[&quot;SPA&quot;] =&gt; azioni[nuovo];
-    0 =&gt; azioni[&quot;SPA&quot;];
+int actions[0];
+1 =&gt; actions[&quot;A&quot;];
+2 =&gt; actions[&quot;D&quot;];
+3 =&gt; actions[&quot;SPA&quot;];
+&quot;K&quot; =&gt; string nextValue;
+if (actions[nextValue] == 0) {
+    actions[&quot;SPA&quot;] =&gt; actions[nextValue];
+    0 =&gt; actions[&quot;SPA&quot;];
 }
-&lt;&lt;&lt; &quot;action for K and space&quot;, azioni[nuovo], azioni[&quot;SPA&quot;] &gt;&gt;&gt;;</code></pre></details>
+&lt;&lt;&lt; &quot;action for K and space&quot;, actions[nextValue], actions[&quot;SPA&quot;] &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

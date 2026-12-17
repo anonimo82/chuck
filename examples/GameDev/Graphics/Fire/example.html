@@ -25,21 +25,21 @@ chuck --silent &quot;examples/GameDev/Graphics/Fire/example.ck:build/fire.ppm&qu
 <details><summary>Full source</summary><pre><code>// Keep a heat grid. Each pixel gathers heat from the row below and loses some at every step.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-float calore[3072];
+PixelCanvas canvas;
+canvas.resize(64,48);
+float heat[3072];
 for (0 =&gt; int frame; frame&lt;40; frame++) {
     for (0 =&gt; int y; y&lt;47; y++) for (1 =&gt; int x; x&lt;63; x++) {
         (y+1)*64+x =&gt; int i;
-        Math.max(0,(calore[i-1]+calore[i]+calore[i+1])/3-0.022) =&gt; calore[y*64+x];
+        Math.max(0,(heat[i-1]+heat[i]+heat[i+1])/3-0.022) =&gt; heat[y*64+x];
     }
-    for (14 =&gt; int x; x&lt;50; x++) 0.7+0.3*Math.sin(x*1.7+frame*2.7) =&gt; calore[47*64+x];
+    for (14 =&gt; int x; x&lt;50; x++) 0.7+0.3*Math.sin(x*1.7+frame*2.7) =&gt; heat[47*64+x];
 }
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
-    calore[y*64+x] =&gt; float c;
-    tela.metti(x,y,@(c,0.7*c*c,0.24*c*c*c));
+    heat[y*64+x] =&gt; float c;
+    canvas.setPixel(x,y,@(c,0.7*c*c,0.24*c*c*c));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

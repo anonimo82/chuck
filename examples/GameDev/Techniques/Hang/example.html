@@ -22,14 +22,14 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Grab the ledge when the hands cross it while falling and the character has room. Suspend gravity until the player climbs up or lets go.
 
-2.0 =&gt; float bordo;
-2.3 =&gt; float maniPrima;
-1.8 =&gt; float maniDopo;
-maniPrima &gt;= bordo &amp;&amp; maniDopo &lt;= bordo =&gt; int appeso;
-if (appeso) {
-    bordo - 0.8 =&gt; float piedi;
-    &lt;&lt;&lt; &quot;hanging&quot;,piedi &gt;&gt;&gt;;
-    &lt;&lt;&lt; &quot;climbed&quot;,bordo &gt;&gt;&gt;;
+2.0 =&gt; float edge;
+2.3 =&gt; float handsBefore;
+1.8 =&gt; float handsAfter;
+handsBefore &gt;= edge &amp;&amp; handsAfter &lt;= edge =&gt; int hanging;
+if (hanging) {
+    edge - 0.8 =&gt; float feet;
+    &lt;&lt;&lt; &quot;hanging&quot;,feet &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;climbed&quot;,edge &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

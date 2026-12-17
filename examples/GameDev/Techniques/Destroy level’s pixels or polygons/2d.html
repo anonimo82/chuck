@@ -25,15 +25,15 @@ chuck --silent &quot;examples/GameDev/Techniques/Destroy level’s pixels or pol
 <details><summary>Full source</summary><pre><code>// Carve a disk out of the solid-pixel map and redraw the terrain. Use the same map for collision detection.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-int solido[3072];
-for (0 =&gt; int y; y&lt;tela.h; y++) for (0 =&gt; int x; x&lt;tela.w; x++) {
-    (x-32)*(x-32)+(y-26)*(y-26) =&gt; int distanza;
-    y&gt;=22 &amp;&amp; distanza&gt;100 =&gt; solido[y*tela.w+x];
-    if (solido[y*tela.w+x]) tela.metti(x,y,@(0.35,0.64,0.24));
+PixelCanvas canvas;
+canvas.resize(64,48);
+int solid[3072];
+for (0 =&gt; int y; y&lt;canvas.h; y++) for (0 =&gt; int x; x&lt;canvas.w; x++) {
+    (x-32)*(x-32)+(y-26)*(y-26) =&gt; int distance;
+    y&gt;=22 &amp;&amp; distance&gt;100 =&gt; solid[y*canvas.w+x];
+    if (solid[y*canvas.w+x]) canvas.setPixel(x,y,@(0.35,0.64,0.24));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

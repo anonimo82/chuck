@@ -24,22 +24,22 @@
 
 [7.0, 4.0, 2.0] @=&gt; float xs[];
 [0.0, 0.3, 2.0] @=&gt; float ys[];
-10.0 =&gt; float impatto;
--1 =&gt; int bersaglio;
+10.0 =&gt; float impact;
+-1 =&gt; int target;
 for (0 =&gt; int i; i &lt; xs.size(); i++) {
     if (Math.fabs(ys[i]) &lt;= 0.5) {
-        xs[i] - Math.sqrt(0.25 - ys[i]*ys[i]) =&gt; float ingresso;
-        if (ingresso &gt;= 0 &amp;&amp; ingresso &lt; impatto) {
-            ingresso =&gt; impatto;
-            i =&gt; bersaglio;
+        xs[i] - Math.sqrt(0.25 - ys[i]*ys[i]) =&gt; float entry;
+        if (entry &gt;= 0 &amp;&amp; entry &lt; impact) {
+            entry =&gt; impact;
+            i =&gt; target;
         }
     }
 }
-&lt;&lt;&lt; &quot;target and impact&quot;, bersaglio, impatto &gt;&gt;&gt;;
-if (bersaglio &gt;= 0) {
+&lt;&lt;&lt; &quot;target and impact&quot;, target, impact &gt;&gt;&gt;;
+if (target &gt;= 0) {
     for (0 =&gt; int i; i &lt; 4; i++) {
-        i * pi/2 =&gt; float angolo;
-        &lt;&lt;&lt; &quot;spark&quot;, impatto, Math.cos(angolo), Math.sin(angolo) &gt;&gt;&gt;;
+        i * pi/2 =&gt; float angle;
+        &lt;&lt;&lt; &quot;spark&quot;, impact, Math.cos(angle), Math.sin(angle) &gt;&gt;&gt;;
     }
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>

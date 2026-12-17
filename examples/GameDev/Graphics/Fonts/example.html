@@ -25,15 +25,15 @@ chuck --silent &quot;examples/GameDev/Graphics/Fonts/example.ck:build/bitmap-fon
 <details><summary>Full source</summary><pre><code>// Encode glyphs as bit masks. Iterate over rows and columns, then advance the cursor after each glyph.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-[0x0BD,0x1AE,0x1D2] @=&gt; int glifi[];
-for (0 =&gt; int g; g&lt;glifi.size(); g++)
+PixelCanvas canvas;
+canvas.resize(64,48);
+[0x0BD,0x1AE,0x1D2] @=&gt; int glyphs[];
+for (0 =&gt; int g; g&lt;glyphs.size(); g++)
     for (0 =&gt; int y; y&lt;3; y++)
         for (0 =&gt; int x; x&lt;3; x++)
-            if ((glifi[g] &gt;&gt; (8-y*3-x)) &amp; 1)
-                tela.rett(5+18*g+4*x,16+4*y,4,4,@(0.52,0.95,0.64));
-tela.mostra(me);</code></pre></details>
+            if ((glyphs[g] &gt;&gt; (8-y*3-x)) &amp; 1)
+                canvas.fillRect(5+18*g+4*x,16+4*y,4,4,@(0.52,0.95,0.64));
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

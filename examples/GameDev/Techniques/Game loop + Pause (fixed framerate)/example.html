@@ -23,19 +23,19 @@
 <details><summary>Full source</summary><pre><code>// Accumulate frame time and simulate at a fixed step. Discard elapsed time while paused to prevent catch-up steps after resuming.
 
 [16,24,16,16,33,16] @=&gt; int frame[];
-[0,0,1,1,0,0] @=&gt; int pausa[];
-0 =&gt; int accumulo;
-0 =&gt; int passi;
+[0,0,1,1,0,0] @=&gt; int paused[];
+0 =&gt; int accumulated;
+0 =&gt; int steps;
 for (0 =&gt; int i; i &lt; frame.size(); i++) {
     frame[i]::ms =&gt; now;
-    if (!pausa[i]) {
-        frame[i] +=&gt; accumulo;
-        while (accumulo &gt;= 16) {
-            16 -=&gt; accumulo;
-            passi++;
+    if (!paused[i]) {
+        frame[i] +=&gt; accumulated;
+        while (accumulated &gt;= 16) {
+            16 -=&gt; accumulated;
+            steps++;
         }
     }
-    &lt;&lt;&lt; &quot;frame and simulation ticks&quot;,i,passi &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;frame and simulation ticks&quot;,i,steps &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

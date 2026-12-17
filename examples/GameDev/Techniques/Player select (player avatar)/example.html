@@ -22,15 +22,15 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Keep the preview cursor separate from the chosen avatar. Confirm the selection before loading the starting stats.
 
-[&quot;Vela&quot;, &quot;Selce&quot;, &quot;Malva&quot;] @=&gt; string nomi[];
-[6, 4, 5] @=&gt; int velocita[];
-0 =&gt; int cursore;
-[1, 1, -1] @=&gt; int movimenti[];
-for (0 =&gt; int i; i &lt; movimenti.size(); i++) {
-    (cursore + movimenti[i] + nomi.size()) % nomi.size() =&gt; cursore;
-    &lt;&lt;&lt; &quot;preview&quot;, nomi[cursore] &gt;&gt;&gt;;
+[&quot;Vela&quot;, &quot;Selce&quot;, &quot;Malva&quot;] @=&gt; string names[];
+[6, 4, 5] @=&gt; int speed[];
+0 =&gt; int cursor;
+[1, 1, -1] @=&gt; int motions[];
+for (0 =&gt; int i; i &lt; motions.size(); i++) {
+    (cursor + motions[i] + names.size()) % names.size() =&gt; cursor;
+    &lt;&lt;&lt; &quot;preview&quot;, names[cursor] &gt;&gt;&gt;;
 }
-&lt;&lt;&lt; &quot;confirmed&quot;, nomi[cursore], velocita[cursore] &gt;&gt;&gt;;</code></pre></details>
+&lt;&lt;&lt; &quot;confirmed&quot;, names[cursor], speed[cursor] &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

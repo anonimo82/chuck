@@ -25,18 +25,18 @@ chuck --silent &quot;examples/GameDev/Graphics/Skeletal animation/2d.ck:build/sk
 <details><summary>Full source</summary><pre><code>// Evaluate the local pose and apply the parent&#x27;s rotation to obtain the child&#x27;s world-space pose.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int i; i&lt;5; i++) {
-    1.0+i*0.4 =&gt; float radice;
-    radice-1.0+i*0.25 =&gt; float figlio;
+    1.0+i*0.4 =&gt; float root;
+    root-1.0+i*0.25 =&gt; float child;
     12+10*i =&gt; int x;
-    x+11*Math.cos(radice) =&gt; float sx;
-    14+11*Math.sin(radice) =&gt; float sy;
-    tela.linea(x,14,sx$int,sy$int,@(0.4,0.8,1));
-    tela.linea(sx$int,sy$int,(sx+9*Math.cos(figlio))$int,(sy+9*Math.sin(figlio))$int,@(0.85,0.45,1));
+    x+11*Math.cos(root) =&gt; float sx;
+    14+11*Math.sin(root) =&gt; float sy;
+    canvas.drawLine(x,14,sx$int,sy$int,@(0.4,0.8,1));
+    canvas.drawLine(sx$int,sy$int,(sx+9*Math.cos(child))$int,(sy+9*Math.sin(child))$int,@(0.85,0.45,1));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

@@ -22,15 +22,15 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Apply the same initial push on both surfaces. After release, multiply the speed by the surface&#x27;s retention factor.
 
-[0.45,0.94] @=&gt; float ritenzione[];
-for (0 =&gt; int terreno; terreno &lt; ritenzione.size(); terreno++) {
+[0.45,0.94] @=&gt; float retention[];
+for (0 =&gt; int terrain; terrain &lt; retention.size(); terrain++) {
     4.0 =&gt; float v;
     0.0 =&gt; float x;
     for (0 =&gt; int i; i &lt; 12; i++) {
         v * 0.1 +=&gt; x;
-        v*ritenzione[terreno] =&gt; v;
+        v*retention[terrain] =&gt; v;
     }
-    &lt;&lt;&lt; &quot;surface and distance&quot;,terreno,x &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;surface and distance&quot;,terrain,x &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

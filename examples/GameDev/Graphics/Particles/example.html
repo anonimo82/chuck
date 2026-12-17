@@ -25,20 +25,20 @@ chuck --silent &quot;examples/GameDev/Graphics/Particles/example.ck:build/partic
 <details><summary>Full source</summary><pre><code>// Update particle position, velocity, and lifetime at the simulation step. Draw only the particles that are still active.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int i; i&lt;36; i++) {
     2*pi*i/36 =&gt; float a;
-    4+i%6 =&gt; int vita;
-    (i%10)+1 =&gt; int passo;
-    if (passo&lt;vita) {
-        (32+2*passo*Math.cos(a))$int =&gt; int x;
-        (24+2*passo*Math.sin(a)+0.08*passo*passo)$int =&gt; int y;
-        (1-passo/(vita$float))*@(0.8,0.9,1) =&gt; vec3 c;
-        tela.disco(x,y,1,c);
+    4+i%6 =&gt; int health;
+    (i%10)+1 =&gt; int step;
+    if (step&lt;health) {
+        (32+2*step*Math.cos(a))$int =&gt; int x;
+        (24+2*step*Math.sin(a)+0.08*step*step)$int =&gt; int y;
+        (1-step/(health$float))*@(0.8,0.9,1) =&gt; vec3 c;
+        canvas.fillCircle(x,y,1,c);
     }
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

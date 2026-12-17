@@ -22,11 +22,11 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Remember the furthest the camera has moved. Keep the character from exiting behind the new left edge.
 
-[2,5,8,7,3,11] @=&gt; int richieste[];
+[2,5,8,7,3,11] @=&gt; int requests[];
 0 =&gt; int camera;
-for (0 =&gt; int i; i &lt; richieste.size(); i++) {
-    Math.max(camera, richieste[i]-2) $ int =&gt; camera;
-    &lt;&lt;&lt; &quot;camera and player&quot;, camera, Math.max(camera, richieste[i]) $ int &gt;&gt;&gt;;
+for (0 =&gt; int i; i &lt; requests.size(); i++) {
+    Math.max(camera, requests[i]-2) $ int =&gt; camera;
+    &lt;&lt;&lt; &quot;camera and player&quot;, camera, Math.max(camera, requests[i]) $ int &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

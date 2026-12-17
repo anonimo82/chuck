@@ -22,11 +22,11 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Map horizontal position to step height. Allow the move if the height difference is within the step limit.
 
-[0.0,0.2,0.4,0.6,1.4] @=&gt; float quota[];
+[0.0,0.2,0.4,0.6,1.4] @=&gt; float elevation[];
 0 =&gt; int x;
-while (x+1 &lt; quota.size() &amp;&amp; quota[x+1]-quota[x] &lt;= 0.25) {
+while (x+1 &lt; elevation.size() &amp;&amp; elevation[x+1]-elevation[x] &lt;= 0.25) {
     x++;
-    &lt;&lt;&lt; &quot;step&quot;,x,quota[x] &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;step&quot;,x,elevation[x] &gt;&gt;&gt;;
 }
 &lt;&lt;&lt; &quot;step too high at&quot;,x+1 &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>

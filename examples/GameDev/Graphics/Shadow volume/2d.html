@@ -25,19 +25,19 @@ chuck --silent &quot;examples/GameDev/Graphics/Shadow volume/2d.ck:build/shadow-
 <details><summary>Full source</summary><pre><code>// Extrude the silhouette edges away from the light. This 2D cross section tests whether a point lies inside the volume, illustrating the geometry behind a 3D stencil implementation.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-fun float lato(float ax,float ay,float bx,float by,float x,float y) {
+PixelCanvas canvas;
+canvas.resize(64,48);
+fun float side(float ax,float ay,float bx,float by,float x,float y) {
     return (bx-ax)*(y-ay)-(by-ay)*(x-ax);
 }
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
-    x&gt;=24 &amp;&amp; lato(24,18,60,-2,x,y)&gt;=0 &amp;&amp; lato(24,28,60,48,x,y)&lt;=0 =&gt; int ombra;
-    if (ombra) tela.metti(x,y,@(0.14,0.17,0.26));
-    else tela.metti(x,y,@(0.7,0.67,0.5));
+    x&gt;=24 &amp;&amp; side(24,18,60,-2,x,y)&gt;=0 &amp;&amp; side(24,28,60,48,x,y)&lt;=0 =&gt; int shadow;
+    if (shadow) canvas.setPixel(x,y,@(0.14,0.17,0.26));
+    else canvas.setPixel(x,y,@(0.7,0.67,0.5));
 }
-tela.rett(23,18,2,11,@(0.1,0.1,0.1));
-tela.disco(12,23,2,@(1,1,0.8));
-tela.mostra(me);</code></pre></details>
+canvas.fillRect(23,18,2,11,@(0.1,0.1,0.1));
+canvas.fillCircle(12,23,2,@(1,1,0.8));
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

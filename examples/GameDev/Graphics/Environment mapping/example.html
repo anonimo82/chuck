@@ -25,21 +25,21 @@ chuck --silent &quot;examples/GameDev/Graphics/Environment mapping/example.ck:bu
 <details><summary>Full source</summary><pre><code>// Reflect the view ray about the sphere normal. Use the reflected direction to sample a synthetic environment.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-@(0,0,-1) =&gt; vec3 vista;
+PixelCanvas canvas;
+canvas.resize(64,48);
+@(0,0,-1) =&gt; vec3 view;
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
     (x-32)/18.0 =&gt; float u;
     (y-24)/18.0 =&gt; float v;
     1-u*u-v*v =&gt; float z2;
     if (z2&gt;=0) {
-        @(u,v,Math.sqrt(z2)) =&gt; vec3 normale;
-        vista-2*normale.dot(vista)*normale =&gt; vec3 riflesso;
-        if (riflesso.y &lt; 0) tela.metti(x,y,@(0.2,0.55,0.92));
-        else tela.metti(x,y,@(0.4+0.2*Math.sin(8*riflesso.x),0.29,0.18));
+        @(u,v,Math.sqrt(z2)) =&gt; vec3 normal;
+        view-2*normal.dot(view)*normal =&gt; vec3 reflection;
+        if (reflection.y &lt; 0) canvas.setPixel(x,y,@(0.2,0.55,0.92));
+        else canvas.setPixel(x,y,@(0.4+0.2*Math.sin(8*reflection.x),0.29,0.18));
     }
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

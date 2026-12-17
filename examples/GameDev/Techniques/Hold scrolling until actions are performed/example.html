@@ -22,11 +22,11 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Hold the camera at the gate until all objectives are complete. Clamp the camera position while leaving the character free to move.
 
-[0, 0, 1, 2, 2] @=&gt; int completati[];
-for (0 =&gt; int frame; frame &lt; completati.size(); frame++) {
-    2 * frame =&gt; int richiesta;
-    if (completati[frame] &lt; 2 &amp;&amp; richiesta &gt; 3) 3 =&gt; richiesta;
-    &lt;&lt;&lt; &quot;camera&quot;, richiesta, &quot;objectives&quot;, completati[frame] &gt;&gt;&gt;;
+[0, 0, 1, 2, 2] @=&gt; int completed[];
+for (0 =&gt; int frame; frame &lt; completed.size(); frame++) {
+    2 * frame =&gt; int requested;
+    if (completed[frame] &lt; 2 &amp;&amp; requested &gt; 3) 3 =&gt; requested;
+    &lt;&lt;&lt; &quot;camera&quot;, requested, &quot;objectives&quot;, completed[frame] &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

@@ -25,18 +25,18 @@ chuck --silent &quot;examples/GameDev/Graphics/Sky (sun - moon, day - night)/exa
 <details><summary>Full source</summary><pre><code>// Compute the sun&#x27;s elevation from the time of day. Interpolate the sky color using that elevation and show the moon during the night.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-0.68 =&gt; float ora;
-Math.sin(2*pi*(ora-0.25)) =&gt; float sole;
-Math.max(0,sole) =&gt; float giorno;
+PixelCanvas canvas;
+canvas.resize(64,48);
+0.68 =&gt; float timeOfDay;
+Math.sin(2*pi*(timeOfDay-0.25)) =&gt; float sun;
+Math.max(0,sun) =&gt; float daylight;
 for (0 =&gt; int y; y&lt;48; y++) {
-    y/47.0 =&gt; float orizzonte;
-    tela.rett(0,y,64,1,@(0.05,0.08,0.18)+giorno*@(0.25+0.35*orizzonte,0.48,0.7));
+    y/47.0 =&gt; float horizon;
+    canvas.fillRect(0,y,64,1,@(0.05,0.08,0.18)+daylight*@(0.25+0.35*horizon,0.48,0.7));
 }
-if (sole &gt;= 0) tela.disco((ora*64)$int,(40-sole*34)$int,4,@(1,0.81,0.34));
-else tela.disco((ora*64)$int,(40+sole*34)$int,4,@(0.74,0.81,0.96));
-tela.mostra(me);</code></pre></details>
+if (sun &gt;= 0) canvas.fillCircle((timeOfDay*64)$int,(40-sun*34)$int,4,@(1,0.81,0.34));
+else canvas.fillCircle((timeOfDay*64)$int,(40+sun*34)$int,4,@(0.74,0.81,0.96));
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

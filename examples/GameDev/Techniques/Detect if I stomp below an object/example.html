@@ -22,12 +22,12 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Check whether the head crosses the lower edge while rising and whether the horizontal intervals overlap.
 
-1.5 =&gt; float testaPrima;
-4.0 =&gt; float testaDopo;
-3.0 =&gt; float fondo;
-2.0 =&gt; float sinistra;
-2.6 =&gt; float destra;
-&lt;&lt;&lt; &quot;block hit&quot;, testaPrima &lt;= fondo &amp;&amp; testaDopo &gt;= fondo &amp;&amp; destra &gt; 2.5 &amp;&amp; sinistra &lt; 4 &gt;&gt;&gt;;</code></pre></details>
+1.5 =&gt; float headBefore;
+4.0 =&gt; float headAfter;
+3.0 =&gt; float bottom;
+2.0 =&gt; float left;
+2.6 =&gt; float right;
+&lt;&lt;&lt; &quot;block hit&quot;, headBefore &lt;= bottom &amp;&amp; headAfter &gt;= bottom &amp;&amp; right &gt; 2.5 &amp;&amp; left &lt; 4 &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

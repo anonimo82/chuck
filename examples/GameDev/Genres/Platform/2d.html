@@ -22,24 +22,24 @@
 <p><a href="2d.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Apply gravity each tick and snap the character to the landing height on contact. Use d to advance and j to jump across the gap.
 
-&quot;ddjdddddddd&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
+&quot;ddjdddddddd&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
 0 =&gt; int x;
 0.0 =&gt; float y;
 0.0 =&gt; float vy;
-1 =&gt; int terra;
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    if (mosse.charAt(i) == 106 &amp;&amp; terra) {
+1 =&gt; int ground;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i) == 106 &amp;&amp; ground) {
         2.2 =&gt; vy;
-        0 =&gt; terra;
+        0 =&gt; ground;
     }
-    if (mosse.charAt(i) == 100 || !terra) x++;
+    if (moves.charAt(i) == 100 || !ground) x++;
     0.6 -=&gt; vy;
     vy +=&gt; y;
     if ((x &lt; 3 || x &gt; 5) &amp;&amp; y &lt;= 0 &amp;&amp; y-vy &gt;= 0) {
         0 =&gt; y =&gt; vy;
-        1 =&gt; terra;
-    } else 0 =&gt; terra;
+        1 =&gt; ground;
+    } else 0 =&gt; ground;
     &lt;&lt;&lt; &quot;x and elevation&quot;,x,y &gt;&gt;&gt;;
     if (y &lt; -3 || x &gt;= 9) break;
 }</code></pre></details>

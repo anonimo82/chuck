@@ -25,23 +25,23 @@ chuck --silent &quot;examples/GameDev/Techniques/Pause game/example.ck:build/pau
 <details><summary>Full source</summary><pre><code>// Freeze the simulation while the overlay continues to pulse. Resume from the same position.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 0 =&gt; int x;
 for (0 =&gt; int frame; frame&lt;8; frame++) {
-    frame&gt;=3 &amp;&amp; frame&lt;6 =&gt; int pausa;
-    if (!pausa) 4 +=&gt; x;
-    tela.rett(0,0,64,48,@(0.05,0.07,0.15));
-    tela.disco(8+x,24,5,@(0.7,0.3,1));
-    if (pausa) {
-        (frame%2+1)*0.4 =&gt; float opacita;
-        tela.rett(29,18,3,12,@(opacita,opacita,opacita));
-        tela.rett(34,18,3,12,@(opacita,opacita,opacita));
+    frame&gt;=3 &amp;&amp; frame&lt;6 =&gt; int paused;
+    if (!paused) 4 +=&gt; x;
+    canvas.fillRect(0,0,64,48,@(0.05,0.07,0.15));
+    canvas.fillCircle(8+x,24,5,@(0.7,0.3,1));
+    if (paused) {
+        (frame%2+1)*0.4 =&gt; float opacity;
+        canvas.fillRect(29,18,3,12,@(opacity,opacity,opacity));
+        canvas.fillRect(34,18,3,12,@(opacity,opacity,opacity));
     }
-    &lt;&lt;&lt; frame,pausa,x &gt;&gt;&gt;;
+    &lt;&lt;&lt; frame,paused,x &gt;&gt;&gt;;
     30::ms =&gt; now;
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

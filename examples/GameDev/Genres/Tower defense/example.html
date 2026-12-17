@@ -22,33 +22,33 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Enemies follow a fixed path. Press b to build a tower. Each tower targets the enemy furthest along the path within its range.
 
-&quot;b..b.......&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
+&quot;b..b.......&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
 [0,-2,-4] @=&gt; int x[];
-[2,2,2] @=&gt; int vita[];
-[3,6] @=&gt; int torri[];
-2 =&gt; int crediti;
-0 =&gt; int attive =&gt; int violazioni;
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    if (mosse.charAt(i)==98 &amp;&amp; attive&lt;torri.size() &amp;&amp; crediti&gt;0) {
-        attive++;
-        crediti--;
+[2,2,2] @=&gt; int health[];
+[3,6] @=&gt; int towers[];
+2 =&gt; int credits;
+0 =&gt; int activeFlags =&gt; int violations;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i)==98 &amp;&amp; activeFlags&lt;towers.size() &amp;&amp; credits&gt;0) {
+        activeFlags++;
+        credits--;
     }
-    for (0 =&gt; int n; n&lt;x.size(); n++) if (vita[n]&gt;0) x[n]++;
-    for (0 =&gt; int t; t&lt;attive; t++) {
+    for (0 =&gt; int n; n&lt;x.size(); n++) if (health[n]&gt;0) x[n]++;
+    for (0 =&gt; int t; t&lt;activeFlags; t++) {
         for (0 =&gt; int n; n&lt;x.size(); n++) {
-            if (vita[n]&gt;0 &amp;&amp; Math.fabs(x[n]-torri[t])&lt;=1) {
-                vita[n]--;
-                if (!vita[n]) crediti++;
+            if (health[n]&gt;0 &amp;&amp; Math.fabs(x[n]-towers[t])&lt;=1) {
+                health[n]--;
+                if (!health[n]) credits++;
                 break;
             }
         }
     }
-    for (0 =&gt; int n; n&lt;x.size(); n++) if (vita[n]&gt;0 &amp;&amp; x[n]&gt;=9) {
-        0 =&gt; vita[n];
-        violazioni++;
+    for (0 =&gt; int n; n&lt;x.size(); n++) if (health[n]&gt;0 &amp;&amp; x[n]&gt;=9) {
+        0 =&gt; health[n];
+        violations++;
     }
-    &lt;&lt;&lt; &quot;credits and enemies at the base&quot;,crediti,violazioni &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;credits and enemies at the base&quot;,credits,violations &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

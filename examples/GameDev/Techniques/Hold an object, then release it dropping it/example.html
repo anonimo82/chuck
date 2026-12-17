@@ -23,12 +23,12 @@
 <details><summary>Full source</summary><pre><code>// While carrying the object, derive its position from the character&#x27;s attachment point. Return it to the physics simulation on release.
 
 2.0 =&gt; float y;
-0.0 =&gt; float velocita;
+0.0 =&gt; float speed;
 for (0 =&gt; int i; i &lt; 8; i++) {
     if (i &lt; 4) 2.5 + 0.1*i =&gt; y;
     else {
-        0.98 -=&gt; velocita;
-        Math.max(0, y + 0.1*velocita) =&gt; y;
+        0.98 -=&gt; speed;
+        Math.max(0, y + 0.1*speed) =&gt; y;
     }
     &lt;&lt;&lt; &quot;being carried&quot;, i &lt; 4, &quot;height&quot;, y &gt;&gt;&gt;;
 }</code></pre></details>

@@ -22,14 +22,14 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Divide the world into rooms of equal width. Compute the camera and local position from the room coordinates.
 
-[2,7,8,15,16,14] @=&gt; int passi[];
-8 =&gt; int larghezza;
--1 =&gt; int stanza;
-for (0 =&gt; int i; i &lt; passi.size(); i++) {
-    passi[i] / larghezza =&gt; int nuova;
-    if (nuova != stanza) &lt;&lt;&lt; &quot;load room&quot;, nuova &gt;&gt;&gt;;
-    nuova =&gt; stanza;
-    &lt;&lt;&lt; &quot;camera and local x&quot;, stanza*larghezza, passi[i]%larghezza &gt;&gt;&gt;;
+[2,7,8,15,16,14] @=&gt; int steps[];
+8 =&gt; int width;
+-1 =&gt; int room;
+for (0 =&gt; int i; i &lt; steps.size(); i++) {
+    steps[i] / width =&gt; int newValue;
+    if (newValue != room) &lt;&lt;&lt; &quot;load room&quot;, newValue &gt;&gt;&gt;;
+    newValue =&gt; room;
+    &lt;&lt;&lt; &quot;camera and local x&quot;, room*width, steps[i]%width &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

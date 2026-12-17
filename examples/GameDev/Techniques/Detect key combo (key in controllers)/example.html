@@ -22,18 +22,18 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Track the matched combo prefix and the timestamp of the last press. Reset the match when the time window expires.
 
-[&quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string sequenza[];
+[&quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string sequence[];
 [&quot;down&quot;, &quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string input[];
-[0, 500, 620, 740] @=&gt; int tempi[];
-0 =&gt; int indice;
+[0, 500, 620, 740] @=&gt; int times[];
+0 =&gt; int index;
 for (0 =&gt; int i; i &lt; input.size(); i++) {
-    if (i &gt; 0 &amp;&amp; tempi[i] - tempi[i-1] &gt; 250) 0 =&gt; indice;
-    if (input[i] == sequenza[indice]) indice++;
-    else if (input[i] == sequenza[0]) 1 =&gt; indice;
-    else 0 =&gt; indice;
-    if (indice == sequenza.size()) {
-        &lt;&lt;&lt; &quot;combo at ms&quot;, tempi[i] &gt;&gt;&gt;;
-        0 =&gt; indice;
+    if (i &gt; 0 &amp;&amp; times[i] - times[i-1] &gt; 250) 0 =&gt; index;
+    if (input[i] == sequence[index]) index++;
+    else if (input[i] == sequence[0]) 1 =&gt; index;
+    else 0 =&gt; index;
+    if (index == sequence.size()) {
+        &lt;&lt;&lt; &quot;combo at ms&quot;, times[i] &gt;&gt;&gt;;
+        0 =&gt; index;
     }
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>

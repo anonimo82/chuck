@@ -22,21 +22,21 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Alternate between the player&#x27;s action and the enemy&#x27;s response. Potions are limited. Use a to attack and p to heal.
 
-&quot;aapaa&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
-12 =&gt; int eroe;
-14 =&gt; int guardiano;
-1 =&gt; int pozioni;
-for (0 =&gt; int i; i &lt; mosse.length() &amp;&amp; eroe &gt; 0 &amp;&amp; guardiano &gt; 0; i++) {
-    if (mosse.charAt(i)==112 &amp;&amp; pozioni) {
-        Math.min(12,eroe+6) $ int =&gt; eroe;
-        pozioni--;
+&quot;aapaa&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+12 =&gt; int hero;
+14 =&gt; int watcher;
+1 =&gt; int potions;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; hero &gt; 0 &amp;&amp; watcher &gt; 0; i++) {
+    if (moves.charAt(i)==112 &amp;&amp; potions) {
+        Math.min(12,hero+6) $ int =&gt; hero;
+        potions--;
     }
-    if (mosse.charAt(i)==97) 4 -=&gt; guardiano;
-    if (guardiano &gt; 0) 3 -=&gt; eroe;
-    &lt;&lt;&lt; &quot;hero, guardian, potions&quot;,Math.max(0,eroe) $ int,Math.max(0,guardiano) $ int,pozioni &gt;&gt;&gt;;
+    if (moves.charAt(i)==97) 4 -=&gt; watcher;
+    if (watcher &gt; 0) 3 -=&gt; hero;
+    &lt;&lt;&lt; &quot;hero, guardian, potions&quot;,Math.max(0,hero) $ int,Math.max(0,watcher) $ int,potions &gt;&gt;&gt;;
 }
-if (guardiano &lt;= 0) &lt;&lt;&lt; &quot;mission complete, +10 experience&quot; &gt;&gt;&gt;;</code></pre></details>
+if (watcher &lt;= 0) &lt;&lt;&lt; &quot;mission complete, +10 experience&quot; &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

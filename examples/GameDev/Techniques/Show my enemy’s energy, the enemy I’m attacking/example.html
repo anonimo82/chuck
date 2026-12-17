@@ -22,12 +22,12 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Update the HUD with the target ID from the last hit. Clamp health at zero.
 
-[60,90,35] @=&gt; int vita[];
-[1,1,2] @=&gt; int bersagli[];
-for (0 =&gt; int i; i &lt; bersagli.size(); i++) {
-    bersagli[i] =&gt; int id;
-    Math.max(0, vita[id] - 25) $ int =&gt; vita[id];
-    &lt;&lt;&lt; &quot;enemy HUD&quot;, id, &quot;health&quot;, vita[id] &gt;&gt;&gt;;
+[60,90,35] @=&gt; int health[];
+[1,1,2] @=&gt; int targets[];
+for (0 =&gt; int i; i &lt; targets.size(); i++) {
+    targets[i] =&gt; int id;
+    Math.max(0, health[id] - 25) $ int =&gt; health[id];
+    &lt;&lt;&lt; &quot;enemy HUD&quot;, id, &quot;health&quot;, health[id] &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

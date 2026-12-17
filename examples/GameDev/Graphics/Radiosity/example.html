@@ -25,24 +25,24 @@ chuck --silent &quot;examples/GameDev/Graphics/Radiosity/example.ck:build/radios
 <details><summary>Full source</summary><pre><code>// Transfer diffuse energy between three surfaces using fixed form factors. Each iteration transfers only the energy received in the preceding step.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-[1.0,0.0,0.0] @=&gt; float uscente[];
-[1.0,0.0,0.0] @=&gt; float totale[];
-[0.0,0.40,0.20, 0.30,0.0,0.30, 0.20,0.35,0.0] @=&gt; float forma[];
+PixelCanvas canvas;
+canvas.resize(64,48);
+[1.0,0.0,0.0] @=&gt; float outgoing[];
+[1.0,0.0,0.0] @=&gt; float total[];
+[0.0,0.40,0.20, 0.30,0.0,0.30, 0.20,0.35,0.0] @=&gt; float formFactors[];
 [0.75,0.6,0.3] @=&gt; float albedo[];
-for (0 =&gt; int giro; giro&lt;5; giro++) {
-    float ricevuta[3];
+for (0 =&gt; int lap; lap&lt;5; lap++) {
+    float received[3];
     for (0 =&gt; int i; i&lt;3; i++)
-        for (0 =&gt; int j; j&lt;3; j++) uscente[j]*forma[3*j+i]*albedo[i] +=&gt; ricevuta[i];
+        for (0 =&gt; int j; j&lt;3; j++) outgoing[j]*formFactors[3*j+i]*albedo[i] +=&gt; received[i];
     for (0 =&gt; int i; i&lt;3; i++) {
-        ricevuta[i] =&gt; uscente[i];
-        ricevuta[i] +=&gt; totale[i];
+        received[i] =&gt; outgoing[i];
+        received[i] +=&gt; total[i];
     }
 }
-for (0 =&gt; int i; i&lt;3; i++) tela.rett(2+21*i,10,19,28,totale[i]*@(0.9,0.75,0.5));
-&lt;&lt;&lt; &quot;surface energy&quot;,totale[0],totale[1],totale[2] &gt;&gt;&gt;;
-tela.mostra(me);</code></pre></details>
+for (0 =&gt; int i; i&lt;3; i++) canvas.fillRect(2+21*i,10,19,28,total[i]*@(0.9,0.75,0.5));
+&lt;&lt;&lt; &quot;surface energy&quot;,total[0],total[1],total[2] &gt;&gt;&gt;;
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

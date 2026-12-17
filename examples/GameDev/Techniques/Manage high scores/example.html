@@ -22,16 +22,16 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Insert the score only if it places on the leaderboard. Shift entries from the bottom up to avoid overwriting them.
 
-[90,70,30] @=&gt; int record[];
-80 =&gt; int punti;
-for (0 =&gt; int i; i &lt; record.size(); i++) {
-    if (punti &gt; record[i]) {
-        for (record.size()-1 =&gt; int j; j &gt; i; j--) record[j-1] =&gt; record[j];
-        punti =&gt; record[i];
+[90,70,30] @=&gt; int highScores[];
+80 =&gt; int points;
+for (0 =&gt; int i; i &lt; highScores.size(); i++) {
+    if (points &gt; highScores[i]) {
+        for (highScores.size()-1 =&gt; int j; j &gt; i; j--) highScores[j-1] =&gt; highScores[j];
+        points =&gt; highScores[i];
         break;
     }
 }
-for (0 =&gt; int i; i &lt; record.size(); i++) &lt;&lt;&lt; i+1,record[i] &gt;&gt;&gt;;</code></pre></details>
+for (0 =&gt; int i; i &lt; highScores.size(); i++) &lt;&lt;&lt; i+1,highScores[i] &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

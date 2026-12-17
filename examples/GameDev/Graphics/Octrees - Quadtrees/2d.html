@@ -25,32 +25,32 @@ chuck --silent &quot;examples/GameDev/Graphics/Octrees - Quadtrees/2d.ck:build/s
 <details><summary>Full source</summary><pre><code>// Subdivide space into child nodes and visit those that intersect the query. This example subdivides once. In a full tree, repeat the operation within dense children.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 [5,12,41,38,28,58,50] @=&gt; int xx[];
 [8,29,25,11,38,42,30] @=&gt; int yy[];
 [9,11,23,3,7,30,9] @=&gt; int zz[];
-int quadrante[7];
-int ottante[7];
+int quadrant[7];
+int octant[7];
 for (0 =&gt; int i; i&lt;xx.size(); i++) {
-    (xx[i]&gt;=32)+2*(yy[i]&gt;=24) =&gt; quadrante[i];
-    quadrante[i]+4*(zz[i]&gt;=16) =&gt; ottante[i];
+    (xx[i]&gt;=32)+2*(yy[i]&gt;=24) =&gt; quadrant[i];
+    quadrant[i]+4*(zz[i]&gt;=16) =&gt; octant[i];
 }
-tela.linea(32,0,32,47,@(0.3,0.3,0.4));
-tela.linea(0,24,63,24,@(0.3,0.3,0.4));
+canvas.drawLine(32,0,32,47,@(0.3,0.3,0.4));
+canvas.drawLine(0,24,63,24,@(0.3,0.3,0.4));
 // The query lies entirely in quadrant 3 and octant 7.
 for (0 =&gt; int i; i&lt;xx.size(); i++) {
-    if (quadrante[i] != 3 || xx[i]&gt;=55 || yy[i]&gt;=38) {
-        tela.disco(xx[i],yy[i],2,@(0.4,0.45,0.7));
+    if (quadrant[i] != 3 || xx[i]&gt;=55 || yy[i]&gt;=38) {
+        canvas.fillCircle(xx[i],yy[i],2,@(0.4,0.45,0.7));
         continue;
     }
     &lt;&lt;&lt; &quot;query quadtree&quot;,i &gt;&gt;&gt;;
-    if (ottante[i]==7 &amp;&amp; zz[i]&lt;28) {
+    if (octant[i]==7 &amp;&amp; zz[i]&lt;28) {
         &lt;&lt;&lt; &quot;query octree&quot;,i &gt;&gt;&gt;;
-        tela.disco(xx[i],yy[i],3,@(0.8,1,0.3));
-    } else tela.disco(xx[i],yy[i],2,@(0.45,0.7,1));
+        canvas.fillCircle(xx[i],yy[i],3,@(0.8,1,0.3));
+    } else canvas.fillCircle(xx[i],yy[i],2,@(0.45,0.7,1));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

@@ -25,30 +25,30 @@ chuck --silent &quot;examples/GameDev/Graphics/Billboards/example.ck:build/billb
 <details><summary>Full source</summary><pre><code>// Build the four corners of the quad from the camera&#x27;s right and up vectors. Project the vertices in the same coordinate system.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-pi/6 =&gt; float angolo;
-@(Math.cos(angolo),0,-Math.sin(angolo)) =&gt; vec3 destra;
-@(0,1,0) =&gt; vec3 su;
-@(Math.sin(angolo),0,Math.cos(angolo)) =&gt; vec3 avanti;
-[9.0,15.0,20.0] @=&gt; float distanze[];
-[-5.0,0.0,9.0] @=&gt; float corsie[];
-[-1,1,1,-1] @=&gt; int latiX[];
-[1,1,-1,-1] @=&gt; int latiY[];
-for (0 =&gt; int i; i&lt;distanze.size(); i++) {
-    distanze[i]*avanti+corsie[i]*destra =&gt; vec3 centro;
+PixelCanvas canvas;
+canvas.resize(64,48);
+pi/6 =&gt; float angle;
+@(Math.cos(angle),0,-Math.sin(angle)) =&gt; vec3 right;
+@(0,1,0) =&gt; vec3 up;
+@(Math.sin(angle),0,Math.cos(angle)) =&gt; vec3 forward;
+[9.0,15.0,20.0] @=&gt; float distances[];
+[-5.0,0.0,9.0] @=&gt; float lanes[];
+[-1,1,1,-1] @=&gt; int edgeXs[];
+[1,1,-1,-1] @=&gt; int edgeYs[];
+for (0 =&gt; int i; i&lt;distances.size(); i++) {
+    distances[i]*forward+lanes[i]*right =&gt; vec3 center;
     int x[4];
     int y[4];
     for (0 =&gt; int k; k&lt;4; k++) {
-        centro+1.6*latiX[k]*destra+1.6*latiY[k]*su =&gt; vec3 angoloMondo;
-        angoloMondo.dot(avanti) =&gt; float z;
-        (32+38*angoloMondo.dot(destra)/z)$int =&gt; x[k];
-        (24-38*angoloMondo.dot(su)/z)$int =&gt; y[k];
+        center+1.6*edgeXs[k]*right+1.6*edgeYs[k]*up =&gt; vec3 worldAngle;
+        worldAngle.dot(forward) =&gt; float z;
+        (32+38*worldAngle.dot(right)/z)$int =&gt; x[k];
+        (24-38*worldAngle.dot(up)/z)$int =&gt; y[k];
     }
-    tela.rett(x[0],y[0],x[1]-x[0]+1,y[3]-y[0]+1,@(0.24,0.64,0.45));
-    tela.linea(x[0],y[0],x[2],y[2],@(0.72,0.95,0.4));
+    canvas.fillRect(x[0],y[0],x[1]-x[0]+1,y[3]-y[0]+1,@(0.24,0.64,0.45));
+    canvas.drawLine(x[0],y[0],x[2],y[2],@(0.72,0.95,0.4));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

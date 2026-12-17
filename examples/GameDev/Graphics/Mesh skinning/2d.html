@@ -25,21 +25,21 @@ chuck --silent &quot;examples/GameDev/Graphics/Mesh skinning/2d.ck:build/mesh-sk
 <details><summary>Full source</summary><pre><code>// Apply both bone transforms to every vertex and combine the results using normalized weights.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int i; i&lt;25; i++) {
-    i/24.0 =&gt; float peso;
+    i/24.0 =&gt; float weight;
     i+10 =&gt; int x;
-    for (0 =&gt; int lato; lato&lt;2; lato++) {
-        18+7*lato =&gt; int y;
+    for (0 =&gt; int side; side&lt;2; side++) {
+        18+7*side =&gt; int y;
         x-22 =&gt; float dx;
         y-21 =&gt; float dy;
         22+0.7*dx-0.714*dy =&gt; float bx;
         21+0.714*dx+0.7*dy =&gt; float by;
-        tela.disco(((1-peso)*x+peso*bx)$int,((1-peso)*y+peso*by)$int,1,@(0.77,0.63,1));
+        canvas.fillCircle(((1-weight)*x+weight*bx)$int,((1-weight)*y+weight*by)$int,1,@(0.77,0.63,1));
     }
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

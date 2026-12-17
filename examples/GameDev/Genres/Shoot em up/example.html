@@ -22,27 +22,27 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Advance enemies toward the player and resolve shots in the current lane. Use a/d to move the ship, j to fire, and a period to wait.
 
-&quot;ja.jddj&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
-[5,4,6] @=&gt; int nemici[];
-1 =&gt; int corsia;
-0 =&gt; int punti;
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    mosse.charAt(i) =&gt; int t;
-    Math.max(0,Math.min(2,corsia+(t==100)-(t==97))) $ int =&gt; corsia;
-    if (t==106 &amp;&amp; nemici[corsia]&gt;0) {
-        -1 =&gt; nemici[corsia];
-        punti++;
+&quot;ja.jddj&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+[5,4,6] @=&gt; int enemies[];
+1 =&gt; int lane;
+0 =&gt; int points;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    moves.charAt(i) =&gt; int t;
+    Math.max(0,Math.min(2,lane+(t==100)-(t==97))) $ int =&gt; lane;
+    if (t==106 &amp;&amp; enemies[lane]&gt;0) {
+        -1 =&gt; enemies[lane];
+        points++;
     }
-    for (0 =&gt; int n; n &lt; nemici.size(); n++) {
-        if (nemici[n]&lt;=0) continue;
-        nemici[n]--;
-        if (nemici[n]==0 &amp;&amp; n==corsia) {
+    for (0 =&gt; int n; n &lt; enemies.size(); n++) {
+        if (enemies[n]&lt;=0) continue;
+        enemies[n]--;
+        if (enemies[n]==0 &amp;&amp; n==lane) {
             &lt;&lt;&lt; &quot;collision&quot; &gt;&gt;&gt;;
             me.exit();
         }
     }
-    &lt;&lt;&lt; &quot;lane and score&quot;,corsia,punti &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;lane and score&quot;,lane,points &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

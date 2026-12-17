@@ -25,8 +25,8 @@ chuck --silent &quot;examples/GameDev/Graphics/IK/2d.ck:build/inverse-kinematics
 <details><summary>Full source</summary><pre><code>// Use the law of cosines to bend a two-link chain toward the target. Clamp the distance to the chain&#x27;s reach.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 12.0 =&gt; float a;
 10.0 =&gt; float b;
 36.0 =&gt; float tx;
@@ -34,14 +34,14 @@ tela.apri(64,48);
 tx-18 =&gt; float dx;
 ty-28 =&gt; float dy;
 Math.max(Math.fabs(a-b),Math.min(a+b,Math.sqrt(dx*dx+dy*dy))) =&gt; float d;
-Math.acos((d*d-a*a-b*b)/(2*a*b)) =&gt; float gomito;
-Math.atan2(dy,dx)-Math.atan2(b*Math.sin(gomito),a+b*Math.cos(gomito)) =&gt; float spalla;
-18+a*Math.cos(spalla) =&gt; float x;
-28+a*Math.sin(spalla) =&gt; float y;
-tela.linea(18,28,x$int,y$int,@(0.5,0.8,1));
-tela.linea(x$int,y$int,(x+b*Math.cos(spalla+gomito))$int,(y+b*Math.sin(spalla+gomito))$int,@(0.5,0.8,1));
-tela.disco(tx$int,ty$int,2,@(1,0.5,0.4));
-tela.mostra(me);</code></pre></details>
+Math.acos((d*d-a*a-b*b)/(2*a*b)) =&gt; float elbow;
+Math.atan2(dy,dx)-Math.atan2(b*Math.sin(elbow),a+b*Math.cos(elbow)) =&gt; float shoulder;
+18+a*Math.cos(shoulder) =&gt; float x;
+28+a*Math.sin(shoulder) =&gt; float y;
+canvas.drawLine(18,28,x$int,y$int,@(0.5,0.8,1));
+canvas.drawLine(x$int,y$int,(x+b*Math.cos(shoulder+elbow))$int,(y+b*Math.sin(shoulder+elbow))$int,@(0.5,0.8,1));
+canvas.fillCircle(tx$int,ty$int,2,@(1,0.5,0.4));
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

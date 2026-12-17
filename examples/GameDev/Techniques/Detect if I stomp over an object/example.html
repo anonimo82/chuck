@@ -22,12 +22,12 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Cross the platform&#x27;s upper edge only while falling. Interpolate X at the instant of contact so the character cannot tunnel through the platform.
 
-4.5 =&gt; float piediPrima;
-1.5 =&gt; float piediDopo;
-3.0 =&gt; float cima;
-(cima - piediPrima)/(piediDopo - piediPrima) =&gt; float t;
+4.5 =&gt; float feetBefore;
+1.5 =&gt; float feetAfter;
+3.0 =&gt; float top;
+(top - feetBefore)/(feetAfter - feetBefore) =&gt; float t;
 1.0 + t*(4.0-1.0) =&gt; float x;
-&lt;&lt;&lt; &quot;landing&quot;, piediPrima &gt;= cima &amp;&amp; piediDopo &lt;= cima &amp;&amp; x &gt;= 2 &amp;&amp; x &lt; 5, &quot;x&quot;, x &gt;&gt;&gt;;</code></pre></details>
+&lt;&lt;&lt; &quot;landing&quot;, feetBefore &gt;= top &amp;&amp; feetAfter &lt;= top &amp;&amp; x &gt;= 2 &amp;&amp; x &lt; 5, &quot;x&quot;, x &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

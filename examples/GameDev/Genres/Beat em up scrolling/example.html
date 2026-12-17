@@ -22,19 +22,19 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Advance along a two-lane street. Enemies hold the gate shut. Use d to advance, w and s to change lanes, and j to attack.
 
-&quot;ddjwswjd&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
-[3,3] @=&gt; int nemici[];
-[1,1] @=&gt; int vita[];
+&quot;ddjwswjd&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+[3,3] @=&gt; int enemies[];
+[1,1] @=&gt; int health[];
 0 =&gt; int x;
-0 =&gt; int corsia;
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    mosse.charAt(i) =&gt; int tasto;
-    if (tasto == 119) 1 =&gt; corsia;
-    if (tasto == 115) 0 =&gt; corsia;
-    if (tasto == 106 &amp;&amp; nemici[corsia]-x &lt;= 1 &amp;&amp; vita[corsia]) vita[corsia]--;
-    if (tasto == 100 &amp;&amp; (x &lt; 2 || vita[0]+vita[1] == 0)) x++;
-    &lt;&lt;&lt; &quot;x, lane, enemies&quot;,x,corsia,vita[0]+vita[1] &gt;&gt;&gt;;
+0 =&gt; int lane;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    moves.charAt(i) =&gt; int keyCode;
+    if (keyCode == 119) 1 =&gt; lane;
+    if (keyCode == 115) 0 =&gt; lane;
+    if (keyCode == 106 &amp;&amp; enemies[lane]-x &lt;= 1 &amp;&amp; health[lane]) health[lane]--;
+    if (keyCode == 100 &amp;&amp; (x &lt; 2 || health[0]+health[1] == 0)) x++;
+    &lt;&lt;&lt; &quot;x, lane, enemies&quot;,x,lane,health[0]+health[1] &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

@@ -22,19 +22,19 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Route input to the vehicle while the character occupies the seat. On exit, look for a free position next to the vehicle.
 
-3 =&gt; int veicolo;
-2 =&gt; int persona;
-1 =&gt; int aBordo;
+3 =&gt; int vehicle;
+2 =&gt; int rider;
+1 =&gt; int aboard;
 for (0 =&gt; int i; i &lt; 5; i++) {
-    if (i == 3 &amp;&amp; veicolo+1 != 7) {
-        veicolo+1 =&gt; persona;
-        0 =&gt; aBordo;
+    if (i == 3 &amp;&amp; vehicle+1 != 7) {
+        vehicle+1 =&gt; rider;
+        0 =&gt; aboard;
     }
-    if (aBordo) {
-        veicolo++;
-        veicolo =&gt; persona;
+    if (aboard) {
+        vehicle++;
+        vehicle =&gt; rider;
     }
-    &lt;&lt;&lt; &quot;aboard, player, vehicle&quot;,aBordo,persona,veicolo &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;aboard, player, vehicle&quot;,aboard,rider,vehicle &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

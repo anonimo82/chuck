@@ -1,12 +1,12 @@
 // Save a snapshot when the checkpoint activates. Restore the selected variables on respawn.
 
 4 => int x;
-20 => int monete;
+20 => int coins;
 x => int spawn;
-monete => int moneteSalvate;
+coins => int savedCoins;
 x + 5 => x;
-monete + 7 => monete;
-<<< "before the fall", x, monete >>>;
+coins + 7 => coins;
+<<< "before the fall", x, coins >>>;
 spawn => x;
-moneteSalvate => monete;
-<<< "respawn", x, monete >>>;
+savedCoins => coins;
+<<< "respawn", x, coins >>>;

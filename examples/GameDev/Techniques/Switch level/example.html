@@ -22,16 +22,16 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Replace the level state between updates. Initialize the starting position and objects from the new map.
 
-[1, 4] @=&gt; int ingressi[];
-[6, 9] @=&gt; int uscite[];
-0 =&gt; int livello;
-ingressi[livello] =&gt; int x;
-while (livello &lt; uscite.size()) {
-    if (x == uscite[livello]) {
-        livello++;
-        if (livello == uscite.size()) break;
-        ingressi[livello] =&gt; x;
-        &lt;&lt;&lt; &quot;new level and entrance&quot;, livello, x &gt;&gt;&gt;;
+[1, 4] @=&gt; int inputs[];
+[6, 9] @=&gt; int exits[];
+0 =&gt; int level;
+inputs[level] =&gt; int x;
+while (level &lt; exits.size()) {
+    if (x == exits[level]) {
+        level++;
+        if (level == exits.size()) break;
+        inputs[level] =&gt; x;
+        &lt;&lt;&lt; &quot;new level and entrance&quot;, level, x &gt;&gt;&gt;;
     } else x++;
 }
 &lt;&lt;&lt; &quot;game over&quot; &gt;&gt;&gt;;</code></pre></details>

@@ -25,16 +25,16 @@ chuck --silent &quot;examples/GameDev/Graphics/Decals/example.ck:build/decals.pp
 <details><summary>Full source</summary><pre><code>// Project a mask into the surface&#x27;s local rectangle and blend the decal using its opacity.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-tela.rett(0,0,64,48,@(0.56,0.62,0.66));
+PixelCanvas canvas;
+canvas.resize(64,48);
+canvas.fillRect(0,0,64,48,@(0.56,0.62,0.66));
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
     (x-28)/15.0 =&gt; float u;
     (y-24)/8.0 =&gt; float v;
-    Math.max(0,1-u*u-v*v) =&gt; float alfa;
-    tela.metti(x,y,(1-alfa)*tela.leggi(x,y)+alfa*@(0.27,0.18,0.4));
+    Math.max(0,1-u*u-v*v) =&gt; float alpha;
+    canvas.setPixel(x,y,(1-alpha)*canvas.getPixel(x,y)+alpha*@(0.27,0.18,0.4));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

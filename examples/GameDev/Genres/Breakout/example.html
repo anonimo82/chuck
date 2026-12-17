@@ -22,32 +22,32 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Move a ball on a grid. Reverse its motion on contact with a wall, brick, or paddle. Digits set the paddle position.
 
-int muro[7];
-1 =&gt; muro[1] =&gt; muro[3] =&gt; muro[6];
-&quot;1111111111111111111111111&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
+int wall[7];
+1 =&gt; wall[1] =&gt; wall[3] =&gt; wall[6];
+&quot;1111111111111111111111111&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
 3 =&gt; int x;
 1 =&gt; int y;
 1 =&gt; int dx =&gt; int dy;
-3 =&gt; int rimasti;
-for (0 =&gt; int i; i &lt; mosse.length() &amp;&amp; rimasti; i++) {
-    if (x+dx &lt; 0 || x+dx &gt;= muro.size()) -dx =&gt; dx;
+3 =&gt; int remaining;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; remaining; i++) {
+    if (x+dx &lt; 0 || x+dx &gt;= wall.size()) -dx =&gt; dx;
     dx +=&gt; x;
-    if (y+dy == 4 &amp;&amp; muro[x]) {
-        0 =&gt; muro[x];
-        rimasti--;
+    if (y+dy == 4 &amp;&amp; wall[x]) {
+        0 =&gt; wall[x];
+        remaining--;
         -1 =&gt; dy;
     }
     if (y+dy &gt; 4) -1 =&gt; dy;
     dy +=&gt; y;
     if (y == 0) {
-        if (Math.fabs(x-(mosse.charAt(i)-48)) &gt; 1) {
-            &lt;&lt;&lt; &quot;ball lost&quot;,rimasti &gt;&gt;&gt;;
+        if (Math.fabs(x-(moves.charAt(i)-48)) &gt; 1) {
+            &lt;&lt;&lt; &quot;ball lost&quot;,remaining &gt;&gt;&gt;;
             break;
         }
         1 =&gt; dy;
     }
-    &lt;&lt;&lt; &quot;ball and bricks&quot;,x,y,rimasti &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;ball and bricks&quot;,x,y,remaining &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

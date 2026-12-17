@@ -22,26 +22,26 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Update population, jobs, and the budget each month. Use c to build houses and l to build a lab. Tax revenue depends on how many residents have jobs.
 
-&quot;clc.l...&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
-12 =&gt; int soldi;
-2 =&gt; int case;
-1 =&gt; int laboratori;
-2 =&gt; int residenti;
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    mosse.charAt(i) =&gt; int t;
-    if (t==99 &amp;&amp; soldi&gt;=5) {
-        case++;
-        5 -=&gt; soldi;
+&quot;clc.l...&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+12 =&gt; int money;
+2 =&gt; int houses;
+1 =&gt; int labs;
+2 =&gt; int residents;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    moves.charAt(i) =&gt; int t;
+    if (t==99 &amp;&amp; money&gt;=5) {
+        houses++;
+        5 -=&gt; money;
     }
-    if (t==108 &amp;&amp; soldi&gt;=7) {
-        laboratori++;
-        7 -=&gt; soldi;
+    if (t==108 &amp;&amp; money&gt;=7) {
+        labs++;
+        7 -=&gt; money;
     }
-    Math.min(2*case,residenti+1) $ int =&gt; residenti;
-    Math.min(3*laboratori,residenti) $ int =&gt; int occupati;
-    2*occupati-case-laboratori +=&gt; soldi;
-    &lt;&lt;&lt; &quot;month, residents, workers, budget&quot;,i+1,residenti,occupati,soldi &gt;&gt;&gt;;
+    Math.min(2*houses,residents+1) $ int =&gt; residents;
+    Math.min(3*labs,residents) $ int =&gt; int occupied;
+    2*occupied-houses-labs +=&gt; money;
+    &lt;&lt;&lt; &quot;month, residents, workers, budget&quot;,i+1,residents,occupied,money &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

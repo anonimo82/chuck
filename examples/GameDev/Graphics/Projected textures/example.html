@@ -25,17 +25,17 @@ chuck --silent &quot;examples/GameDev/Graphics/Projected textures/example.ck:bui
 <details><summary>Full source</summary><pre><code>// Transform each plane point into projector space. Divide by depth and sample only inside the projected rectangle.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
     0.8+0.03*y =&gt; float z;
     (x-32-0.18*y)/(22*z)+0.5 =&gt; float u;
     (y-24)/(25*z)+0.5 =&gt; float v;
-    tela.metti(x,y,@(0.12,0.12,0.17));
+    canvas.setPixel(x,y,@(0.12,0.12,0.17));
     if (u&gt;=0 &amp;&amp; u&lt;1 &amp;&amp; v&gt;=0 &amp;&amp; v&lt;1 &amp;&amp; ((u*10)$int+(v*10)$int)%2)
-        tela.metti(x,y,@(0.7,0.75,0.36));
+        canvas.setPixel(x,y,@(0.7,0.75,0.36));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

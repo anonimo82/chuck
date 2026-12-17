@@ -25,13 +25,13 @@ chuck --silent &quot;examples/GameDev/Graphics/Fog/example.ck:build/fog.ppm&quot
 <details><summary>Full source</summary><pre><code>// Estimate transmittance from distance using an exponential function. Blend the object&#x27;s color with the fog color.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int i; i&lt;8; i++) {
     Math.exp(-0.12*(i+1)) =&gt; float t;
-    tela.rett(8*i,0,8,48,t*@(0.2,0.45,0.2)+(1-t)*@(0.75,0.8,0.87));
+    canvas.fillRect(8*i,0,8,48,t*@(0.2,0.45,0.2)+(1-t)*@(0.75,0.8,0.87));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

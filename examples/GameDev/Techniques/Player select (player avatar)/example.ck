@@ -1,11 +1,11 @@
 // Keep the preview cursor separate from the chosen avatar. Confirm the selection before loading the starting stats.
 
-["Vela", "Selce", "Malva"] @=> string nomi[];
-[6, 4, 5] @=> int velocita[];
-0 => int cursore;
-[1, 1, -1] @=> int movimenti[];
-for (0 => int i; i < movimenti.size(); i++) {
-    (cursore + movimenti[i] + nomi.size()) % nomi.size() => cursore;
-    <<< "preview", nomi[cursore] >>>;
+["Vela", "Selce", "Malva"] @=> string names[];
+[6, 4, 5] @=> int speed[];
+0 => int cursor;
+[1, 1, -1] @=> int motions[];
+for (0 => int i; i < motions.size(); i++) {
+    (cursor + motions[i] + names.size()) % names.size() => cursor;
+    <<< "preview", names[cursor] >>>;
 }
-<<< "confirmed", nomi[cursore], velocita[cursore] >>>;
+<<< "confirmed", names[cursor], speed[cursor] >>>;

@@ -22,17 +22,17 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Feed recorded actions into the same update function used during play. Stop playback on the first human input.
 
-fun int aggiorna(int x, int azione) {
-    return Math.max(0, Math.min(8, x + azione)) $ int;
+fun int update(int x, int action) {
+    return Math.max(0, Math.min(8, x + action)) $ int;
 }
-[1,1,0,1,-1] @=&gt; int registrazione[];
+[1,1,0,1,-1] @=&gt; int recording[];
 0 =&gt; int x;
-for (0 =&gt; int i; i &lt; registrazione.size(); i++) {
+for (0 =&gt; int i; i &lt; recording.size(); i++) {
     if (i == 4) {
         &lt;&lt;&lt; &quot;control returned to player&quot; &gt;&gt;&gt;;
         break;
     }
-    aggiorna(x, registrazione[i]) =&gt; x;
+    update(x, recording[i]) =&gt; x;
     &lt;&lt;&lt; &quot;demo&quot;, x &gt;&gt;&gt;;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>

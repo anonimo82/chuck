@@ -22,26 +22,26 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Move the guard along a patrol route. Trace the line of sight up to the first wall. Use d to advance and a period to wait.
 
-&quot;d.ddddd&quot; =&gt; string mosse;
-if (me.args()) me.arg(0) =&gt; mosse;
-0 =&gt; int agente;
-[6,5,4,5] @=&gt; int pattuglia[];
-[1,-1,-1,1] @=&gt; int sguardo[];
-for (0 =&gt; int i; i &lt; mosse.length(); i++) {
-    if (mosse.charAt(i)==100) agente++;
-    i%pattuglia.size() =&gt; int passo;
-    pattuglia[passo] =&gt; int guardia;
-    sguardo[passo] =&gt; int verso;
+&quot;d.ddddd&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+0 =&gt; int agent;
+[6,5,4,5] @=&gt; int patrol[];
+[1,-1,-1,1] @=&gt; int facing[];
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i)==100) agent++;
+    i%patrol.size() =&gt; int step;
+    patrol[step] =&gt; int guard;
+    facing[step] =&gt; int direction;
     for (0 =&gt; int d; d &lt;= 3; d++) {
-        guardia+d*verso =&gt; int cella;
-        if (cella==3) break;
-        if (cella==agente) {
-            &lt;&lt;&lt; &quot;alert&quot;,agente &gt;&gt;&gt;;
+        guard+d*direction =&gt; int cell;
+        if (cell==3) break;
+        if (cell==agent) {
+            &lt;&lt;&lt; &quot;alert&quot;,agent &gt;&gt;&gt;;
             me.exit();
         }
     }
-    &lt;&lt;&lt; &quot;agent and guard positions&quot;,agente,guardia &gt;&gt;&gt;;
-    if (agente &gt;= 7) break;
+    &lt;&lt;&lt; &quot;agent and guard positions&quot;,agent,guard &gt;&gt;&gt;;
+    if (agent &gt;= 7) break;
 }</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>

@@ -25,14 +25,14 @@ chuck --silent &quot;examples/GameDev/Graphics/Terrains/3d.ck:build/terrain.ppm&
 <details><summary>Full source</summary><pre><code>// Combine waves at different frequencies to build a height map. Project rows at increasing distances and shade the ridges by elevation.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
+PixelCanvas canvas;
+canvas.resize(64,48);
 for (0 =&gt; int z; z&lt;12; z++)
     for (0 =&gt; int x; x&lt;64; x++) {
         2.0*Math.sin(x*0.22+z*0.7)+3*Math.cos(x*0.12-z*0.55) =&gt; float h;
-        tela.metti(x,(10+2.7*z-h)$int,@(0.25+0.015*z,0.52+0.04*h,0.24));
+        canvas.setPixel(x,(10+2.7*z-h)$int,@(0.25+0.015*z,0.52+0.04*h,0.24));
     }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

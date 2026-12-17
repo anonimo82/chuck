@@ -24,8 +24,8 @@
 
 [0,1,0,1] @=&gt; int px[];
 [0,0,1,1] @=&gt; int py[];
-int griglia[24];
-1 =&gt; griglia[0] =&gt; griglia[1];
+int grid[24];
+1 =&gt; grid[0] =&gt; grid[1];
 2 =&gt; int x;
 4 =&gt; int y;
 if (me.args()) Std.atoi(me.arg(0)) =&gt; x;
@@ -34,33 +34,33 @@ if (me.args() &gt; 1 &amp;&amp; me.arg(1) == &quot;r&quot;) {
     [0,0,0,1] @=&gt; px;
     [0,1,2,2] @=&gt; py;
     for (0 =&gt; int i; i &lt; px.size(); i++) {
-        px[i] =&gt; int primaX;
+        px[i] =&gt; int beforeX;
         2-py[i] =&gt; px[i];
-        primaX =&gt; py[i];
+        beforeX =&gt; py[i];
     }
 }
-fun int entra(int x, int y) {
+fun int enter(int x, int y) {
     for (0 =&gt; int i; i &lt; 4; i++) {
         x+px[i] =&gt; int a;
         y+py[i] =&gt; int b;
-        if (a&lt;0 || a&gt;=4 || b&lt;0 || b&gt;=6 || griglia[b*4+a]) return 0;
+        if (a&lt;0 || a&gt;=4 || b&lt;0 || b&gt;=6 || grid[b*4+a]) return 0;
     }
     return 1;
 }
-if (!entra(x,y)) me.exit();
-while (entra(x,y-1)) y--;
-for (0 =&gt; int i; i &lt; 4; i++) 1 =&gt; griglia[(y+py[i])*4+x+px[i]];
-0 =&gt; int scrittura;
+if (!enter(x,y)) me.exit();
+while (enter(x,y-1)) y--;
+for (0 =&gt; int i; i &lt; 4; i++) 1 =&gt; grid[(y+py[i])*4+x+px[i]];
+0 =&gt; int writeBuffer;
 for (0 =&gt; int r; r &lt; 6; r++) {
-    0 =&gt; int pieni;
-    for (0 =&gt; int c; c &lt; 4; c++) griglia[4*r+c] +=&gt; pieni;
-    if (pieni == 4) continue;
-    for (0 =&gt; int c; c &lt; 4; c++) griglia[4*r+c] =&gt; griglia[4*scrittura+c];
-    scrittura++;
+    0 =&gt; int filled;
+    for (0 =&gt; int c; c &lt; 4; c++) grid[4*r+c] +=&gt; filled;
+    if (filled == 4) continue;
+    for (0 =&gt; int c; c &lt; 4; c++) grid[4*r+c] =&gt; grid[4*writeBuffer+c];
+    writeBuffer++;
 }
-for (scrittura*4 =&gt; int i; i &lt; griglia.size(); i++) 0 =&gt; griglia[i];
-&lt;&lt;&lt; &quot;completed rows&quot;,6-scrittura &gt;&gt;&gt;;
-for (5 =&gt; int r; r&gt;=0; r--) &lt;&lt;&lt; griglia[4*r],griglia[4*r+1],griglia[4*r+2],griglia[4*r+3] &gt;&gt;&gt;;</code></pre></details>
+for (writeBuffer*4 =&gt; int i; i &lt; grid.size(); i++) 0 =&gt; grid[i];
+&lt;&lt;&lt; &quot;completed rows&quot;,6-writeBuffer &gt;&gt;&gt;;
+for (5 =&gt; int r; r&gt;=0; r--) &lt;&lt;&lt; grid[4*r],grid[4*r+1],grid[4*r+2],grid[4*r+3] &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

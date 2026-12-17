@@ -25,21 +25,21 @@ chuck --silent &quot;examples/GameDev/Graphics/Animation blending/example.ck:bui
 <details><summary>Full source</summary><pre><code>// Interpolate each bone&#x27;s local pose, then build the chain. Here the angles already share a continuous range.
 
 @import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
-PixelCanvas tela;
-tela.apri(64,48);
-[0.0,0.8] @=&gt; float posaA[];
-[1.6,-0.5] @=&gt; float posaB[];
+PixelCanvas canvas;
+canvas.resize(64,48);
+[0.0,0.8] @=&gt; float poseA[];
+[1.6,-0.5] @=&gt; float poseB[];
 for (0 =&gt; int i; i&lt;5; i++) {
-    i/4.0 =&gt; float peso;
-    posaA[0]*(1-peso)+posaB[0]*peso =&gt; float a;
-    a+posaA[1]*(1-peso)+posaB[1]*peso =&gt; float b;
+    i/4.0 =&gt; float weight;
+    poseA[0]*(1-weight)+poseB[0]*weight =&gt; float a;
+    a+poseA[1]*(1-weight)+poseB[1]*weight =&gt; float b;
     4+13*i =&gt; int x;
     x+8*Math.cos(a) =&gt; float cx;
     16+8*Math.sin(a) =&gt; float cy;
-    tela.linea(x,16,cx$int,cy$int,@(0.45,0.9,0.8));
-    tela.linea(cx$int,cy$int,(cx+8*Math.cos(b))$int,(cy+8*Math.sin(b))$int,@(0.7,0.6,1));
+    canvas.drawLine(x,16,cx$int,cy$int,@(0.45,0.9,0.8));
+    canvas.drawLine(cx$int,cy$int,(cx+8*Math.cos(b))$int,(cy+8*Math.sin(b))$int,@(0.7,0.6,1));
 }
-tela.mostra(me);</code></pre></details>
+canvas.present(me);</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

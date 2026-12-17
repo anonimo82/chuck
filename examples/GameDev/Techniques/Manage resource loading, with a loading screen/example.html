@@ -22,14 +22,14 @@
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Generate resources in chunks and yield time between them. Start the level only after all work is complete.
 
-float tabella[128];
-16 =&gt; int blocco;
-for (0 =&gt; int inizio; inizio &lt; tabella.size(); blocco +=&gt; inizio) {
-    for (inizio =&gt; int i; i &lt; inizio+blocco; i++) Math.sin(i*2*pi/tabella.size()) =&gt; tabella[i];
-    &lt;&lt;&lt; &quot;loading&quot;,100*(inizio+blocco)/tabella.size() &gt;&gt;&gt;;
+float table[128];
+16 =&gt; int block;
+for (0 =&gt; int start; start &lt; table.size(); block +=&gt; start) {
+    for (start =&gt; int i; i &lt; start+block; i++) Math.sin(i*2*pi/table.size()) =&gt; table[i];
+    &lt;&lt;&lt; &quot;loading&quot;,100*(start+block)/table.size() &gt;&gt;&gt;;
     16::ms =&gt; now;
 }
-&lt;&lt;&lt; &quot;level ready&quot;,tabella[32] &gt;&gt;&gt;;</code></pre></details>
+&lt;&lt;&lt; &quot;level ready&quot;,table[32] &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>
