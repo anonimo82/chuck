@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Behaviour trees</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Behaviour trees</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/AI/Behaviour trees/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Make a sequence that must pass both visibility and range before executing the attack leaf.</li>
+<li>Tick a priority selector each frame. It tries healing, then the attack sequence, then patrol.</li>
+<li>Return success from the first executed action. For actions that span frames, add a running status and retain the active child&#x27;s progress.</li>
+</ol>
+<h2>Try it</h2>
+<p>Swap the healing and attack checks and see how a low-health actor behaves when it has a target.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>fun int sequenceAttack(int seesEnemy, int inRange) {
+    if (!seesEnemy) return 0;
+    if (!inRange) return 0;
+    &lt;&lt;&lt; &quot;attack&quot; &gt;&gt;&gt;;
+    return 1;
+}
+fun int tick(int lowHealth, int seesEnemy, int inRange) {
+    if (lowHealth) { &lt;&lt;&lt; &quot;heal&quot; &gt;&gt;&gt;; return 1; }
+    if (sequenceAttack(seesEnemy, inRange)) return 1;
+    &lt;&lt;&lt; &quot;patrol&quot; &gt;&gt;&gt;;
+    return 1;
+}
+tick(0,0,0);
+tick(0,1,0);
+tick(0,1,1);
+tick(1,1,1);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

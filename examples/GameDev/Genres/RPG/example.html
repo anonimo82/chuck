@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPG</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>RPG</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/RPG/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Start with player health, enemy health, and a limited potion inventory. Interpret a as attack and p as a healing attempt.</li>
+<li>Clamp healing at maximum health and consume a potion only when one is available. Apply enemy retaliation only while the enemy remains alive.</li>
+<li>Stop when either health pool is exhausted. Award experience on the victory path and display the resources remaining at each turn.</li>
+</ol>
+<h2>Try it</h2>
+<p>Compare :aaaa with the default sequence. Identify which turn benefits from healing and how the missing potion changes the outcome.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Alternate between the player&#x27;s action and the enemy&#x27;s response. Potions are limited. Use a to attack and p to heal.
+
+&quot;aapaa&quot; =&gt; string mosse;
+if (me.args()) me.arg(0) =&gt; mosse;
+12 =&gt; int eroe;
+14 =&gt; int guardiano;
+1 =&gt; int pozioni;
+for (0 =&gt; int i; i &lt; mosse.length() &amp;&amp; eroe &gt; 0 &amp;&amp; guardiano &gt; 0; i++) {
+    if (mosse.charAt(i)==112 &amp;&amp; pozioni) {
+        Math.min(12,eroe+6) $ int =&gt; eroe;
+        pozioni--;
+    }
+    if (mosse.charAt(i)==97) 4 -=&gt; guardiano;
+    if (guardiano &gt; 0) 3 -=&gt; eroe;
+    &lt;&lt;&lt; &quot;hero, guardian, potions&quot;,Math.max(0,eroe) $ int,Math.max(0,guardiano) $ int,pozioni &gt;&gt;&gt;;
+}
+if (guardiano &lt;= 0) &lt;&lt;&lt; &quot;mission complete, +10 experience&quot; &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

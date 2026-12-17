@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Climb</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Climb</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Climb/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Detect an upward command while the character can enter the ladder. In this fixed scene the entry point is the base.</li>
+<li>While in the climbing state, move using climb speed instead of gravity. Clamp motion at the top.</li>
+<li>Exit the climbing state when the top is reached. Without an upward command, leave the height unchanged.</li>
+</ol>
+<h2>Try it</h2>
+<p>Remove upward commands from the middle of the input and observe the character waiting on the ladder.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Enter the ladder state when the character is in contact and the player presses up. Use the climbing speed and clamp the height at the top.
+
+[0,1,1,1,1,1,1,1,0] @=&gt; int su[];
+0.0 =&gt; float y;
+3.0 =&gt; float cima;
+0 =&gt; int scala;
+for (0 =&gt; int i; i &lt; su.size(); i++) {
+    // The character starts at the foot of the ladder.
+    if (!scala &amp;&amp; y==0 &amp;&amp; su[i]) 1 =&gt; scala;
+    if (scala &amp;&amp; su[i]) Math.min(cima, y+0.5) =&gt; y;
+    if (y==cima) 0 =&gt; scala;
+    &lt;&lt;&lt; &quot;elevation&quot;, y, &quot;climbing&quot;, scala &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

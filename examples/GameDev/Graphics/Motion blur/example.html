@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion blur</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Motion blur</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Motion blur/example.ck:build/motion-blur.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Choose several equally spaced object positions during a simulated exposure interval.</li>
+<li>For every output pixel, count how many positions cover it. Divide the count by the sample count to estimate its exposure.</li>
+<li>Blend the moving disk with the background using the exposure fraction. The disk leaves a trail along its path.</li>
+</ol>
+<h2>Try it</h2>
+<p>Reduce the spacing between successive disk positions and compare the trail length.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Integrate several positions over the exposure interval. Averaging the samples spreads the color along the motion path.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    0 =&gt; int coperti;
+    for (0 =&gt; int i; i&lt;8; i++) {
+        x-12-5*i =&gt; int dx;
+        y-24 =&gt; int dy;
+        if (dx*dx+dy*dy &lt; 36) coperti++;
+    }
+    tela.metti(x,y,0.09*@(1,1,1)+coperti/8.0*@(0.22,0.7,0.85));
+}
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

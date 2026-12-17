@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decals</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Decals</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Decals/example.ck:build/decals.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Fill a background surface and map pixel offsets into the decal&#x27;s local coordinates.</li>
+<li>Use a distance-based opacity mask to create a soft edge. Outside the mask, the surface receives zero decal opacity.</li>
+<li>Composite the stamp color over the existing surface using opacity and its complement.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the horizontal radius and compare how the decal stretches without changing the background.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Project a mask into the surface&#x27;s local rectangle and blend the decal using its opacity.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+tela.rett(0,0,64,48,@(0.56,0.62,0.66));
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    (x-28)/15.0 =&gt; float u;
+    (y-24)/8.0 =&gt; float v;
+    Math.max(0,1-u*u-v*v) =&gt; float alfa;
+    tela.metti(x,y,(1-alfa)*tela.leggi(x,y)+alfa*@(0.27,0.18,0.4));
+}
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

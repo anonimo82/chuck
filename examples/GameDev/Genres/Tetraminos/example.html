@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetraminos</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Tetraminos</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Tetraminos/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Represent the falling piece as four local coordinates. Translate them by the board position and reject the entire move if any cell is invalid.</li>
+<li>Rotate the L piece in its 3-by-3 box for the optional rotation example. Repeatedly try the next lower row until the piece can move no further.</li>
+<li>Copy the locked cells into the board. Compact incomplete rows into lower slots and clear the space left at the top.</li>
+</ol>
+<h2>Try it</h2>
+<p>Compare the default square, which completes a row, with :1:r, which drops a rotated L at another column.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Rotate the piece in local coordinates and validate every cell. After it lands, copy it into the board and compact full rows. Pass :1:r to try a rotated L piece one column over.
+
+[0,1,0,1] @=&gt; int px[];
+[0,0,1,1] @=&gt; int py[];
+int griglia[24];
+1 =&gt; griglia[0] =&gt; griglia[1];
+2 =&gt; int x;
+4 =&gt; int y;
+if (me.args()) Std.atoi(me.arg(0)) =&gt; x;
+if (me.args() &gt; 1 &amp;&amp; me.arg(1) == &quot;r&quot;) {
+    // Replace the square with an L piece and rotate it within the 3 x 3 box.
+    [0,0,0,1] @=&gt; px;
+    [0,1,2,2] @=&gt; py;
+    for (0 =&gt; int i; i &lt; px.size(); i++) {
+        px[i] =&gt; int primaX;
+        2-py[i] =&gt; px[i];
+        primaX =&gt; py[i];
+    }
+}
+fun int entra(int x, int y) {
+    for (0 =&gt; int i; i &lt; 4; i++) {
+        x+px[i] =&gt; int a;
+        y+py[i] =&gt; int b;
+        if (a&lt;0 || a&gt;=4 || b&lt;0 || b&gt;=6 || griglia[b*4+a]) return 0;
+    }
+    return 1;
+}
+if (!entra(x,y)) me.exit();
+while (entra(x,y-1)) y--;
+for (0 =&gt; int i; i &lt; 4; i++) 1 =&gt; griglia[(y+py[i])*4+x+px[i]];
+0 =&gt; int scrittura;
+for (0 =&gt; int r; r &lt; 6; r++) {
+    0 =&gt; int pieni;
+    for (0 =&gt; int c; c &lt; 4; c++) griglia[4*r+c] +=&gt; pieni;
+    if (pieni == 4) continue;
+    for (0 =&gt; int c; c &lt; 4; c++) griglia[4*r+c] =&gt; griglia[4*scrittura+c];
+    scrittura++;
+}
+for (scrittura*4 =&gt; int i; i &lt; griglia.size(); i++) 0 =&gt; griglia[i];
+&lt;&lt;&lt; &quot;completed rows&quot;,6-scrittura &gt;&gt;&gt;;
+for (5 =&gt; int r; r&gt;=0; r--) &lt;&lt;&lt; griglia[4*r],griglia[4*r+1],griglia[4*r+2],griglia[4*r+3] &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

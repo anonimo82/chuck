@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get on/off vehicles</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Get on/off vehicles</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Get on - off vehicles/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Track whether the player occupies the seat and which coordinates belong to the vehicle.</li>
+<li>While seated, feed movement to the vehicle and place the player at the vehicle coordinate.</li>
+<li>At exit, test a nearby destination and switch control only if it is free. The coordinate test models a blocked exit cell.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the blocked coordinate and observe whether the exit attempt succeeds.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Route input to the vehicle while the character occupies the seat. On exit, look for a free position next to the vehicle.
+
+3 =&gt; int veicolo;
+2 =&gt; int persona;
+1 =&gt; int aBordo;
+for (0 =&gt; int i; i &lt; 5; i++) {
+    if (i == 3 &amp;&amp; veicolo+1 != 7) {
+        veicolo+1 =&gt; persona;
+        0 =&gt; aBordo;
+    }
+    if (aBordo) {
+        veicolo++;
+        veicolo =&gt; persona;
+    }
+    &lt;&lt;&lt; &quot;aboard, player, vehicle&quot;,aBordo,persona,veicolo &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Racer (2D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Racer (2D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Racer/2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a top-view course with four corners and a finish at the start position.</li>
+<li>Compute desired planar velocity toward the next gate, slowing as the car approaches. Apply only part of the velocity correction each step for a visible turn radius.</li>
+<li>Advance the gate index only when the car enters the checkpoint radius. The trace gives map positions that can be drawn directly on a top-view canvas.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the checkpoint radius and compare how early the car begins each corner.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Top-view racer follows a generated polygonal circuit.
+[@(0.,0.),@(5.,0.),@(5.,4.),@(0.,4.),@(0.,0.)] @=&gt; vec2 gates[];
+gates[0] =&gt; vec2 position;
+@(0.,0.) =&gt; vec2 velocity;
+1 =&gt; int gate;
+for (int tick; tick &lt; 300 &amp;&amp; gate &lt; gates.size(); tick++) {
+    gates[gate]-position =&gt; vec2 offset;
+    offset.magnitude() =&gt; float distance;
+    if (distance &lt; 0.3) {
+        &lt;&lt;&lt; &quot;Gate&quot;, gate, &quot;map position&quot;, position &gt;&gt;&gt;;
+        gate++;
+        continue;
+    }
+    offset * (Math.min(3.0,distance*6.0)/distance) =&gt; vec2 targetVelocity;
+    (targetVelocity-velocity)*0.3 +=&gt; velocity;
+    velocity*0.05 +=&gt; position;
+    50::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Lap complete:&quot;, gate == gates.size() &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

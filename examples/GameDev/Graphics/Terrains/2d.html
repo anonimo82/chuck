@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terrains (2D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Terrains (2D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Terrains/2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate the terrain height for each column by adding two waves.</li>
+<li>Fill the cells below the surface. The same height formula provides floor height for a side-view actor.</li>
+<li>A 3D heightfield uses both horizontal coordinates and connects neighboring rows to form surface triangles.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the frequency of one wave and compare the slope transitions.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>for (9 =&gt; int y; y &gt;= 0; y--) {
+    &quot;&quot; =&gt; string row;
+    for (int x; x &lt; 36; x++) {
+        (4.0 + 1.5*Math.sin(x*0.23) + Math.cos(x*0.49)) $ int =&gt; int surface;
+        (y &lt;= surface ? &quot;#&quot; : &quot; &quot;) +=&gt; row;
+    }
+    chout &lt;= row &lt;= IO.newline();
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

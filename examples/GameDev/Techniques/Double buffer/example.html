@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Double buffer</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Double buffer</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Double buffer/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Allocate two equal raster buffers. The first is presented while the simulation draws into the second.</li>
+<li>Clear and draw every pixel of the back buffer before publishing a frame.</li>
+<li>Exchange references to present the completed frame and reuse the previous buffer. The trace renders a moving pixel as digits.</li>
+</ol>
+<h2>Try it</h2>
+<p>Remove the clearing loop. The resurfacing pixels show why a reused back buffer needs initialization.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>int surfaceA[8];
+int surfaceB[8];
+surfaceA @=&gt; int front[];
+surfaceB @=&gt; int back[];
+for (int frame; frame &lt; 5; frame++) {
+    for (int x; x &lt; back.size(); x++) 0 =&gt; back[x];
+    1 =&gt; back[frame];
+    front @=&gt; int previous[];
+    back @=&gt; front;
+    previous @=&gt; back;
+    for (auto pixel : front) chout &lt;= pixel;
+    chout &lt;= IO.newline();
+    16::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

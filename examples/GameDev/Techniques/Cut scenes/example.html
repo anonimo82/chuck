@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cut scenes</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Cut scenes</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Techniques/Cut scenes/example.ck:build/cutscenes.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Split the timeline into blocks of four frames. Use integer division to select the shot and the remainder to find its local time.</li>
+<li>Associate each shot with a focal position. Convert local time to a brightness ramp and redraw the shot from that state.</li>
+<li>Yield ChucK time after each frame. Read the console for the whole sequence and save the PPM to inspect the last frame.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change one shot center and one fade duration. Keep the shot index within the centers array.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Put the shots on a timeline. Advance the camera and fade according to the scene time.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+[10,30,51] @=&gt; int centri[];
+for (0 =&gt; int frame; frame&lt;12; frame++) {
+    frame/4 =&gt; int scena;
+    (1+frame%4)/4.0 =&gt; float luce;
+    tela.rett(0,0,tela.w,tela.h,@(0.08,0.14,0.25));
+    tela.disco(centri[scena],24,8,@(luce,luce*0.7,0.3));
+    &lt;&lt;&lt; &quot;shot&quot;,scena,&quot;light&quot;,luce &gt;&gt;&gt;;
+    40::ms =&gt; now;
+}
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

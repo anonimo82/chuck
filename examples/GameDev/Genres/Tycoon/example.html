@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tycoon</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Tycoon</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Tycoon/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Track houses, workplaces, residents, and cash as monthly state. Apply the player&#x27;s construction decision before updating the economy.</li>
+<li>Cap residents by housing capacity and employment by job capacity. Compute tax revenue from employed residents and subtract maintenance.</li>
+<li>Print population, occupied jobs, and the budget after each month. Use the trace to distinguish a cash shortage from a housing or employment bottleneck.</li>
+</ol>
+<h2>Try it</h2>
+<p>Compare :cccc.... with :clcl.... and see how housing without matching jobs changes income.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Update population, jobs, and the budget each month. Use c to build houses and l to build a lab. Tax revenue depends on how many residents have jobs.
+
+&quot;clc.l...&quot; =&gt; string mosse;
+if (me.args()) me.arg(0) =&gt; mosse;
+12 =&gt; int soldi;
+2 =&gt; int case;
+1 =&gt; int laboratori;
+2 =&gt; int residenti;
+for (0 =&gt; int i; i &lt; mosse.length(); i++) {
+    mosse.charAt(i) =&gt; int t;
+    if (t==99 &amp;&amp; soldi&gt;=5) {
+        case++;
+        5 -=&gt; soldi;
+    }
+    if (t==108 &amp;&amp; soldi&gt;=7) {
+        laboratori++;
+        7 -=&gt; soldi;
+    }
+    Math.min(2*case,residenti+1) $ int =&gt; residenti;
+    Math.min(3*laboratori,residenti) $ int =&gt; int occupati;
+    2*occupati-case-laboratori +=&gt; soldi;
+    &lt;&lt;&lt; &quot;month, residents, workers, budget&quot;,i+1,residenti,occupati,soldi &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

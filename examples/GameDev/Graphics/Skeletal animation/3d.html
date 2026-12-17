@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skeletal animation (3D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Skeletal animation (3D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Skeletal animation/3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a two-bone skeleton with a parent-relative offset for the elbow and wrist.</li>
+<li>Yaw the shoulder about Y and pitch the elbow around its local X axis. Apply the child&#x27;s local rotation before its parent&#x27;s rotation.</li>
+<li>Add the transformed lower bone to the elbow world position. Parent rotation changes the wrist even while the elbow&#x27;s local angle stays fixed.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set the shoulder angle to zero and observe the wrist&#x27;s remaining vertical motion.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Pose a two-bone hierarchy from local angles.
+fun vec3 yaw(vec3 p,float angle) {
+    return @(p.x*Math.cos(angle)+p.z*Math.sin(angle),p.y,p.z*Math.cos(angle)-p.x*Math.sin(angle));
+}
+fun vec3 pitch(vec3 p,float angle) {
+    return @(p.x,p.y*Math.cos(angle)-p.z*Math.sin(angle),p.y*Math.sin(angle)+p.z*Math.cos(angle));
+}
+@(0.,0.,1.4) =&gt; vec3 upper;
+@(0.,0.,1.1) =&gt; vec3 lower;
+for (int frame; frame &lt;= 8; frame++) {
+    frame/8.0 =&gt; float phase;
+    phase * 1.2 =&gt; float shoulderAngle;
+    Math.sin(phase*Math.PI) =&gt; float elbowAngle;
+    yaw(upper,shoulderAngle) =&gt; vec3 elbow;
+    elbow + yaw(pitch(lower,elbowAngle),shoulderAngle) =&gt; vec3 wrist;
+    &lt;&lt;&lt; frame, &quot;elbow&quot;, elbow, &quot;wrist&quot;, wrist &gt;&gt;&gt;;
+    33::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

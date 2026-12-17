@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 2d)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 2d)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Physics/[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc)/hinge-2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a rigid arm of length 1.4 with its origin pinned. Store the rotation about the anchor as a scalar angle.</li>
+<li>Integrate applied torque and enforce the angular stop. While attached, compute the endpoint from the angle and fixed arm length.</li>
+<li>Break the joint when applied torque crosses the threshold. Inherit angular motion as tangent velocity and switch to free motion.</li>
+</ol>
+<h2>Try it</h2>
+<p>Raise the torque threshold above 20. The hinge should stay attached at the angular stop.</p>
+<p><a href="hinge-2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// A pinned link has one angular degree of freedom.
+0.0 =&gt; float angle;
+0.0 =&gt; float spin;
+@(1.4,0.) =&gt; vec2 tip;
+@(0.,0.) =&gt; vec2 velocity;
+0 =&gt; int detached;
+for (int tick; tick &lt; 60; tick++) {
+    (tick &lt; 30 ? 6.0 : 20.0) =&gt; float torque;
+    if (!detached &amp;&amp; torque &gt; 12.0) {
+        1 =&gt; detached;
+        @(-Math.sin(angle),Math.cos(angle))*(1.4*spin) =&gt; velocity;
+    }
+    if (detached) {
+        9.8*0.02 -=&gt; velocity.y;
+        velocity*0.02 +=&gt; tip;
+    } else {
+        (torque-spin)*0.02 +=&gt; spin;
+        spin*0.02 +=&gt; angle;
+        if (angle &gt; 0.7) { 0.7 =&gt; angle; 0.0 =&gt; spin; }
+        @(Math.cos(angle),Math.sin(angle))*1.4 =&gt; tip;
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, tip, detached &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

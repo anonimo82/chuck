@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terrains (3D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Terrains (3D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Terrains/3d.ck:build/terrain.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Add sine and cosine waves with distinct frequencies to obtain an elevation field over X and depth.</li>
+<li>Sample successive depth rows and turn height into a vertical screen offset. Offset each depth row to expose the terrain profile.</li>
+<li>Choose color from elevation and depth so crests stand out. The output shows sampled ridges as a simple terrain preview.</li>
+</ol>
+<h2>Try it</h2>
+<p>Reduce the low-frequency amplitude and observe how the broad terrain shape changes while smaller ridges remain.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Combine waves at different frequencies to build a height map. Project rows at increasing distances and shade the ridges by elevation.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+for (0 =&gt; int z; z&lt;12; z++)
+    for (0 =&gt; int x; x&lt;64; x++) {
+        2.0*Math.sin(x*0.22+z*0.7)+3*Math.cos(x*0.12-z*0.55) =&gt; float h;
+        tela.metti(x,(10+2.7*z-h)$int,@(0.25+0.015*z,0.52+0.04*h,0.24));
+    }
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

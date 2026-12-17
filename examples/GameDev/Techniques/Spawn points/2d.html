@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spawn points (2D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Spawn points (2D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Spawn points/2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate three candidate spawn markers. Store availability independently of the coordinates.</li>
+<li>Measure distance to the threat in map coordinates and choose the farthest valid marker.</li>
+<li>In a tile map, test the destination cell is walkable before marking it eligible.</li>
+</ol>
+<h2>Try it</h2>
+<p>Disable all markers. The example should print that no spawn point is available.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>[@(0.,0.),@(4.,1.),@(7.,3.)] @=&gt; vec2 spawn[];
+[1,0,1] @=&gt; int enabled[];
+@(4.,2.) =&gt; vec2 danger;
+-1 =&gt; int chosen;
+-1.0 =&gt; float best;
+for (int i; i &lt; spawn.size(); i++) {
+    if (!enabled[i]) continue;
+    (spawn[i] - danger).magnitude() =&gt; float distance;
+    if (distance &gt; best) { distance =&gt; best; i =&gt; chosen; }
+}
+if (chosen &gt;= 0) &lt;&lt;&lt; &quot;Spawn&quot;, chosen, spawn[chosen] &gt;&gt;&gt;;
+else &lt;&lt;&lt; &quot;No spawn point available.&quot; &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

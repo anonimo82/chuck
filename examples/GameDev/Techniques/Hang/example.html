@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hang</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Hang</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Hang/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Look for the hands crossing the ledge height while falling. In a level, also check lateral reach and body clearance.</li>
+<li>On a grab, enter the hanging state and place the feet below the ledge by the hand-to-foot distance.</li>
+<li>While hanging, suspend falling motion. A climb places the feet at the ledge height, while release would re-enter falling state.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set the previous hand height below the ledge and verify that the crossing no longer triggers.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Grab the ledge when the hands cross it while falling and the character has room. Suspend gravity until the player climbs up or lets go.
+
+2.0 =&gt; float bordo;
+2.3 =&gt; float maniPrima;
+1.8 =&gt; float maniDopo;
+maniPrima &gt;= bordo &amp;&amp; maniDopo &lt;= bordo =&gt; int appeso;
+if (appeso) {
+    bordo - 0.8 =&gt; float piedi;
+    &lt;&lt;&lt; &quot;hanging&quot;,piedi &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;climbed&quot;,bordo &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

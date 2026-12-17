@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky (sun/moon, day/night)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Sky (sun/moon, day/night)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Sky (sun - moon, day - night)/example.ck:build/day-night-sky.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Compute solar elevation from a periodic time-of-day value. Use its positive part to set daylight intensity.</li>
+<li>Interpolate the sky color by altitude in the frame and daylight intensity. Draw a sun above the daytime horizon or a moon during the night.</li>
+<li>Render the procedural sky as a single frame for the configured time.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set the time to 0.1 and compare it with the default. Inspect the change in both the gradient and the object shown.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Compute the sun&#x27;s elevation from the time of day. Interpolate the sky color using that elevation and show the moon during the night.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+0.68 =&gt; float ora;
+Math.sin(2*pi*(ora-0.25)) =&gt; float sole;
+Math.max(0,sole) =&gt; float giorno;
+for (0 =&gt; int y; y&lt;48; y++) {
+    y/47.0 =&gt; float orizzonte;
+    tela.rett(0,y,64,1,@(0.05,0.08,0.18)+giorno*@(0.25+0.35*orizzonte,0.48,0.7));
+}
+if (sole &gt;= 0) tela.disco((ora*64)$int,(40-sole*34)$int,4,@(1,0.81,0.34));
+else tela.disco((ora*64)$int,(40+sole*34)$int,4,@(0.74,0.81,0.96));
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

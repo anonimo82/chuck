@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My character dies and falls off the screen, no scrolling</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>My character dies and falls off the screen, no scrolling</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/My character dies and falls off the screen, no scrolling/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Enter a death animation state with a saved camera coordinate and an initial upward velocity.</li>
+<li>Apply gravity and integrate the character height at a fixed interval. Keep the camera coordinate fixed.</li>
+<li>End the sequence once the character falls below the visible range.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the initial upward velocity and compare time to leave the screen without changing the camera.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Freeze the camera when the death sequence starts. Integrate the initial impulse and gravity until the character leaves the screen.
+
+4.0 =&gt; float y;
+3.0 =&gt; float vy;
+8.0 =&gt; float camera;
+while (y &gt; -1) {
+    0.98 -=&gt; vy;
+    vy * 0.1 +=&gt; y;
+    &lt;&lt;&lt; &quot;fixed camera and fall&quot;, camera, y &gt;&gt;&gt;;
+    100::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

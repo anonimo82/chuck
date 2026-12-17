@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Billboards</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Billboards</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Billboards/example.ck:build/billboards.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Build orthogonal right, up, and forward camera vectors. Place each billboard center in that coordinate system.</li>
+<li>Offset each center by signed right and up vectors to construct its four world-space corners.</li>
+<li>Project each corner with camera-space dot products and perspective division. Compare how distant quads keep their orientation while shrinking.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the depth of one quad and compare its apparent size. Changing camera yaw in this scene rotates the camera-relative placement as well.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Build the four corners of the quad from the camera&#x27;s right and up vectors. Project the vertices in the same coordinate system.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+pi/6 =&gt; float angolo;
+@(Math.cos(angolo),0,-Math.sin(angolo)) =&gt; vec3 destra;
+@(0,1,0) =&gt; vec3 su;
+@(Math.sin(angolo),0,Math.cos(angolo)) =&gt; vec3 avanti;
+[9.0,15.0,20.0] @=&gt; float distanze[];
+[-5.0,0.0,9.0] @=&gt; float corsie[];
+[-1,1,1,-1] @=&gt; int latiX[];
+[1,1,-1,-1] @=&gt; int latiY[];
+for (0 =&gt; int i; i&lt;distanze.size(); i++) {
+    distanze[i]*avanti+corsie[i]*destra =&gt; vec3 centro;
+    int x[4];
+    int y[4];
+    for (0 =&gt; int k; k&lt;4; k++) {
+        centro+1.6*latiX[k]*destra+1.6*latiY[k]*su =&gt; vec3 angoloMondo;
+        angoloMondo.dot(avanti) =&gt; float z;
+        (32+38*angoloMondo.dot(destra)/z)$int =&gt; x[k];
+        (24-38*angoloMondo.dot(su)/z)$int =&gt; y[k];
+    }
+    tela.rett(x[0],y[0],x[1]-x[0]+1,y[3]-y[0]+1,@(0.24,0.64,0.45));
+    tela.linea(x[0],y[0],x[2],y[2],@(0.72,0.95,0.4));
+}
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

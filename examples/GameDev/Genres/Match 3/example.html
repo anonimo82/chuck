@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match 3</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Match 3</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Match 3/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Index the board by row times width plus column. Reject out-of-range swaps and require Manhattan distance one.</li>
+<li>Swap the selected gems and mark all complete horizontal and vertical triples before lifting any gems out. Marking first prevents one removal from hiding a crossing match.</li>
+<li>Scan columns from the bottom and copy survivors downward. Refill the vacant cells, or undo the swap if the score stayed zero. This small board resolves one round of matches.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :0:1 for a swap that yields zero points. The default swap produces a triple worth three points.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Swap two adjacent gems and mark all matches before removing them. Apply gravity one column at a time and refill empty cells with a procedural sequence.
+
+[1,1,2, 2,3,1, 3,2,3] @=&gt; int griglia[];
+2 =&gt; int a;
+5 =&gt; int b;
+if (me.args() == 2) {
+    Std.atoi(me.arg(0)) =&gt; a;
+    Std.atoi(me.arg(1)) =&gt; b;
+}
+if (a &lt; 0 || b &lt; 0 || a &gt;= 9 || b &gt;= 9 || Math.fabs(a%3-b%3)+Math.fabs(a/3-b/3) != 1) me.exit();
+griglia[a] =&gt; int temporaneo;
+griglia[b] =&gt; griglia[a];
+temporaneo =&gt; griglia[b];
+int rimosse[9];
+for (0 =&gt; int i; i &lt; 3; i++) {
+    if (griglia[3*i] == griglia[3*i+1] &amp;&amp; griglia[3*i] == griglia[3*i+2])
+        1 =&gt; rimosse[3*i] =&gt; rimosse[3*i+1] =&gt; rimosse[3*i+2];
+    if (griglia[i] == griglia[i+3] &amp;&amp; griglia[i] == griglia[i+6])
+        1 =&gt; rimosse[i] =&gt; rimosse[i+3] =&gt; rimosse[i+6];
+}
+0 =&gt; int punti;
+for (0 =&gt; int x; x &lt; 3; x++) {
+    2 =&gt; int riga;
+    for (2 =&gt; int y; y &gt;= 0; y--) {
+        if (rimosse[y*3+x]) punti++;
+        else {
+            griglia[y*3+x] =&gt; griglia[riga*3+x];
+            riga--;
+        }
+    }
+    while (riga &gt;= 0) {
+        (x+riga)%3+1 =&gt; griglia[riga*3+x];
+        riga--;
+    }
+}
+if (!punti) {
+    griglia[a] =&gt; griglia[b];
+    temporaneo =&gt; griglia[a];
+}
+for (0 =&gt; int y; y &lt; 3; y++) &lt;&lt;&lt; griglia[3*y],griglia[3*y+1],griglia[3*y+2] &gt;&gt;&gt;;
+&lt;&lt;&lt; &quot;score&quot;,punti &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

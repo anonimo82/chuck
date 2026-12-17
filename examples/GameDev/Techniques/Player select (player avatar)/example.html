@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player select (player avatar)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Player select (player avatar)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Player select (player avatar)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store avatar names and stats in parallel arrays. Keep a cursor index independent of the final choice.</li>
+<li>Apply each movement to the cursor and wrap it with a positive modulo. Preview the avatar at that slot.</li>
+<li>On confirmation, read the chosen avatar&#x27;s stats once to initialize play.</li>
+</ol>
+<h2>Try it</h2>
+<p>Add a left move from the first slot and check that it wraps to the last avatar.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Keep the preview cursor separate from the chosen avatar. Confirm the selection before loading the starting stats.
+
+[&quot;Vela&quot;, &quot;Selce&quot;, &quot;Malva&quot;] @=&gt; string nomi[];
+[6, 4, 5] @=&gt; int velocita[];
+0 =&gt; int cursore;
+[1, 1, -1] @=&gt; int movimenti[];
+for (0 =&gt; int i; i &lt; movimenti.size(); i++) {
+    (cursore + movimenti[i] + nomi.size()) % nomi.size() =&gt; cursore;
+    &lt;&lt;&lt; &quot;preview&quot;, nomi[cursore] &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;confirmed&quot;, nomi[cursore], velocita[cursore] &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glide</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Glide</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Glide/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Give both surfaces the same initial speed.</li>
+<li>Use the current speed to advance position each tick, then multiply speed by the surface’s retention factor.</li>
+<li>Compare total travel after the same number of updates. A factor closer to one preserves momentum for longer.</li>
+</ol>
+<h2>Try it</h2>
+<p>Give both surfaces the same retention and confirm their travel distances match.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Apply the same initial push on both surfaces. After release, multiply the speed by the surface&#x27;s retention factor.
+
+[0.45,0.94] @=&gt; float ritenzione[];
+for (0 =&gt; int terreno; terreno &lt; ritenzione.size(); terreno++) {
+    4.0 =&gt; float v;
+    0.0 =&gt; float x;
+    for (0 =&gt; int i; i &lt; 12; i++) {
+        v * 0.1 +=&gt; x;
+        v*ritenzione[terreno] =&gt; v;
+    }
+    &lt;&lt;&lt; &quot;surface and distance&quot;,terreno,x &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IK (3D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>IK (3D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Graphics/IK/3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a two-link arm as three points in 3D. Each link has unit length.</li>
+<li>Set the tip to the target and work backward. Reposition each parent one unit from its child along the current direction.</li>
+<li>Re-anchor the root and work forward to restore both lengths. Iterate and measure the remaining world-space error. A production arm also constrains its elbow plane and joint limits.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the target outside the two-unit reach. The chain extends toward it while the residual error stays positive.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// FABRIK for a two-link arm in space.
+[@(0.,0.,0.),@(1.,0.,0.),@(2.,0.,0.)] @=&gt; vec3 joint[];
+@(0.8,0.9,0.7) =&gt; vec3 target;
+fun vec3 unit(vec3 value) {
+    if (value.magnitude() &lt; 0.00001) return @(1.,0.,0.);
+    return value / value.magnitude();
+}
+for (int iteration; iteration &lt; 16; iteration++) {
+    target =&gt; joint[2];
+    for (1 =&gt; int i; i &gt;= 0; i--) joint[i+1] + unit(joint[i]-joint[i+1]) =&gt; joint[i];
+    @(0.,0.,0.) =&gt; joint[0];
+    for (1 =&gt; int i; i &lt; joint.size(); i++) joint[i-1] + unit(joint[i]-joint[i-1]) =&gt; joint[i];
+}
+&lt;&lt;&lt; &quot;Elbow:&quot;, joint[1], &quot;tip:&quot;, joint[2], &quot;error:&quot;, (joint[2]-target).magnitude() &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

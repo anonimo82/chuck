@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stairs and similar</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Stairs and similar</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Stairs and similar/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Represent floor height as a function of horizontal cell position.</li>
+<li>Before moving to the next cell, compare its height with the current height.</li>
+<li>Allow steps within the climbable limit and stop at the first one that is too tall.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the limit to permit the last step. Verify the final printed cell and height.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Map horizontal position to step height. Allow the move if the height difference is within the step limit.
+
+[0.0,0.2,0.4,0.6,1.4] @=&gt; float quota[];
+0 =&gt; int x;
+while (x+1 &lt; quota.size() &amp;&amp; quota[x+1]-quota[x] &lt;= 0.25) {
+    x++;
+    &lt;&lt;&lt; &quot;step&quot;,x,quota[x] &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;step too high at&quot;,x+1 &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

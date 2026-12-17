@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat em up scrolling</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Beat em up scrolling</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Beat em up scrolling/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Give the player a forward coordinate and a lane. Store one opponent&#x27;s position and health per lane.</li>
+<li>Resolve j against the opponent in the current lane and require attack range. Let w and s change lanes independently of forward movement.</li>
+<li>Clamp forward progress at the gate while either opponent is alive. Open the route as soon as both health values reach zero.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :dddd and observe the gate stop progress. Then run the default sequence and find the attacks that release it.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Advance along a two-lane street. Enemies hold the gate shut. Use d to advance, w and s to change lanes, and j to attack.
+
+&quot;ddjwswjd&quot; =&gt; string mosse;
+if (me.args()) me.arg(0) =&gt; mosse;
+[3,3] @=&gt; int nemici[];
+[1,1] @=&gt; int vita[];
+0 =&gt; int x;
+0 =&gt; int corsia;
+for (0 =&gt; int i; i &lt; mosse.length(); i++) {
+    mosse.charAt(i) =&gt; int tasto;
+    if (tasto == 119) 1 =&gt; corsia;
+    if (tasto == 115) 0 =&gt; corsia;
+    if (tasto == 106 &amp;&amp; nemici[corsia]-x &lt;= 1 &amp;&amp; vita[corsia]) vita[corsia]--;
+    if (tasto == 100 &amp;&amp; (x &lt; 2 || vita[0]+vita[1] == 0)) x++;
+    &lt;&lt;&lt; &quot;x, lane, enemies&quot;,x,corsia,vita[0]+vita[1] &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Z index for tiles</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Z index for tiles</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Z index for tiles/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store tile names and explicit Z layers independently of the atlas source area.</li>
+<li>Draw the lowest pending layer first. A strict comparison preserves entry order when two layers have the same Z.</li>
+<li>Use the final order to composite color and alpha. This is a painter&#x27;s ordering rule for overlapping sprites.</li>
+</ol>
+<h2>Try it</h2>
+<p>Raise the actor&#x27;s layer above the bridge and inspect the new draw order.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Draw tiles in increasing layer order using an explicit array order.
+[&quot;ground&quot;,&quot;bridge&quot;,&quot;actor&quot;,&quot;canopy&quot;] @=&gt; string tile[];
+[0,5,4,8] @=&gt; int depth[];
+int drawn[tile.size()];
+for (int pass; pass &lt; tile.size(); pass++) {
+    -1 =&gt; int candidate;
+    for (int i; i &lt; tile.size(); i++)
+        if (!drawn[i] &amp;&amp; (candidate &lt; 0 || depth[i] &lt; depth[candidate])) i =&gt; candidate;
+    1 =&gt; drawn[candidate];
+    &lt;&lt;&lt; &quot;Draw&quot;, depth[candidate], tile[candidate] &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

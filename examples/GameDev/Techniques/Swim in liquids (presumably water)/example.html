@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swim in liquids (presumably water)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Swim in liquids (presumably water)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Swim in liquids (presumably water)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Estimate submerged fraction from the character’s height relative to the water surface.</li>
+<li>Apply gravity, proportional buoyancy, and immersion-dependent drag. Add a stroke impulse only while submerged.</li>
+<li>Integrate vertical speed to update height and print both height and submerged fraction.</li>
+</ol>
+<h2>Try it</h2>
+<p>Disable the stroke impulse and compare the vertical trajectory.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Estimate submersion, apply proportional buoyancy, and damp velocity. Allow an input-driven swimming stroke below the surface.
+
+-0.8 =&gt; float y;
+0.0 =&gt; float vy;
+for (0 =&gt; int i; i &lt; 12; i++) {
+    Math.max(0,Math.min(1,-y)) =&gt; float immersione;
+    if (i == 4 &amp;&amp; immersione &gt; 0) 1.0 +=&gt; vy;
+    (12*immersione-9.8)*0.1 +=&gt; vy;
+    vy*(1-0.2*immersione) =&gt; vy;
+    0.1*vy +=&gt; y;
+    &lt;&lt;&lt; &quot;elevation and submersion&quot;,y,immersione &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

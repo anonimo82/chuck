@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Correctly manage shooting (I’m told I should use a straight line and a particle effect)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Correctly manage shooting (I’m told I should use a straight line and a particle effect)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Correctly manage shooting (I’m told I should use a straight line and a particle effect)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>In this horizontal shot, treat each enemy as a circle centered at its X and Y coordinates. Reject targets whose perpendicular distance exceeds the hit radius.</li>
+<li>Use the circle equation to compute each intersection’s entry distance along the shot. Compare it with the closest hit and the segment length.</li>
+<li>Keep the earliest valid entry and emit sparks from that point. The visual effect follows the collision result.</li>
+</ol>
+<h2>Try it</h2>
+<p>Place two targets in line and swap their array order. The nearer target should still be selected.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Project each target onto the segment and choose the earliest entry point. Spawn the impact sparks at that point.
+
+[7.0, 4.0, 2.0] @=&gt; float xs[];
+[0.0, 0.3, 2.0] @=&gt; float ys[];
+10.0 =&gt; float impatto;
+-1 =&gt; int bersaglio;
+for (0 =&gt; int i; i &lt; xs.size(); i++) {
+    if (Math.fabs(ys[i]) &lt;= 0.5) {
+        xs[i] - Math.sqrt(0.25 - ys[i]*ys[i]) =&gt; float ingresso;
+        if (ingresso &gt;= 0 &amp;&amp; ingresso &lt; impatto) {
+            ingresso =&gt; impatto;
+            i =&gt; bersaglio;
+        }
+    }
+}
+&lt;&lt;&lt; &quot;target and impact&quot;, bersaglio, impatto &gt;&gt;&gt;;
+if (bersaglio &gt;= 0) {
+    for (0 =&gt; int i; i &lt; 4; i++) {
+        i * pi/2 =&gt; float angolo;
+        &lt;&lt;&lt; &quot;spark&quot;, impatto, Math.cos(angolo), Math.sin(angolo) &gt;&gt;&gt;;
+    }
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep pressing a key to raise a energy bar (the more you press, the more the bar raises)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Keep pressing a key to raise a energy bar (the more you press, the more the bar raises)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Keep pressing a key to raise a energy bar (the more you press, the more the bar raises)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store the previous and current key states. Count a press only on the transition from released to held.</li>
+<li>Add a fixed charge per press and cap the bar at its maximum.</li>
+<li>Save the current key state for the next update. Read the trace to distinguish a held input from repeated presses.</li>
+</ol>
+<h2>Try it</h2>
+<p>Try a long run of held samples, then alternate held and released samples. Compare the energy gained.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Reward each new press. Detect the rising edge so a held key counts only once.
+
+[0,1,1,0,1,0,1,0,1] @=&gt; int tasto[];
+0 =&gt; int energia;
+0 =&gt; int prima;
+for (0 =&gt; int i; i &lt; tasto.size(); i++) {
+    if (tasto[i] &amp;&amp; !prima) Math.min(100, energia + 30) $ int =&gt; energia;
+    tasto[i] =&gt; prima;
+    &lt;&lt;&lt; &quot;energy&quot;, energia &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

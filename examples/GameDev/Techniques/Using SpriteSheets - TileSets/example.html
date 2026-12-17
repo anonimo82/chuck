@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using SpriteSheets/TileSets</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Using SpriteSheets/TileSets</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Using SpriteSheets - TileSets/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create a procedural texture atlas using three text rows. Each 3 by 3 region holds a different sprite.</li>
+<li>Read tile IDs from the map. Multiply the ID by tile width to find the start of its source rectangle.</li>
+<li>Compose the destination rows by copying texels from each rectangle. For animation, change the ID before composing the next frame.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the tile order. The atlas pixels remain the same while the map arrangement changes.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Packaged two-frame strip in row-major order. Each frame is 3x3.
+[&quot;010101&quot;,&quot;111010&quot;,&quot;010101&quot;] @=&gt; string atlas[];
+[0,1,1,0] @=&gt; int tileMap[];
+for (int y; y &lt; 3; y++) {
+    &quot;&quot; =&gt; string row;
+    for (auto tile : tileMap)
+        for (int x; x &lt; 3; x++)
+            atlas[y].substring(tile*3+x,1) +=&gt; row;
+    chout &lt;= row &lt;= IO.newline();
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

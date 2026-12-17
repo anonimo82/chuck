@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steering behaviour</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Steering behaviour</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/AI/Steering behaviour/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Subtract the actor position from the target to get the steering direction.</li>
+<li>Scale the desired velocity by distance near the goal so the actor arrives gently. Guard the normalization at zero distance.</li>
+<li>Move velocity toward the desired velocity, then integrate position. The force law also works with vec3 and a three-coordinate target.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the desired speed limit and reduce the steering gain. Observe the difference between top speed and turning response.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>@(0.0, 0.0) =&gt; vec2 position;
+@(0.0, 0.0) =&gt; vec2 velocity;
+@(4.0, 2.0) =&gt; vec2 target;
+for (int tick; tick &lt; 40; tick++) {
+    target - position =&gt; vec2 offset;
+    offset.magnitude() =&gt; float distance;
+    @(0.0, 0.0) =&gt; vec2 desired;
+    if (distance &gt; 0.001) offset * (Math.min(3.0, distance * 2.0) / distance) =&gt; desired;
+    (desired - velocity) * 0.3 +=&gt; velocity;
+    velocity * 0.1 +=&gt; position;
+    if (tick % 5 == 0) &lt;&lt;&lt; tick, position, distance &gt;&gt;&gt;;
+    100::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

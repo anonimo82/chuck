@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat em up match</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Beat em up match</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Beat em up match/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Represent each turn as a pair of commands. The player supplies one command and the rival reads from its repeating sequence.</li>
+<li>Use the same damage function in both directions. A strike is blocked by guard, and a grab scores against guard. Compute both outcomes from the selected commands before moving on.</li>
+<li>Subtract the damage from both health values and end the loop when either reaches zero. The trace shows each round and both remaining health values.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :gggggg and compare the results with :cccccc. Use the trace to identify when the rival grabs and when it strikes.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Resolve both actions simultaneously. A block absorbs a strike, a grab defeats a block, and a strike interrupts a grab. Pass :cgpc to try a different sequence.
+
+fun int danno(int attacco, int difesa) {
+    if (attacco == 99 &amp;&amp; difesa != 103) return 3;
+    if (attacco == 112 &amp;&amp; difesa == 103) return 4;
+    return 0;
+}
+&quot;cgpcgc&quot; =&gt; string mosse;
+if (me.args()) me.arg(0) =&gt; mosse;
+&quot;pcgcpp&quot; =&gt; string rivale;
+12 =&gt; int a;
+12 =&gt; int b;
+for (0 =&gt; int i; i &lt; mosse.length() &amp;&amp; a &gt; 0 &amp;&amp; b &gt; 0; i++) {
+    mosse.charAt(i) =&gt; int x;
+    rivale.charAt(i%rivale.length()) =&gt; int y;
+    danno(y,x) -=&gt; a;
+    danno(x,y) -=&gt; b;
+    &lt;&lt;&lt; &quot;round and health&quot;,i+1,Math.max(0,a) $ int,Math.max(0,b) $ int &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;health difference&quot;,a-b &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

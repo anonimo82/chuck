@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Per pixel lighting</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Per pixel lighting</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Per pixel lighting/example.ck:build/per-pixel-lighting.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Map each image pixel onto the projected unit sphere and reject pixels outside its silhouette.</li>
+<li>Reconstruct the normal&#x27;s forward component from the sphere equation. Take the dot product with the light direction and clamp negative values to zero.</li>
+<li>Mix in a small ambient term and multiply the material color by the resulting intensity.</li>
+</ol>
+<h2>Try it</h2>
+<p>Reverse the horizontal component of the light vector and compare the side of the sphere that becomes brighter.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Reconstruct the sphere normal at every pixel. Its dot product with the light direction gives the diffuse lighting.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+@(-0.4,-0.5,0.75) =&gt; vec3 luce;
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    (x-32)/18.0 =&gt; float u;
+    (y-24)/18.0 =&gt; float v;
+    1-u*u-v*v =&gt; float z2;
+    if (z2&gt;=0) {
+        @(u,v,Math.sqrt(z2)) =&gt; vec3 normale;
+        0.1+0.9*Math.max(0,normale.dot(luce)) =&gt; float d;
+        tela.metti(x,y,d*@(0.42,0.83,1));
+    }
+}
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

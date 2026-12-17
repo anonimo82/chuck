@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation blending</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Animation blending</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Animation blending/example.ck:build/animation-blending.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Store two poses as arrays in the same bone order. Choose blend weights from zero through one.</li>
+<li>Interpolate both local angles independently. Accumulate parent orientation only after blending the child&#x27;s local angle.</li>
+<li>Rebuild the chain from the blended pose and draw the results from pose A through pose B. The example uses angles that need no wrap handling.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set both pose arrays to the same values. Every sample should have the same silhouette at its own origin.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Interpolate each bone&#x27;s local pose, then build the chain. Here the angles already share a continuous range.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+[0.0,0.8] @=&gt; float posaA[];
+[1.6,-0.5] @=&gt; float posaB[];
+for (0 =&gt; int i; i&lt;5; i++) {
+    i/4.0 =&gt; float peso;
+    posaA[0]*(1-peso)+posaB[0]*peso =&gt; float a;
+    a+posaA[1]*(1-peso)+posaB[1]*peso =&gt; float b;
+    4+13*i =&gt; int x;
+    x+8*Math.cos(a) =&gt; float cx;
+    16+8*Math.sin(a) =&gt; float cy;
+    tela.linea(x,16,cx$int,cy$int,@(0.45,0.9,0.8));
+    tela.linea(cx$int,cy$int,(cx+8*Math.cos(b))$int,(cy+8*Math.sin(b))$int,@(0.7,0.6,1));
+}
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

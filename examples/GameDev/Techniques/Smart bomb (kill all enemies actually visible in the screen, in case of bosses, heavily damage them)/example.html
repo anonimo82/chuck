@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart bomb (kill all enemies actually visible in the screen, in case of bosses, heavily damage them)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Smart bomb (kill all enemies actually visible in the screen, in case of bosses, heavily damage them)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Smart bomb (kill all enemies actually visible in the screen, in case of bosses, heavily damage them)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Define the visible horizontal span and compute each enemy’s extent around its center.</li>
+<li>Require the enemy extent to overlap the viewport. Leave off-screen enemies untouched.</li>
+<li>Clear ordinary enemies and subtract a fixed amount from the boss. Clamp boss health at zero.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the boss beyond the edge and compare its remaining health with the default result.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Damage every enemy that overlaps the viewport. For a boss, subtract a fixed amount of health.
+
+[-2,3,9,13] @=&gt; int posizioni[];
+[30,30,200,40] @=&gt; int vita[];
+for (0 =&gt; int i; i &lt; vita.size(); i++) {
+    if (posizioni[i]+1 &gt; 0 &amp;&amp; posizioni[i]-1 &lt; 10) {
+        if (i == 2) Math.max(0, vita[i]-70) $ int =&gt; vita[i];
+        else 0 =&gt; vita[i];
+    }
+    &lt;&lt;&lt; &quot;enemy and health&quot;, i, vita[i] &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

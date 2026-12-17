@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detect key combo (key in controllers)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Detect key combo (key in controllers)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Detect key combo (key in controllers)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store the ordered combo and an index for the part already matched. Supply timestamped press events.</li>
+<li>On each event, clear stale progress after the timing window. If the event matches the current slot, advance the index.</li>
+<li>When an unexpected event is itself the first key, keep it as the start of a new attempt. Emit the combo at full length and clear the index.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the last press time beyond the allowed interval and verify the combo no longer fires.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Track the matched combo prefix and the timestamp of the last press. Reset the match when the time window expires.
+
+[&quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string sequenza[];
+[&quot;down&quot;, &quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string input[];
+[0, 500, 620, 740] @=&gt; int tempi[];
+0 =&gt; int indice;
+for (0 =&gt; int i; i &lt; input.size(); i++) {
+    if (i &gt; 0 &amp;&amp; tempi[i] - tempi[i-1] &gt; 250) 0 =&gt; indice;
+    if (input[i] == sequenza[indice]) indice++;
+    else if (input[i] == sequenza[0]) 1 =&gt; indice;
+    else 0 =&gt; indice;
+    if (indice == sequenza.size()) {
+        &lt;&lt;&lt; &quot;combo at ms&quot;, tempi[i] &gt;&gt;&gt;;
+        0 =&gt; indice;
+    }
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

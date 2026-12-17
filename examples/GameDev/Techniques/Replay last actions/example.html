@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replay last actions</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Replay last actions</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Techniques/Replay last actions/example.ck:build/replay-actions.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Allocate a ring for actions and a second ring for the state just before each action. Use the input index modulo ring capacity as the write slot.</li>
+<li>After recording, locate the oldest retained entry. Use its saved state as the start of playback rather than resetting to the initial game state.</li>
+<li>Reapply the retained actions in chronological order. Compare replayed and live state at the end and draw the intermediate replay positions.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change a late action and verify the equality still holds. If you also change capacity, update both rings and the replay loop together.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Record inputs in a ring buffer. Save the state before the oldest input so playback can reconstruct the last actions.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas tela;
+tela.apri(64,48);
+[3,5,-2,7,-4,8,-3] @=&gt; int input[];
+int azioni[4];
+int prima[4];
+0 =&gt; int x;
+for (0 =&gt; int i; i&lt;input.size(); i++) {
+    x =&gt; prima[i%4];
+    input[i] =&gt; azioni[i%4];
+    input[i] +=&gt; x;
+}
+input.size()%4 =&gt; int inizio;
+prima[inizio] =&gt; int replica;
+for (0 =&gt; int i; i&lt;4; i++) {
+    azioni[(inizio+i)%4] +=&gt; replica;
+    tela.disco(8+replica,6+10*i,3,@(0.4,0.85,1));
+}
+&lt;&lt;&lt; &quot;original and replayed state&quot;,x,replica &gt;&gt;&gt;;
+tela.mostra(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

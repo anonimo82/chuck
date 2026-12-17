@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movable objects</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Movable objects</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Movable objects/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Calculate the player’s candidate cell and identify whether a crate occupies it.</li>
+<li>Before committing any movement, check that the crate’s next cell is free.</li>
+<li>On success, move the crate and player together. On failure, leave both positions unchanged.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the wall one cell farther away and count the additional successful pushes.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Check the crate&#x27;s destination cell before moving either object. Keep both positions if the path is blocked.
+
+1 =&gt; int giocatore;
+2 =&gt; int cassa;
+5 =&gt; int muro;
+for (0 =&gt; int i; i &lt; 5; i++) {
+    giocatore+1 =&gt; int avanti;
+    if (avanti == cassa &amp;&amp; cassa+1 != muro) {
+        cassa++;
+        giocatore++;
+    }
+    &lt;&lt;&lt; &quot;player and crate&quot;,giocatore,cassa &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

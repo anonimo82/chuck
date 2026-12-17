@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Point and click adventure (2D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Point and click adventure (2D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Point and click adventure/2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Lay out a chalk mark, a key, and a greenhouse door as three rectangles. The coordinate and size arrays are the procedural scene assets.</li>
+<li>Use a half-open rectangle test for each pointer click. Match the clicked rectangle to an interaction ID.</li>
+<li>Keep the key flag outside the event loop so the door can read it on a later click. The three stored pointer coordinates exercise the whole interaction.</li>
+</ol>
+<h2>Try it</h2>
+<p>Append :nokey to the script argument. The key click misses and the door remains locked.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Coordinates are canvas pixels. Hit test the same rectangles used for drawing.
+[8, 24, 42] @=&gt; int left[];
+[10, 12, 8] @=&gt; int top[];
+[9, 8, 12] @=&gt; int width[];
+[12, 10, 20] @=&gt; int height[];
+[10, 27, 45] @=&gt; int clickX[];
+[14, 14, 17] @=&gt; int clickY[];
+if (me.args() &amp;&amp; me.arg(0) == &quot;nokey&quot;) -1 =&gt; clickX[1];
+0 =&gt; int key;
+0 =&gt; int open;
+for (int i; i &lt; clickX.size(); i++) {
+    for (int objectId; objectId &lt; left.size(); objectId++) {
+        if (clickX[i] &lt; left[objectId] || clickX[i] &gt;= left[objectId] + width[objectId]
+            || clickY[i] &lt; top[objectId] || clickY[i] &gt;= top[objectId] + height[objectId]) continue;
+        if (objectId == 0) &lt;&lt;&lt; &quot;The chalk mark points to the key.&quot; &gt;&gt;&gt;;
+        if (objectId == 1) { 1 =&gt; key; &lt;&lt;&lt; &quot;Key collected.&quot; &gt;&gt;&gt;; }
+        if (objectId == 2) {
+            key =&gt; open;
+            if (open) &lt;&lt;&lt; &quot;Greenhouse unlocked.&quot; &gt;&gt;&gt;;
+            else &lt;&lt;&lt; &quot;The greenhouse is locked.&quot; &gt;&gt;&gt;;
+        }
+    }
+}
+&lt;&lt;&lt; &quot;Exit open:&quot;, open &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

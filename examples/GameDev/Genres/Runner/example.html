@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runner</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Runner</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Runner/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Advance distance once per tick regardless of input. Store obstacles at known tick indices.</li>
+<li>At a jump command, give the runner vertical velocity only if already on the ground. Apply gravity and clamp height at zero when landing.</li>
+<li>When an obstacle is reached, compare its clearance requirement with the current height. A failed check ends the simulated run.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :.......... for a run with no jumps. Compare where it ends with the default sequence.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Scroll at a constant speed. Jump with j before each obstacle. End the run if the character is too low when crossing it.
+
+&quot;..j......j..&quot; =&gt; string mosse;
+if (me.args()) me.arg(0) =&gt; mosse;
+0.0 =&gt; float y;
+0.0 =&gt; float vy;
+for (0 =&gt; int i; i &lt; mosse.length(); i++) {
+    if (mosse.charAt(i)==106 &amp;&amp; y==0) 2 =&gt; vy;
+    0.55 -=&gt; vy;
+    Math.max(0,y+vy) =&gt; y;
+    if (y==0) 0 =&gt; vy;
+    &lt;&lt;&lt; &quot;distance and height&quot;,i+1,y &gt;&gt;&gt;;
+    if ((i==3 || i==9) &amp;&amp; y&lt;1.0) {
+        &lt;&lt;&lt; &quot;obstacle hit&quot; &gt;&gt;&gt;;
+        break;
+    }
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

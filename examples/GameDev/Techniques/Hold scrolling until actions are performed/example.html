@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold scrolling until actions are performed</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Hold scrolling until actions are performed</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Hold scrolling until actions are performed/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Separate the camera request from the camera coordinate used to draw the scene.</li>
+<li>When the objectives are incomplete, clamp a request past the gate to the gate coordinate. Do not apply that limit to the player.</li>
+<li>Release the clamp on the update that reaches the requirement and print the resulting coordinate alongside progress.</li>
+</ol>
+<h2>Try it</h2>
+<p>Delay the last objective by one frame and identify the additional frame where the camera stays at the gate.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Hold the camera at the gate until all objectives are complete. Clamp the camera position while leaving the character free to move.
+
+[0, 0, 1, 2, 2] @=&gt; int completati[];
+for (0 =&gt; int frame; frame &lt; completati.size(); frame++) {
+    2 * frame =&gt; int richiesta;
+    if (completati[frame] &lt; 2 &amp;&amp; richiesta &gt; 3) 3 =&gt; richiesta;
+    &lt;&lt;&lt; &quot;camera&quot;, richiesta, &quot;objectives&quot;, completati[frame] &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

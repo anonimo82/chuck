@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage jump correctly</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Manage jump correctly</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Manage jump correctly/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Start the jump on the rising edge while grounded. Store vertical speed and height independently.</li>
+<li>When the button is released early and speed is still upward, cap the upward speed to shorten the jump.</li>
+<li>Apply gravity every tick. Clamp height and clear speed on landing so a later press can jump again.</li>
+</ol>
+<h2>Try it</h2>
+<p>Hold the key for more samples and compare peak height with the early-release trace.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Apply the impulse on the button&#x27;s rising edge while grounded. Shorten the jump if the player releases the button while still rising.
+
+[0,1,1,0,0,0,0,0,0,0,0,0,0,0] @=&gt; int tasto[];
+0.0 =&gt; float y;
+0.0 =&gt; float vy;
+for (1 =&gt; int i; i &lt; tasto.size(); i++) {
+    if (tasto[i] &amp;&amp; !tasto[i-1] &amp;&amp; y == 0) 7.0 =&gt; vy;
+    if (!tasto[i] &amp;&amp; tasto[i-1] &amp;&amp; vy &gt; 3) 3 =&gt; vy;
+    0.98 -=&gt; vy;
+    Math.max(0, y+0.1*vy) =&gt; y;
+    if (y == 0) 0 =&gt; vy;
+    &lt;&lt;&lt; &quot;elevation&quot;, y &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attach objects to limbs</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Attach objects to limbs</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Attach objects to limbs/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Define the object position relative to the wrist before applying any world transform.</li>
+<li>Rotate that local offset with the arm angle. Use sine and cosine to transform the two offset components.</li>
+<li>Add the rotated offset to the world-space wrist position. The object follows the attachment without updating its local offset.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set one offset component to zero and compare the resulting positions as the wrist rotates.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Rotate the local offset by the arm angle. Add it to the wrist&#x27;s world-space position.
+
+@(2.0,3.0,0.0) =&gt; vec3 polso;
+@(0.5,0.2,0.0) =&gt; vec3 offset;
+for (0 =&gt; int i; i &lt; 4; i++) {
+    i*pi/6 =&gt; float a;
+    &lt;&lt;&lt; &quot;object&quot;, polso + @(offset.x*Math.cos(a)-offset.y*Math.sin(a), offset.x*Math.sin(a)+offset.y*Math.cos(a),0.0) &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

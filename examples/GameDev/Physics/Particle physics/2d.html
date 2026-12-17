@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particle physics (2D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Particle physics (2D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Physics/Particle physics/2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Emit three particles from the same procedural origin with different initial velocities.</li>
+<li>Integrate gravity and update position independently per particle.</li>
+<li>Reflect the vertical coordinate and reduce the vertical velocity at the floor. In space, the initial Z velocity spreads the particles in depth.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set restitution to zero and compare the floor contact.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>[@(0,1),@(0,1),@(0,1)] @=&gt; vec2 points[];
+[@(-2,3),@(0,4),@(2,3)] @=&gt; vec2 velocity[];
+for (int tick; tick &lt; 50; tick++) {
+    for (int i; i &lt; points.size(); i++) {
+        9.8 * 0.02 -=&gt; velocity[i].y;
+        velocity[i] * 0.02 +=&gt; points[i];
+        if (points[i].y &lt; 0) {
+            -points[i].y =&gt; points[i].y;
+            -0.55 * velocity[i].y =&gt; velocity[i].y;
+        }
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, points[0], points[1], points[2] &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

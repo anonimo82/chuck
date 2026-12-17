@@ -1,0 +1,30 @@
+[@(0,1,0), @(1.2,1,0)] @=> vec3 points[];
+vec3 velocity[2];
+vec3 force[2];
+[0] @=> int from[];
+[1] @=> int to[];
+float rest[from.size()];
+int broken[from.size()];
+for (int i; i < from.size(); i++) (points[to[i]] - points[from[i]]).magnitude() => rest[i];
+@(2,0,1) => velocity[1];
+for (int tick; tick < 50; tick++) {
+    for (int i; i < points.size(); i++) @(0,-9.8,0) - velocity[i]*1.3 => force[i];
+    for (int i; i < from.size(); i++) {
+        if (broken[i]) continue;
+        from[i] => int a;
+        to[i] => int b;
+        points[b] - points[a] => vec3 delta;
+        delta.magnitude() => float length;
+        if (length < 0.00001) continue;
+
+        delta * (45.0 * (length - rest[i]) / length) => vec3 spring;
+        spring +=> force[a];
+        spring -=> force[b];
+    }
+    for (1 => int i; i < points.size(); i++) {
+        force[i] * 0.02 +=> velocity[i];
+        velocity[i] * 0.02 +=> points[i];
+    }
+    if (tick % 10 == 0) <<< tick, points[1], broken[0] >>>;
+    20::ms => now;
+}

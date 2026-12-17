@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallax scrolling</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Parallax scrolling</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Parallax scrolling/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Use three procedural repeating strips with independent periods. Store their scroll fractions from far to near.</li>
+<li>Multiply world camera motion by the layer fraction and wrap the result into the strip width.</li>
+<li>Draw a strip at the negative wrapped offset and repeat at the next origin. The printed origins demonstrate seamless wrap points.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set all fractions to one and compare the apparent depth cues.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>[0.15,0.45,1.0] @=&gt; float ratio[];
+[13,9,7] @=&gt; int repeatWidth[];
+for (int cameraX; cameraX &lt;= 24; 4 +=&gt; cameraX) {
+    &lt;&lt;&lt; &quot;Camera:&quot;, cameraX &gt;&gt;&gt;;
+    for (int i; i &lt; ratio.size(); i++) {
+        Math.floor(cameraX * ratio[i]) $ int =&gt; int pixels;
+        ((pixels % repeatWidth[i]) + repeatWidth[i]) % repeatWidth[i] =&gt; int offset;
+        &lt;&lt;&lt; &quot;Layer&quot;, i, &quot;draw origins&quot;, -offset, repeatWidth[i]-offset &gt;&gt;&gt;;
+    }
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>
