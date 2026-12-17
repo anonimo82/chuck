@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rock, Paper, Scissors (being strong against some opponents, but weak against others)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Rock, Paper, Scissors (being strong against some opponents, but weak against others)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Rock, Paper, Scissors (being strong against some opponents, but weak against others)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Assign cyclic IDs to the three choices.</li>
+<li>Subtract the opponent’s ID and use positive modulo three to keep the result within the cycle.</li>
+<li>Map the three differences to tie, win, and loss. Print every pairing to check the matchup rules.</li>
+</ol>
+<h2>Try it</h2>
+<p>Inspect reversed matchups and confirm that a win becomes a loss while a tie stays a tie.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Encode rock, paper, and scissors in cyclic order. The difference modulo three distinguishes ties, wins, and losses.
+
+[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
+for (0 =&gt; int a; a &lt; 3; a++) {
+    for (0 =&gt; int b; b &lt; 3; b++) {
+        (a-b+3)%3 =&gt; int d;
+        &lt;&lt;&lt; kind[a], kind[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
+    }
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

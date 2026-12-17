@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game loop + Pause (fixed framerate)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Game loop + Pause (fixed framerate)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Game loop + Pause (fixed framerate)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Accumulate the elapsed frame time in milliseconds while unpaused.</li>
+<li>Consume the accumulator in fixed chunks and run exactly one simulation update per chunk. Keep any fractional leftover for the next frame.</li>
+<li>While paused, still advance ChucK time and draw or print frames, but skip adding that elapsed time to the simulation accumulator.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase one frame to 48 milliseconds and compare tick counts when it is paused versus unpaused.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Accumulate frame time and simulate at a fixed step. Discard elapsed time while paused to prevent catch-up steps after resuming.
+
+[16,24,16,16,33,16] @=&gt; int frame[];
+[0,0,1,1,0,0] @=&gt; int paused[];
+0 =&gt; int accumulated;
+0 =&gt; int steps;
+for (0 =&gt; int i; i &lt; frame.size(); i++) {
+    frame[i]::ms =&gt; now;
+    if (!paused[i]) {
+        frame[i] +=&gt; accumulated;
+        while (accumulated &gt;= 16) {
+            16 -=&gt; accumulated;
+            steps++;
+        }
+    }
+    &lt;&lt;&lt; &quot;frame and simulation ticks&quot;,i,steps &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

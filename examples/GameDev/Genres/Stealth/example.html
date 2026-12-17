@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stealth</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Stealth</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Stealth/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store patrol positions and facing directions in parallel arrays. Map each tick onto a patrol step.</li>
+<li>Trace forward from the guard to the range limit. Stop the trace at the wall and raise an alert if it reaches the agent first.</li>
+<li>Advance the agent on d or wait with a period. Check detection after movement, then check whether the exit has been reached.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :d.ddddd and follow the guard and agent positions leading to the alert. Change a wait into a move to see how timing affects the trace.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Move the guard along a patrol route. Trace the line of sight up to the first wall. Use d to advance and a period to wait.
+
+&quot;d.ddddd&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+0 =&gt; int agent;
+[6,5,4,5] @=&gt; int patrol[];
+[1,-1,-1,1] @=&gt; int facing[];
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i)==100) agent++;
+    i%patrol.size() =&gt; int step;
+    patrol[step] =&gt; int guard;
+    facing[step] =&gt; int direction;
+    for (0 =&gt; int d; d &lt;= 3; d++) {
+        guard+d*direction =&gt; int cell;
+        if (cell==3) break;
+        if (cell==agent) {
+            &lt;&lt;&lt; &quot;alert&quot;,agent &gt;&gt;&gt;;
+            me.exit();
+        }
+    }
+    &lt;&lt;&lt; &quot;agent and guard positions&quot;,agent,guard &gt;&gt;&gt;;
+    if (agent &gt;= 7) break;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

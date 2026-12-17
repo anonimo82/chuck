@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating on fluid vehicle (3D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Floating on fluid vehicle (3D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Physics/Floating on fluid vehicle/3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate the initial position and velocity for the boat model.</li>
+<li>Estimate immersion from hull position and scale buoyancy by submerged fraction.</li>
+<li>Apply a constant step to velocity and then position. Add independent lateral acceleration along Z.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the vertical force or the switch tick and trace the resulting trajectory.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>@(0,0,0) =&gt; vec3 position;
+@(0,0,0) =&gt; vec3 velocity;
+for (int tick; tick &lt; 50; tick++) {
+    Math.max(0.0, Math.min(1.0, 0.5 - position.y)) * 18.0 - 9.8 =&gt; float ay;
+    (1.5 - velocity.x * 0.4) =&gt; float ax;
+    @(ax,ay,(0.7 - 0.4 * velocity.z)) * 0.02 +=&gt; velocity;
+    velocity * 0.02 +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, velocity &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

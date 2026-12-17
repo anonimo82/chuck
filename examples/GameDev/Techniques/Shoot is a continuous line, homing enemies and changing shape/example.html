@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoot is a continuous line, homing enemies and changing shape</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Shoot is a continuous line, homing enemies and changing shape</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Shoot is a continuous line, homing enemies and changing shape/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate two circular enemy hit volumes. Recompute the continuous beam each tick and shorten it to the nearest positive entry point.</li>
+<li>Move the homing projectile by a small step in the target direction. Keep beam intersection and homing movement as separate behaviors.</li>
+<li>Choose the rendered shape and its size from projectile age. An actual collision system can use a matching diamond test or a conservative radius.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the upper target onto the beam axis. Observe how the closer hit shortens the beam.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Beam, homing, and shape changes are distinct projectile modes.
+[@(6.,0.),@(5.,2.)] @=&gt; vec2 enemy[];
+[0.45,0.65] @=&gt; float enemyRadius[];
+@(0.,0.) =&gt; vec2 origin;
+for (int tick; tick &lt; 8; tick++) {
+    9.0 =&gt; float beamEnd;
+    for (int i; i &lt; enemy.size(); i++) {
+        enemy[i] - origin =&gt; vec2 offset;
+        if (offset.x &lt; 0 || Math.fabs(offset.y) &gt; enemyRadius[i]) continue;
+        offset.x - Math.sqrt(enemyRadius[i]*enemyRadius[i] - offset.y*offset.y) =&gt; float entry;
+        Math.min(beamEnd,Math.max(0.0,entry)) =&gt; beamEnd;
+    }
+    enemy[1] - origin =&gt; vec2 toward;
+    if (toward.magnitude() &gt; 0.001) toward * (0.25 / toward.magnitude()) +=&gt; origin;
+    0.12 + tick * 0.04 =&gt; float size;
+    &lt;&lt;&lt; tick, &quot;beam length&quot;, beamEnd, &quot;homing position&quot;, origin, &quot;shape&quot;, tick &lt; 4 ? &quot;circle&quot; : &quot;diamond&quot;, &quot;radius&quot;, size &gt;&gt;&gt;;
+    33::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IK (2D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>IK (2D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/IK/2d.ck:build/inverse-kinematics.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Compute the vector from the root to the target. Clamp its length to the interval permitted by the two link lengths.</li>
+<li>Use the law of cosines to recover the elbow angle. Subtract the elbow-dependent offset from the target direction to get the shoulder angle.</li>
+<li>Reconstruct endpoints with sine and cosine and draw both links alongside the target marker.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the target beyond reach. The arm should straighten toward it without producing nonfinite angles.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Use the law of cosines to bend a two-link chain toward the target. Clamp the distance to the chain&#x27;s reach.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+12.0 =&gt; float a;
+10.0 =&gt; float b;
+36.0 =&gt; float tx;
+21.0 =&gt; float ty;
+tx-18 =&gt; float dx;
+ty-28 =&gt; float dy;
+Math.max(Math.fabs(a-b),Math.min(a+b,Math.sqrt(dx*dx+dy*dy))) =&gt; float d;
+Math.acos((d*d-a*a-b*b)/(2*a*b)) =&gt; float elbow;
+Math.atan2(dy,dx)-Math.atan2(b*Math.sin(elbow),a+b*Math.cos(elbow)) =&gt; float shoulder;
+18+a*Math.cos(shoulder) =&gt; float x;
+28+a*Math.sin(shoulder) =&gt; float y;
+canvas.drawLine(18,28,x$int,y$int,@(0.5,0.8,1));
+canvas.drawLine(x$int,y$int,(x+b*Math.cos(shoulder+elbow))$int,(y+b*Math.sin(shoulder+elbow))$int,@(0.5,0.8,1));
+canvas.fillCircle(tx$int,ty$int,2,@(1,0.5,0.4));
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

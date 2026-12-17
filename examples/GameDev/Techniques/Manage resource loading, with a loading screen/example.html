@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage resource loading, with a loading screen</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Manage resource loading, with a loading screen</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Manage resource loading, with a loading screen/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Divide the generated table into small chunks. Finish all samples in one chunk before reporting progress.</li>
+<li>Report completed work as a proportion of the total. Advance now after each chunk so other shreds can run.</li>
+<li>Announce readiness only after the last chunk and inspect a generated sample. If changing the chunk size, use one that divides the current table size or clamp the last chunk.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the chunk size from 16 to 32 to compare progress cadence while keeping the final table unchanged.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Generate resources in chunks and yield time between them. Start the level only after all work is complete.
+
+float table[128];
+16 =&gt; int block;
+for (0 =&gt; int start; start &lt; table.size(); block +=&gt; start) {
+    for (start =&gt; int i; i &lt; start+block; i++) Math.sin(i*2*pi/table.size()) =&gt; table[i];
+    &lt;&lt;&lt; &quot;loading&quot;,100*(start+block)/table.size() &gt;&gt;&gt;;
+    16::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;level ready&quot;,table[32] &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

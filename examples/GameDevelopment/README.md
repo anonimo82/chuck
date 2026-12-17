@@ -1,5 +1,7 @@
 # Game Development with ChucK
 
+The [GameDev tutorial index](../GameDev/index.html) covers the five source lists and opens the standalone HTML lessons and their runnable ChucK examples.
+
 These 91 tutorials cover the three topic lists. Each topic has a step-by-step guide and a runnable example with preset inputs. Run it once to see what happens, then change the indicated values and run it again.
 
 ## Quick start

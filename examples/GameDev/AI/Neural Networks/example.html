@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Networks</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Neural Networks</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/AI/Neural Networks/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create four synthetic sensor observations and label the alert outcome.</li>
+<li>Use a single sigmoid neuron with independent feature weights and a bias. Train by adding the cross-entropy gradient update for each row.</li>
+<li>At runtime convert the score to an alert when it exceeds 0.5. These sensor features are independent of world dimension.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the labels to require both sensors, then compare the four learned probabilities. A one-neuron model can learn AND and OR.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>fun float sigmoid(float value) { return 1.0 / (1.0 + Math.exp(-value)); }
+fun float prediction(float sight, float sound, float weights[]) {
+    return sigmoid(weights[0] * sight + weights[1] * sound + weights[2]);
+}
+[0.0,0.0,0.0] @=&gt; float weights[];
+[0.0,0.0,1.0,1.0] @=&gt; float sight[];
+[0.0,1.0,0.0,1.0] @=&gt; float sound[];
+[0.0,1.0,1.0,1.0] @=&gt; float alert[];
+for (int epoch; epoch &lt; 300; epoch++) {
+    for (int i; i &lt; alert.size(); i++) {
+        alert[i] - prediction(sight[i],sound[i],weights) =&gt; float error;
+        0.3 * error * sight[i] +=&gt; weights[0];
+        0.3 * error * sound[i] +=&gt; weights[1];
+        0.3 * error +=&gt; weights[2];
+    }
+}
+for (int i; i &lt; alert.size(); i++)
+    &lt;&lt;&lt; sight[i], sound[i], prediction(sight[i],sound[i],weights) &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

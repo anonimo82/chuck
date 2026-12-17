@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Environment mapping</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Environment mapping</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Environment mapping/example.ck:build/environment-mapping.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Reconstruct a sphere normal for each visible pixel and reflect the view vector around it.</li>
+<li>Use the reflected direction to select a synthetic sky or ground color. Vary ground color with direction to make the reflection easier to see.</li>
+<li>Write the selected color onto the sphere. The scene color depends on reflection direction rather than screen position alone.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the sky and ground colors and observe how their boundary curves across the sphere.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Reflect the view ray about the sphere normal. Use the reflected direction to sample a synthetic environment.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+@(0,0,-1) =&gt; vec3 view;
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    (x-32)/18.0 =&gt; float u;
+    (y-24)/18.0 =&gt; float v;
+    1-u*u-v*v =&gt; float z2;
+    if (z2&gt;=0) {
+        @(u,v,Math.sqrt(z2)) =&gt; vec3 normal;
+        view-2*normal.dot(view)*normal =&gt; vec3 reflection;
+        if (reflection.y &lt; 0) canvas.setPixel(x,y,@(0.2,0.55,0.92));
+        else canvas.setPixel(x,y,@(0.4+0.2*Math.sin(8*reflection.x),0.29,0.18));
+    }
+}
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

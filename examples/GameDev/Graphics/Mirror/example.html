@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirror</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Mirror</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Mirror/example.ck:build/mirrors.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Draw the original objects above the mirror line and fill the lower half with the mirror&#x27;s base color.</li>
+<li>For each pixel inside the mirror bounds, reflect its vertical coordinate into the source area.</li>
+<li>Blend the reflected sample with the mirror tint. Clip sampling to the mirror rectangle so nearby floor pixels remain unchanged.</li>
+</ol>
+<h2>Try it</h2>
+<p>Narrow the mirror&#x27;s X range and compare which parts of the scene remain visible in the reflection.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Reflect the scene across the mirror plane. Copy only the pixels that fall inside the reflective area.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+canvas.fillRect(0,24,64,24,@(0.12,0.24,0.31));
+canvas.fillCircle(25,11,6,@(0.9,0.45,0.27));
+canvas.fillRect(37,8,6,14,@(0.45,1,0.8));
+for (24 =&gt; int y; y&lt;48; y++) for (12 =&gt; int x; x&lt;52; x++)
+    canvas.setPixel(x,y,@(0.12,0.24,0.31)+0.66*canvas.getPixel(x,47-y));
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

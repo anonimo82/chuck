@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show my enemy’s energy, the enemy I’m attacking</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Show my enemy’s energy, the enemy I’m attacking</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Show my enemy’s energy, the enemy I’m attacking/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store health by enemy ID and let each hit identify which enemy it damaged.</li>
+<li>Subtract damage only from that enemy and clamp its health at zero.</li>
+<li>Use the latest hit ID to decide which health value to show in the HUD.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the final target ID to the first target hit. Check that the HUD continues showing the same enemy instead of switching.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Update the HUD with the target ID from the last hit. Clamp health at zero.
+
+[60,90,35] @=&gt; int health[];
+[1,1,2] @=&gt; int targets[];
+for (0 =&gt; int i; i &lt; targets.size(); i++) {
+    targets[i] =&gt; int id;
+    Math.max(0, health[id] - 25) $ int =&gt; health[id];
+    &lt;&lt;&lt; &quot;enemy HUD&quot;, id, &quot;health&quot;, health[id] &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

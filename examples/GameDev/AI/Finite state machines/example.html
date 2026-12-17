@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finite state machines</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Finite state machines</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/AI/Finite state machines/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Represent patrol, pursuit and retreat as mutually exclusive states.</li>
+<li>Evaluate retreat first because low health overrides sensor input. Use separate acquisition and release thresholds for pursuit.</li>
+<li>Execute one state&#x27;s action after evaluating transitions. The state machine can consume distances from either a 2D or a 3D world.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set all health values to ten and insert a range of five immediately after acquisition. Pursuit should persist at five.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>0 =&gt; int patrol;
+1 =&gt; int pursue;
+2 =&gt; int retreat;
+patrol =&gt; int state;
+[8,3,2,7,9] @=&gt; int ranges[];
+[10,10,2,2,8] @=&gt; int health[];
+for (int tick; tick &lt; ranges.size(); tick++) {
+    if (health[tick] &lt;= 2) retreat =&gt; state;
+    else if (ranges[tick] &lt;= 3) pursue =&gt; state;
+    else if (ranges[tick] &gt;= 7 || state == retreat) patrol =&gt; state;
+    if (state == patrol) &lt;&lt;&lt; tick, &quot;patrol&quot; &gt;&gt;&gt;;
+    else if (state == pursue) &lt;&lt;&lt; tick, &quot;pursue&quot; &gt;&gt;&gt;;
+    else &lt;&lt;&lt; tick, &quot;retreat&quot; &gt;&gt;&gt;;
+    50::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

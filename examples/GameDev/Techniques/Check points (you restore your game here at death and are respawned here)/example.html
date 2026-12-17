@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check points (you restore your game here at death and are respawned here)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Check points (you restore your game here at death and are respawned here)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Check points (you restore your game here at death and are respawned here)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Decide which variables a checkpoint restores. Copy those values into persistent snapshot fields when the checkpoint activates.</li>
+<li>Continue changing live position and inventory during play. Keep the saved snapshot independent of the live values.</li>
+<li>On death, restore each selected value from the snapshot before resuming the game.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the post-checkpoint coin gain. Check that the amount after respawn still equals the saved value.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Save a snapshot when the checkpoint activates. Restore the selected variables on respawn.
+
+4 =&gt; int x;
+20 =&gt; int coins;
+x =&gt; int spawn;
+coins =&gt; int savedCoins;
+x + 5 =&gt; x;
+coins + 7 =&gt; coins;
+&lt;&lt;&lt; &quot;before the fall&quot;, x, coins &gt;&gt;&gt;;
+spawn =&gt; x;
+savedCoins =&gt; coins;
+&lt;&lt;&lt; &quot;respawn&quot;, x, coins &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

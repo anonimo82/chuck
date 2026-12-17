@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrolling one screen at a time</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Scrolling one screen at a time</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Scrolling one screen at a time/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Choose a constant room width. Determine the room index by dividing the world position by that width.</li>
+<li>Change the camera to the new room origin only when the room index changes.</li>
+<li>Compute local X with modulo and use it to draw the character relative to the room.</li>
+</ol>
+<h2>Try it</h2>
+<p>Add positions immediately on both sides of a boundary. Watch local X wrap as the camera jumps.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Divide the world into rooms of equal width. Compute the camera and local position from the room coordinates.
+
+[2,7,8,15,16,14] @=&gt; int steps[];
+8 =&gt; int width;
+-1 =&gt; int room;
+for (0 =&gt; int i; i &lt; steps.size(); i++) {
+    steps[i] / width =&gt; int newValue;
+    if (newValue != room) &lt;&lt;&lt; &quot;load room&quot;, newValue &gt;&gt;&gt;;
+    newValue =&gt; room;
+    &lt;&lt;&lt; &quot;camera and local x&quot;, room*width, steps[i]%width &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-texturing</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Multi-texturing</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Multi-texturing/example.ck:build/multitexturing.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Build a checkerboard as a base material and evaluate a sine wave as a second procedural pattern.</li>
+<li>Compute a mask that increases from left to right. Multiply one texture by the mask and the other by its complement.</li>
+<li>Add the weighted colors. Inspect a row to see the checkerboard gradually give way to the wave pattern.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the sine frequency or reverse the mask and check that the base and overlay can change independently.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Blend two procedural textures using a mask and independent coordinates. The checkerboard is the base material.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    0.22+0.3*((x/8+y/8)%2) =&gt; float base;
+    0.5+0.5*Math.sin(0.5*x+0.16*y) =&gt; float band;
+    x/63.0 =&gt; float mix;
+    canvas.setPixel(x,y,(1-mix)*base*@(0.4,0.8,1)+mix*band*@(1,0.37,0.12));
+}
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

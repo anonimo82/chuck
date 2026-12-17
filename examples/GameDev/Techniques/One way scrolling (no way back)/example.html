@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One way scrolling (no way back)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>One way scrolling (no way back)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/One way scrolling (no way back)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Compute the desired camera coordinate using a lead distance behind the player.</li>
+<li>Take the maximum of the old camera coordinate and the current request. This prevents a leftward retreat.</li>
+<li>Clamp the reported player position to the new left edge so it stays in the playable viewport.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase a backward move and confirm that the camera neither retreats nor allows the player behind its left boundary.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Remember the furthest the camera has moved. Keep the character from exiting behind the new left edge.
+
+[2,5,8,7,3,11] @=&gt; int requests[];
+0 =&gt; int camera;
+for (0 =&gt; int i; i &lt; requests.size(); i++) {
+    Math.max(camera, requests[i]-2) $ int =&gt; camera;
+    &lt;&lt;&lt; &quot;camera and player&quot;, camera, Math.max(camera, requests[i]) $ int &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

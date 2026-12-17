@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTS</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>RTS</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/RTS/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Advance the economy every tick, including ticks without an order. Keep supplies and trained unit count separate.</li>
+<li>Treat b as a training order whose cost must be affordable. Treat a as an attack whose damage depends on how many units are ready.</li>
+<li>Report supplies, squad size, and enemy base health. Advance ChucK time after each update to pace the simulation.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :aaaaaa without training and observe the unchanged base health. Add a training order before the attacks and compare the trace.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Simulate gathering, training, and attacking each tick. Use b to train a unit when supplies allow, and a to attack with the squad.
+
+&quot;bb.bb.aaaaaa&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+3 =&gt; int supplies;
+0 =&gt; int team;
+12 =&gt; int base;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; base &gt; 0; i++) {
+    supplies++;
+    moves.charAt(i) =&gt; int t;
+    if (t==98 &amp;&amp; supplies&gt;=4) {
+        4 -=&gt; supplies;
+        team++;
+    }
+    if (t==97) team -=&gt; base;
+    &lt;&lt;&lt; &quot;supplies, squad, enemy base&quot;,supplies,team,Math.max(0,base) $ int &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

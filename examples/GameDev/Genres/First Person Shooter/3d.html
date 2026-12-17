@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First Person Shooter</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>First Person Shooter</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/First Person Shooter/3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate spherical hit volumes for a target and a closer obstruction. The camera eye and forward direction define the first-person view.</li>
+<li>Project each center onto the shot ray. The perpendicular distance determines whether the ray intersects the sphere, and the entry depth determines which impact happens first.</li>
+<li>Apply damage only if the nearest hit is the target. An obstruction still terminates the shot.</li>
+</ol>
+<h2>Try it</h2>
+<p>Run with :clear to move the obstruction aside. The target health should decrease from 100 to 65.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// First-person hitscan with one blocker and one target.
+@(0.,1.5,0.) =&gt; vec3 eye;
+@(0.,0.,1.) =&gt; vec3 aim;
+[@(0.,1.5,8.), @(0.,1.5,4.)] @=&gt; vec3 center[];
+[0.65,0.45] @=&gt; float radius[];
+if (me.args() &amp;&amp; me.arg(0) == &quot;clear&quot;) 2.0 =&gt; center[1].x;
+100.0 =&gt; float closest;
+-1 =&gt; int hitId;
+for (int i; i &lt; center.size(); i++) {
+    center[i] - eye =&gt; vec3 offset;
+    offset.x*aim.x + offset.y*aim.y + offset.z*aim.z =&gt; float projection;
+    radius[i]*radius[i] - ((offset.x*offset.x + offset.y*offset.y + offset.z*offset.z) - projection*projection) =&gt; float discriminant;
+    if (discriminant &lt; 0) continue;
+    projection - Math.sqrt(discriminant) =&gt; float distance;
+    if (distance &gt; 0 &amp;&amp; distance &lt; closest) {
+        i =&gt; hitId;
+        distance =&gt; closest;
+    }
+}
+100 =&gt; int health;
+if (hitId == 0) 35 -=&gt; health;
+&lt;&lt;&lt; &quot;Impact index:&quot;, hitId, &quot;target health:&quot;, health &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

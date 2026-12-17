@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customize keys controls</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Customize keys controls</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Customize keys controls/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store bindings as a ChucK array keyed by strings. Reserve zero for an unbound key.</li>
+<li>Before assigning a new key, look it up and reject it if already bound. Copy the chosen action when the key is free.</li>
+<li>Clear the old binding and report both lookups. Game logic consumes the action number regardless of its key name.</li>
+</ol>
+<h2>Try it</h2>
+<p>Try binding the jump action to A. The existing movement binding should remain intact.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Translate each key to an action through a lookup table. Check whether a new binding is already in use before assigning it.
+
+int actions[0];
+1 =&gt; actions[&quot;A&quot;];
+2 =&gt; actions[&quot;D&quot;];
+3 =&gt; actions[&quot;SPA&quot;];
+&quot;K&quot; =&gt; string nextValue;
+if (actions[nextValue] == 0) {
+    actions[&quot;SPA&quot;] =&gt; actions[nextValue];
+    0 =&gt; actions[&quot;SPA&quot;];
+}
+&lt;&lt;&lt; &quot;action for K and space&quot;, actions[nextValue], actions[&quot;SPA&quot;] &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

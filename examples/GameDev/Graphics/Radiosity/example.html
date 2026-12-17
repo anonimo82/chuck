@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radiosity</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Radiosity</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Radiosity/example.ck:build/radiosity.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Assign each surface an albedo and a row of fixed form factors describing how much outgoing energy reaches every other surface.</li>
+<li>At each bounce, gather the previous iteration&#x27;s outgoing energy into a fresh buffer. Multiply incoming energy by the receiving surface&#x27;s albedo.</li>
+<li>Accumulate the new contribution in the displayed total, then use it as the next outgoing energy. Keep current and next values separate during each transfer.</li>
+</ol>
+<h2>Try it</h2>
+<p>Set the middle surface albedo to zero and compare the final strip and the other surfaces&#x27; energy values.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Transfer diffuse energy between three surfaces using fixed form factors. Each iteration transfers only the energy received in the preceding step.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+[1.0,0.0,0.0] @=&gt; float outgoing[];
+[1.0,0.0,0.0] @=&gt; float total[];
+[0.0,0.40,0.20, 0.30,0.0,0.30, 0.20,0.35,0.0] @=&gt; float formFactors[];
+[0.75,0.6,0.3] @=&gt; float albedo[];
+for (0 =&gt; int lap; lap&lt;5; lap++) {
+    float received[3];
+    for (0 =&gt; int i; i&lt;3; i++)
+        for (0 =&gt; int j; j&lt;3; j++) outgoing[j]*formFactors[3*j+i]*albedo[i] +=&gt; received[i];
+    for (0 =&gt; int i; i&lt;3; i++) {
+        received[i] =&gt; outgoing[i];
+        received[i] +=&gt; total[i];
+    }
+}
+for (0 =&gt; int i; i&lt;3; i++) canvas.fillRect(2+21*i,10,19,28,total[i]*@(0.9,0.75,0.5));
+&lt;&lt;&lt; &quot;surface energy&quot;,total[0],total[1],total[2] &gt;&gt;&gt;;
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

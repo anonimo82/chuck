@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch level</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Switch level</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Switch level/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store the entrance and exit positions for each level in matching arrays.</li>
+<li>Detect the exit during the update. Increment the level index and replace the position with the next entrance.</li>
+<li>Test whether the index has reached the end before indexing the new level. The same transition point is where a full game can replace its entities and resources.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change a level&#x27;s entrance and confirm it is printed on entry.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Replace the level state between updates. Initialize the starting position and objects from the new map.
+
+[1, 4] @=&gt; int inputs[];
+[6, 9] @=&gt; int exits[];
+0 =&gt; int level;
+inputs[level] =&gt; int x;
+while (level &lt; exits.size()) {
+    if (x == exits[level]) {
+        level++;
+        if (level == exits.size()) break;
+        inputs[level] =&gt; x;
+        &lt;&lt;&lt; &quot;new level and entrance&quot;, level, x &gt;&gt;&gt;;
+    } else x++;
+}
+&lt;&lt;&lt; &quot;game over&quot; &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

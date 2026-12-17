@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How demo mode works (the computer shows game play examples)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>How demo mode works (the computer shows game play examples)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/How demo mode works (the computer shows game play examples)/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Put movement rules in an update function that accepts an action value.</li>
+<li>Feed recorded actions into the same function in demo mode. Keep replay data separate from the update rules.</li>
+<li>Check for human input before applying a demo action and return control when it arrives.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the interruption earlier and verify that fewer demo actions appear.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Feed recorded actions into the same update function used during play. Stop playback on the first human input.
+
+fun int update(int x, int action) {
+    return Math.max(0, Math.min(8, x + action)) $ int;
+}
+[1,1,0,1,-1] @=&gt; int recording[];
+0 =&gt; int x;
+for (0 =&gt; int i; i &lt; recording.size(); i++) {
+    if (i == 4) {
+        &lt;&lt;&lt; &quot;control returned to player&quot; &gt;&gt;&gt;;
+        break;
+    }
+    update(x, recording[i]) =&gt; x;
+    &lt;&lt;&lt; &quot;demo&quot;, x &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

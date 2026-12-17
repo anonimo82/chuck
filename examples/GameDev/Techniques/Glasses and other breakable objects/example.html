@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glasses and other breakable objects</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Glasses and other breakable objects</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Glasses and other breakable objects/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Convert impact speed to kinetic energy for the example’s unit mass.</li>
+<li>Compare the energy with the material threshold and require the object to be intact.</li>
+<li>On a successful break, clear the intact flag and generate fragment velocities. Later impacts cannot spawn another set of fragments.</li>
+</ol>
+<h2>Try it</h2>
+<p>Swap the two input speeds and observe that only the stronger impact spawns fragments.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Compare impact energy with the material threshold. When it breaks, remove the collider and spawn fragments at the impact point.
+
+[2.0,5.0] @=&gt; float speed[];
+1 =&gt; int intact;
+for (0 =&gt; int i; i &lt; speed.size(); i++) {
+    0.5*speed[i]*speed[i] =&gt; float energy;
+    if (intact &amp;&amp; energy &gt;= 8.0) {
+        0 =&gt; intact;
+        for (0 =&gt; int piece; piece &lt; 5; piece++) &lt;&lt;&lt; &quot;fragment vx and vy&quot;,piece-2,3+piece%2 &gt;&gt;&gt;;
+    }
+    &lt;&lt;&lt; &quot;glass intact&quot;,intact &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

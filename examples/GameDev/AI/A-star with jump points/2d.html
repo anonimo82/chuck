@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A* with jump points</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>A* with jump points</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/AI/A-star with jump points/2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Build a grid surrounded by walls. Encode each cell as row times width plus column.</li>
+<li>Jump over the middle of a straight corridor. Stop at a junction, a turn, a dead end or the goal. The jump cost equals the number of grid edges traversed.</li>
+<li>Select the open jump point with lowest cost plus Manhattan distance. Record predecessors on improvement and walk them backwards from the goal.</li>
+<li>This four-way corridor optimization illustrates jump-point search on a restricted grid. Diagonal jump-point search also needs forced-neighbor pruning rules.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the goal to another walkable cell and update its index. Check the printed cost against the number of single-cell steps through the corridor.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// A* on a four-way grid with corridor jump points.
+[&quot;#########&quot;,&quot;#S.....##&quot;,&quot;######.##&quot;,&quot;##.....G#&quot;,&quot;#########&quot;] @=&gt; string map[];
+9 =&gt; int width;
+45 =&gt; int size;
+10 =&gt; int start;
+34 =&gt; int goal;
+[1,-1,9,-9] @=&gt; int directions[];
+int costs[size]; int parent[size]; int closed[size];
+for (int i; i &lt; size; i++) { 999 =&gt; costs[i]; -1 =&gt; parent[i]; }
+0 =&gt; costs[start];
+fun int free(int cell) {
+    return cell &gt;= 0 &amp;&amp; cell &lt; size &amp;&amp; map[cell / width].charAt(cell % width) != 35;
+}
+fun int degree(int cell) {
+    0 =&gt; int count;
+    for (auto delta : directions) if (free(cell + delta)) count++;
+    return count;
+}
+fun int estimate(int cell) {
+    return Math.abs(cell % width - goal % width) + Math.abs(cell / width - goal / width);
+}
+while (true) {
+    -1 =&gt; int best;
+    for (int i; i &lt; size; i++)
+        if (!closed[i] &amp;&amp; costs[i] &lt; 999 &amp;&amp; (best &lt; 0 || costs[i] + estimate(i) &lt; costs[best] + estimate(best))) i =&gt; best;
+    if (best &lt; 0 || best == goal) break;
+    1 =&gt; closed[best];
+    for (auto delta : directions) {
+        best + delta =&gt; int cell;
+        1 =&gt; int distance;
+        if (!free(cell)) continue;
+        while (cell != goal &amp;&amp; degree(cell) == 2 &amp;&amp; free(cell + delta)) {
+            delta +=&gt; cell;
+            distance++;
+        }
+        if (costs[best] + distance &lt; costs[cell]) {
+            costs[best] + distance =&gt; costs[cell];
+            best =&gt; parent[cell];
+        }
+    }
+}
+&lt;&lt;&lt; &quot;Path cost:&quot;, costs[goal] &gt;&gt;&gt;;
+for (goal =&gt; int cell; cell &gt;= 0; parent[cell] =&gt; cell)
+    &lt;&lt;&lt; &quot;Jump point (destination first):&quot;, cell % width, cell / width &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

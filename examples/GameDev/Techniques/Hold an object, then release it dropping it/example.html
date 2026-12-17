@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold an object, then release it dropping it</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Hold an object, then release it dropping it</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Hold an object, then release it dropping it/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>While carrying, derive the object’s position from a player attachment point. Do not integrate gravity during this stage.</li>
+<li>At release, leave the object at its last carried position and begin applying downward acceleration.</li>
+<li>Integrate fall speed and clamp the object against the ground. A full simulation can also clear velocity when it lands.</li>
+</ol>
+<h2>Try it</h2>
+<p>Release earlier and compare the starting height of the fall.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// While carrying the object, derive its position from the character&#x27;s attachment point. Return it to the physics simulation on release.
+
+2.0 =&gt; float y;
+0.0 =&gt; float speed;
+for (0 =&gt; int i; i &lt; 8; i++) {
+    if (i &lt; 4) 2.5 + 0.1*i =&gt; y;
+    else {
+        0.98 -=&gt; speed;
+        Math.max(0, y + 0.1*speed) =&gt; y;
+    }
+    &lt;&lt;&lt; &quot;being carried&quot;, i &lt; 4, &quot;height&quot;, y &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

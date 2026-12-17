@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Render-to-texture</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Render-to-texture</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Render-to-texture/example.ck:build/render-to-texture.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Allocate an independent RGB buffer and draw a disk and line into it.</li>
+<li>In the on-screen pass, map output coordinates back to texels in the off-screen buffer. Use integer division to magnify the first sample.</li>
+<li>Read the same source with reversed horizontal coordinates for the second output and tint it before storage.</li>
+</ol>
+<h2>Try it</h2>
+<p>Modify the off-screen line once and confirm that both copies change in the final image.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Draw into an off-screen buffer first. Sample it in a second pass to enlarge and tint the image.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+PixelCanvas outside;
+outside.resize(16,16);
+outside.fillCircle(8,8,6,@(0.4,0.9,1));
+outside.drawLine(3,3,13,13,@(1,0.4,0.4));
+for (0 =&gt; int y; y&lt;32; y++) for (0 =&gt; int x; x&lt;32; x++)
+    canvas.setPixel(x+4,y+8,outside.getPixel(x/2,y/2));
+for (0 =&gt; int y; y&lt;16; y++) for (0 =&gt; int x; x&lt;16; x++)
+    canvas.setPixel(x+43,y+16,0.55*outside.getPixel(15-x,y));
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

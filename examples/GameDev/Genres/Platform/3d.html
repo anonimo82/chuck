@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform (3D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Platform (3D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Platform/3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a destination box by defining its top plane and X/Z footprint. Give the avatar an initial upward and lateral velocity.</li>
+<li>Advance gravity and position at a fixed timestep. Check for a downward crossing of the top plane.</li>
+<li>Accept a landing only if both horizontal coordinates overlap the footprint. A side-view platformer has one horizontal overlap test.</li>
+</ol>
+<h2>Try it</h2>
+<p>Double the Z velocity to overshoot the footprint while leaving X unchanged.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>@(0.,0.,0.) =&gt; vec3 position;
+@(1.6,4.2,0.9) =&gt; vec3 velocity;
+for (int tick; tick &lt; 100; tick++) {
+    position.y =&gt; float oldY;
+    9.8*0.02 -=&gt; velocity.y;
+    velocity*0.02 +=&gt; position;
+    if (velocity.y &lt; 0 &amp;&amp; oldY &gt;= 0 &amp;&amp; position.y &lt;= 0
+        &amp;&amp; position.x &gt;= 1.1 &amp;&amp; position.x &lt;= 2.3 &amp;&amp; position.z &gt;= 0.4 &amp;&amp; position.z &lt;= 1.2) {
+        0.0 =&gt; position.y;
+        &lt;&lt;&lt; &quot;Landed on box&quot;, position &gt;&gt;&gt;;
+        break;
+    }
+    if (position.y &lt; -2.0) { &lt;&lt;&lt; &quot;Missed box&quot;, position &gt;&gt;&gt;; break; }
+    20::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

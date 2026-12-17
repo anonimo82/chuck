@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Door and key mechanics</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Door and key mechanics</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Door and key mechanics/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store the key count and door state separately. The scripted sequence first attempts to open the door before picking up a key.</li>
+<li>On a valid interaction, require at least one key and a closed door. Consume one key and open the door together.</li>
+<li>Preserve the open state so later interactions do not spend additional keys. A full game should check interaction range before invoking this rule.</li>
+</ol>
+<h2>Try it</h2>
+<p>Start with one key and compare when the door first opens.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Consume the key only when the player interacts near the door. Remember that it is open for subsequent interactions.
+
+0 =&gt; int keys;
+0 =&gt; int isOpen;
+for (0 =&gt; int i; i &lt; 4; i++) {
+    if (i == 1) keys++;
+    else if (i != 0 &amp;&amp; !isOpen &amp;&amp; keys &gt; 0) {
+        keys--;
+        1 =&gt; isOpen;
+    }
+    &lt;&lt;&lt; &quot;door and inventory&quot;,isOpen,keys &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

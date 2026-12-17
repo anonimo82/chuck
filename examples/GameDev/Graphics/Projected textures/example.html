@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projected textures</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Projected textures</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Projected textures/example.ck:build/projected-textures.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Estimate each surface point&#x27;s depth relative to the projector. Offset the projected coordinates to place its optical center.</li>
+<li>Divide the two coordinates by depth and shift them into the texture&#x27;s unit square.</li>
+<li>Apply the checker only within the projection bounds. Pixels outside that square retain the base surface color.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the depth gradient and observe how the checker stretches across the surface.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Transform each plane point into projector space. Divide by depth and sample only inside the projected rectangle.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    0.8+0.03*y =&gt; float z;
+    (x-32-0.18*y)/(22*z)+0.5 =&gt; float u;
+    (y-24)/(25*z)+0.5 =&gt; float v;
+    canvas.setPixel(x,y,@(0.12,0.12,0.17));
+    if (u&gt;=0 &amp;&amp; u&lt;1 &amp;&amp; v&gt;=0 &amp;&amp; v&lt;1 &amp;&amp; ((u*10)$int+(v*10)$int)%2)
+        canvas.setPixel(x,y,@(0.7,0.75,0.36));
+}
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

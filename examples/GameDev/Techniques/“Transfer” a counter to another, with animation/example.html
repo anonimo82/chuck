@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>“Transfer” a counter to another, with animation</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>“Transfer” a counter to another, with animation</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/“Transfer” a counter to another, with animation/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Keep source and destination values separately. Choose a maximum transfer amount per frame.</li>
+<li>Move the smaller of the remaining source and the frame amount. Add exactly that amount to the destination.</li>
+<li>Print both values and advance time after each transfer. Stop when the source reaches zero, including any partial final frame.</li>
+</ol>
+<h2>Try it</h2>
+<p>Change the source to 11 and confirm the last transfer moves one point and the combined total stays constant.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Transfer a small amount per frame. Add exactly as much to the destination counter as you subtract from the source.
+
+23 =&gt; int bonus;
+100 =&gt; int points;
+while (bonus &gt; 0) {
+    Math.min(5, bonus) $ int =&gt; int elevation;
+    elevation -=&gt; bonus;
+    elevation +=&gt; points;
+    &lt;&lt;&lt; &quot;bonus and total&quot;, bonus, points &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

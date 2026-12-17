@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 3d)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 3d)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Physics/[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc)/hinge-3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a tilted unit axis and an arm perpendicular to it. Constrain the link to one angular degree of freedom about that axis.</li>
+<li>Integrate torque along the axis and clamp the stop. Use the perpendicular case of Rodrigues&#x27; rotation formula to update the endpoint.</li>
+<li>After fracture, use the cross product of the axis and the current arm, scaled by the angular speed, as the initial free-flight velocity.</li>
+</ol>
+<h2>Try it</h2>
+<p>Use a vertical axis and compare the orientation of the arc.</p>
+<p><a href="hinge-3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>fun vec3 cross(vec3 a,vec3 b) {
+    return @(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+}
+@(0.,1.,1.) =&gt; vec3 axis;
+axis / axis.magnitude() =&gt; axis;
+@(1.4,0.,0.) =&gt; vec3 rest;
+rest =&gt; vec3 tip;
+@(0.,0.,0.) =&gt; vec3 velocity;
+0.0 =&gt; float angle;
+0.0 =&gt; float spin;
+0 =&gt; int detached;
+for (int tick; tick &lt; 60; tick++) {
+    (tick &lt; 30 ? 6.0 : 20.0) =&gt; float torque;
+    if (!detached &amp;&amp; torque &gt; 12.0) {
+        1 =&gt; detached;
+        cross(axis,tip)*spin =&gt; velocity;
+    }
+    if (detached) {
+        9.8*0.02 -=&gt; velocity.y;
+        velocity*0.02 +=&gt; tip;
+    } else {
+        (torque-spin)*0.02 +=&gt; spin;
+        spin*0.02 +=&gt; angle;
+        if (angle &gt; 0.7) { 0.7 =&gt; angle; 0.0 =&gt; spin; }
+        rest*Math.cos(angle)+cross(axis,rest)*Math.sin(angle) =&gt; tip;
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, tip, detached &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

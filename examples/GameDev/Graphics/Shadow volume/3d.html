@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow volume (3D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Shadow volume (3D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Shadow volume/3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a square occluder at depth two with a half-width of 0.5. Put the point light at the origin.</li>
+<li>Extend the four rays through the corners away from the light. The four sides of the volume expand by 0.25 units per unit of depth.</li>
+<li>Test every receiver against the near cap and both horizontal bounds. An arbitrary mesh uses its silhouette edges and closed caps for stencil counting.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the depth of the sample outside the volume while keeping its X and Y coordinates fixed.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// A square at Z=2 casts a pyramidal shadow away from the origin.
+[@(0.4,0.2,4.0), @(2.2,1.6,4.0), @(0.2,0.2,1.0)] @=&gt; vec3 samples[];
+for (auto p : samples) {
+    p.z * 0.25 =&gt; float edge;
+    p.z &gt;= 2.0 &amp;&amp; Math.fabs(p.x) &lt;= edge &amp;&amp; Math.fabs(p.y) &lt;= edge =&gt; int shadow;
+    &lt;&lt;&lt; &quot;Sample&quot;, p, &quot;in shadow volume:&quot;, shadow &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

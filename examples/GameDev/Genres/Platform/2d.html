@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform (2D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Platform (2D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Platform/2d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Track horizontal position, height, vertical velocity, and grounded state. Accept a jump only when grounded, then apply gravity each tick.</li>
+<li>Treat the floor as present outside the gap. Test whether the character crossed the floor height this tick before snapping back to ground.</li>
+<li>Allow horizontal movement during the jump and end when the player drops below the level or reaches the goal coordinate.</li>
+</ol>
+<h2>Try it</h2>
+<p>Replace the default jump command with d, for example :ddddddddddd. Compare the fall with the trajectory of the default run.</p>
+<p><a href="2d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Apply gravity each tick and snap the character to the landing height on contact. Use d to advance and j to jump across the gap.
+
+&quot;ddjdddddddd&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+0 =&gt; int x;
+0.0 =&gt; float y;
+0.0 =&gt; float vy;
+1 =&gt; int ground;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i) == 106 &amp;&amp; ground) {
+        2.2 =&gt; vy;
+        0 =&gt; ground;
+    }
+    if (moves.charAt(i) == 100 || !ground) x++;
+    0.6 -=&gt; vy;
+    vy +=&gt; y;
+    if ((x &lt; 3 || x &gt; 5) &amp;&amp; y &lt;= 0 &amp;&amp; y-vy &gt;= 0) {
+        0 =&gt; y =&gt; vy;
+        1 =&gt; ground;
+    } else 0 =&gt; ground;
+    &lt;&lt;&lt; &quot;x and elevation&quot;,x,y &gt;&gt;&gt;;
+    if (y &lt; -3 || x &gt;= 9) break;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

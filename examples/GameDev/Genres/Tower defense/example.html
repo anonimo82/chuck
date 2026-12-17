@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tower defense</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Tower defense</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Tower defense/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Spawn enemies at staggered positions on the path. Track health separately and skip enemies already defeated or past the finish.</li>
+<li>Accept b only if there are credits and a tower slot is available. Each tower scans the ordered enemy list and attacks the first live target within range.</li>
+<li>Reward kills and count enemies that reach the base. The trace lets you compare the effect of spending credits with the damage prevented.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :........... to see what happens without towers. Compare base breaches with the default sequence.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Enemies follow a fixed path. Press b to build a tower. Each tower targets the enemy furthest along the path within its range.
+
+&quot;b..b.......&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+[0,-2,-4] @=&gt; int x[];
+[2,2,2] @=&gt; int health[];
+[3,6] @=&gt; int towers[];
+2 =&gt; int credits;
+0 =&gt; int activeFlags =&gt; int violations;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i)==98 &amp;&amp; activeFlags&lt;towers.size() &amp;&amp; credits&gt;0) {
+        activeFlags++;
+        credits--;
+    }
+    for (0 =&gt; int n; n&lt;x.size(); n++) if (health[n]&gt;0) x[n]++;
+    for (0 =&gt; int t; t&lt;activeFlags; t++) {
+        for (0 =&gt; int n; n&lt;x.size(); n++) {
+            if (health[n]&gt;0 &amp;&amp; Math.fabs(x[n]-towers[t])&lt;=1) {
+                health[n]--;
+                if (!health[n]) credits++;
+                break;
+            }
+        }
+    }
+    for (0 =&gt; int n; n&lt;x.size(); n++) if (health[n]&gt;0 &amp;&amp; x[n]&gt;=9) {
+        0 =&gt; health[n];
+        violations++;
+    }
+    &lt;&lt;&lt; &quot;credits and enemies at the base&quot;,credits,violations &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

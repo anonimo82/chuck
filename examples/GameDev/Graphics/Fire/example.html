@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fire</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Fire</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>New-Item -ItemType Directory -Force build
+chuck --silent &quot;examples/GameDev/Graphics/Fire/example.ck:build/fire.ppm&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
+<li>Seed the bottom of a heat grid with a varying heat source each frame.</li>
+<li>For every other row, average samples from the row below and subtract a cooling term. Update from top to bottom so the lower row still contains the prior heat.</li>
+<li>Convert heat into red, green, and blue using different response curves. This makes the hottest pixels brighter and less saturated.</li>
+</ol>
+<h2>Try it</h2>
+<p>Increase the cooling term and compare flame height and warm colors.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Keep a heat grid. Each pixel gathers heat from the row below and loses some at every step.
+
+@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+float heat[3072];
+for (0 =&gt; int frame; frame&lt;40; frame++) {
+    for (0 =&gt; int y; y&lt;47; y++) for (1 =&gt; int x; x&lt;63; x++) {
+        (y+1)*64+x =&gt; int i;
+        Math.max(0,(heat[i-1]+heat[i]+heat[i+1])/3-0.022) =&gt; heat[y*64+x];
+    }
+    for (14 =&gt; int x; x&lt;50; x++) 0.7+0.3*Math.sin(x*1.7+frame*2.7) =&gt; heat[47*64+x];
+}
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    heat[y*64+x] =&gt; float c;
+    canvas.setPixel(x,y,@(c,0.7*c*c,0.24*c*c*c));
+}
+canvas.present(me);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

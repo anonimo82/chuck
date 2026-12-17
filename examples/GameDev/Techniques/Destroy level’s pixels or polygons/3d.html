@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Destroy level’s pixels or polygons (3D)</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Destroy level’s pixels or polygons (3D)</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Destroy level’s pixels or polygons/3d.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Generate a wall made of four panels, each a pair of triangles with procedural vertices.</li>
+<li>Measure each panel center against the impact sphere and omit the panel when the blast reaches it.</li>
+<li>Feed the surviving triangles to both rendering and collision. The panel width determines the resolution of the crater.</li>
+</ol>
+<h2>Try it</h2>
+<p>Decrease the radius and compare which triangles remain.</p>
+<p><a href="3d.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Generate two triangles for each surviving wall panel.
+[@(-1.,0.,3.), @(0.,0.,3.), @(1.,0.,3.), @(2.,0.,3.)] @=&gt; vec3 centers[];
+@(0.2,0.,3.) =&gt; vec3 impact;
+1.05 =&gt; float radius;
+for (auto c : centers) {
+    if ((c-impact).magnitude() &lt;= radius) continue;
+    c + @(-0.5,-0.5,0.) =&gt; vec3 a;
+    c + @(0.5,-0.5,0.) =&gt; vec3 b;
+    c + @(0.5,0.5,0.) =&gt; vec3 d;
+    c + @(-0.5,0.5,0.) =&gt; vec3 e;
+    &lt;&lt;&lt; &quot;Triangles&quot;, a,b,d, a,d,e &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

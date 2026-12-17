@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detect if I stomp below an object</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Detect if I stomp below an object</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Detect if I stomp below an object/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store the head’s earlier and later heights and the block’s underside height.</li>
+<li>Check whether the head traverses the underside while rising. Require horizontal overlap at the tested position.</li>
+<li>Treat strict overlap as a hit. For moving characters, interpolate horizontal bounds at the crossing for finer collision timing.</li>
+</ol>
+<h2>Try it</h2>
+<p>Move the character’s right edge to exactly the block’s left edge and observe that touching alone does not count.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Check whether the head crosses the lower edge while rising and whether the horizontal intervals overlap.
+
+1.5 =&gt; float headBefore;
+4.0 =&gt; float headAfter;
+3.0 =&gt; float bottom;
+2.0 =&gt; float left;
+2.6 =&gt; float right;
+&lt;&lt;&lt; &quot;block hit&quot;, headBefore &lt;= bottom &amp;&amp; headAfter &gt;= bottom &amp;&amp; right &gt; 2.5 &amp;&amp; left &lt; 4 &gt;&gt;&gt;;</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>

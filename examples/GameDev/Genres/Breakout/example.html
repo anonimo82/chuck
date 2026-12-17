@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breakout</title>
+<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+</head>
+<body>
+<main>
+<h1>Breakout</h1>
+<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
+<pre><code>chuck --silent &quot;examples/GameDev/Genres/Breakout/example.ck&quot;</code></pre>
+<h2>Implementation</h2>
+<ol>
+<li>Store bricks in a row indexed by column. Give the ball a position and a signed velocity on each axis.</li>
+<li>Reflect the horizontal velocity when the next column is outside the board. When an upward step reaches an occupied brick column, clear the brick and reflect vertically.</li>
+<li>At the bottom edge, compare the ball column with the digit for that tick. A hit within the paddle width reflects the ball upward, and a miss ends the run.</li>
+</ol>
+<h2>Try it</h2>
+<p>Pass :0000000000 and compare the number of bricks left and the ball-loss message with the default trace.</p>
+<p><a href="example.ck">Open the runnable ChucK source</a></p>
+<details><summary>Full source</summary><pre><code>// Move a ball on a grid. Reverse its motion on contact with a wall, brick, or paddle. Digits set the paddle position.
+
+int wall[7];
+1 =&gt; wall[1] =&gt; wall[3] =&gt; wall[6];
+&quot;1111111111111111111111111&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+3 =&gt; int x;
+1 =&gt; int y;
+1 =&gt; int dx =&gt; int dy;
+3 =&gt; int remaining;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; remaining; i++) {
+    if (x+dx &lt; 0 || x+dx &gt;= wall.size()) -dx =&gt; dx;
+    dx +=&gt; x;
+    if (y+dy == 4 &amp;&amp; wall[x]) {
+        0 =&gt; wall[x];
+        remaining--;
+        -1 =&gt; dy;
+    }
+    if (y+dy &gt; 4) -1 =&gt; dy;
+    dy +=&gt; y;
+    if (y == 0) {
+        if (Math.fabs(x-(moves.charAt(i)-48)) &gt; 1) {
+            &lt;&lt;&lt; &quot;ball lost&quot;,remaining &gt;&gt;&gt;;
+            break;
+        }
+        1 =&gt; dy;
+    }
+    &lt;&lt;&lt; &quot;ball and bricks&quot;,x,y,remaining &gt;&gt;&gt;;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>
