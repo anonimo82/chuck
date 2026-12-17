@@ -4,23 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RPG</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>RPG</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/RPG/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Start with player health, enemy health, and a limited potion inventory. Interpret a as attack and p as a healing attempt.</li>
-<li>Clamp healing at maximum health and consume a potion only when one is available. Apply enemy retaliation only while the enemy remains alive.</li>
-<li>Stop when either health pool is exhausted. Award experience on the victory path and display the resources remaining at each turn.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A turn-based role-playing encounter alternates actions under persistent health and item constraints. Explicit turns make resource changes easy to audit.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/RPG/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Decide the actor action and validate its preconditions before applying damage or healing. Consume a recovery item only when that action succeeds and clamp health to its legal range.</p>
+<h3>Build the starting state</h3>
+<p>Start with player health, enemy health, and a limited potion inventory. Interpret a as attack and p as a healing attempt.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;aapaa&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+12 =&gt; int hero;
+14 =&gt; int watcher;
+1 =&gt; int potions;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; hero &gt; 0 &amp;&amp; watcher &gt; 0; i++) {
+    if (moves.charAt(i)==112 &amp;&amp; potions) {
+        Math.min(12,hero+6) $ int =&gt; hero;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Clamp healing at maximum health and consume a potion only when one is available. Apply enemy retaliation only while the enemy remains alive.</p>
+<figure><figcaption>Source lines 13–17</figcaption><pre><code class="language-chuck">    if (moves.charAt(i)==97) 4 -=&gt; watcher;
+    if (watcher &gt; 0) 3 -=&gt; hero;
+    &lt;&lt;&lt; &quot;hero, guardian, potions&quot;,Math.max(0,hero) $ int,Math.max(0,watcher) $ int,potions &gt;&gt;&gt;;
+}
+if (watcher &lt;= 0) &lt;&lt;&lt; &quot;mission complete, +10 experience&quot; &gt;&gt;&gt;;</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Stop when either health pool is exhausted. Award experience on the victory path and display the resources remaining at each turn.</p>
+<figure><figcaption>Source lines 13–17</figcaption><pre><code class="language-chuck">    if (moves.charAt(i)==97) 4 -=&gt; watcher;
+    if (watcher &gt; 0) 3 -=&gt; hero;
+    &lt;&lt;&lt; &quot;hero, guardian, potions&quot;,Math.max(0,hero) $ int,Math.max(0,watcher) $ int,potions &gt;&gt;&gt;;
+}
+if (watcher &lt;= 0) &lt;&lt;&lt; &quot;mission complete, +10 experience&quot; &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Keep combat rules independent of menu input. A later UI can disable unavailable choices while the combat function still validates them, which prevents a scripted or AI action from bypassing the rules.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">hero, guardian, potions 9 10 1
+hero, guardian, potions 6 6 1
+hero, guardian, potions 9 6 0
+hero, guardian, potions 6 2 0
+hero, guardian, potions 6 0 0
+&quot;mission complete, +10 experience&quot; :(string)</code></pre>
+<p>Try an action sequence that exhausts recovery items. Trace the first rejected heal and check whether subsequent enemy damage is still applied.</p>
 <p>Compare :aaaa with the default sequence. Identify which turn benefits from healing and how the missing potion changes the outcome.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Alternate between the player&#x27;s action and the enemy&#x27;s response. Potions are limited. Use a to attack and p to heal.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Alternate between the player&#x27;s action and the enemy&#x27;s response. Potions are limited. Use a to attack and p to heal.
 
 &quot;aapaa&quot; =&gt; string moves;
 if (me.args()) me.arg(0) =&gt; moves;

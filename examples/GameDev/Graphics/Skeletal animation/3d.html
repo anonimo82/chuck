@@ -4,23 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skeletal animation (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Skeletal animation (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Skeletal animation/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a two-bone skeleton with a parent-relative offset for the elbow and wrist.</li>
-<li>Yaw the shoulder about Y and pitch the elbow around its local X axis. Apply the child&#x27;s local rotation before its parent&#x27;s rotation.</li>
-<li>Add the transformed lower bone to the elbow world position. Parent rotation changes the wrist even while the elbow&#x27;s local angle stays fixed.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Skeletal animation computes each joint pose relative to its parent. A child location changes whenever an ancestor moves, even when the child keeps the same local animation.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Graphics/Skeletal animation/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Build a minimal chain with fixed offsets and animated joint rotations. Convert to world positions from the root outward. A translation specified in a parent&#x27;s local axes must rotate with that parent.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Generate a two-bone skeleton with a parent-relative offset for the elbow and wrist.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">fun vec3 yaw(vec3 p,float angle) {
+    return @(p.x*Math.cos(angle)+p.z*Math.sin(angle),p.y,p.z*Math.cos(angle)-p.x*Math.sin(angle));
+}
+fun vec3 pitch(vec3 p,float angle) {
+    return @(p.x,p.y*Math.cos(angle)-p.z*Math.sin(angle),p.y*Math.sin(angle)+p.z*Math.cos(angle));
+}
+@(0.,0.,1.4) =&gt; vec3 upper;
+@(0.,0.,1.1) =&gt; vec3 lower;</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Yaw the shoulder about Y and pitch the elbow around its local X axis. Apply the child&#x27;s local rotation before its parent&#x27;s rotation.</p>
+<figure><figcaption>Source lines 10–18</figcaption><pre><code class="language-chuck">for (int frame; frame &lt;= 8; frame++) {
+    frame/8.0 =&gt; float phase;
+    phase * 1.2 =&gt; float shoulderAngle;
+    Math.sin(phase*Math.PI) =&gt; float elbowAngle;
+    yaw(upper,shoulderAngle) =&gt; vec3 elbow;
+    elbow + yaw(pitch(lower,elbowAngle),shoulderAngle) =&gt; vec3 wrist;
+    &lt;&lt;&lt; frame, &quot;elbow&quot;, elbow, &quot;wrist&quot;, wrist &gt;&gt;&gt;;
+    33::ms =&gt; now;
+}</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Add the transformed lower bone to the elbow world position. Parent rotation changes the wrist even while the elbow&#x27;s local angle stays fixed.</p>
+<figure><figcaption>Source lines 12–18</figcaption><pre><code class="language-chuck">    phase * 1.2 =&gt; float shoulderAngle;
+    Math.sin(phase*Math.PI) =&gt; float elbowAngle;
+    yaw(upper,shoulderAngle) =&gt; vec3 elbow;
+    elbow + yaw(pitch(lower,elbowAngle),shoulderAngle) =&gt; vec3 wrist;
+    &lt;&lt;&lt; frame, &quot;elbow&quot;, elbow, &quot;wrist&quot;, wrist &gt;&gt;&gt;;
+    33::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>A planar rig uses one angle per joint. A 3D rig composes rotations about different axes, and composition order matters. Keep those local transforms available for animation reuse.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 elbow #(0.0000,0.0000,1.4000) wrist #(0.0000,0.0000,2.5000)
+1 elbow #(0.2092,0.0000,1.3843) wrist #(0.3617,-0.4108,2.3933)
+2 elbow #(0.4137,0.0000,1.3375) wrist #(0.6609,-0.7146,2.1364)
+3 elbow #(0.6090,0.0000,1.2606) wrist #(0.8973,-0.8777,1.8576)
+4 elbow #(0.7905,0.0000,1.1555) wrist #(1.1261,-0.9256,1.6460)
+5 elbow #(0.9543,0.0000,1.0244) wrist #(1.4062,-0.8777,1.5095)
+6 elbow #(1.0967,0.0000,0.8703) wrist #(1.7517,-0.7146,1.3901)
+7 elbow #(1.2144,0.0000,0.6966) wrist #(2.0995,-0.4108,1.2043)
+8 elbow #(1.3049,0.0000,0.5073) wrist #(2.3301,-0.0000,0.9059)</code></pre>
+<p>Disable a child rotation and animate the parent. The child should still follow the parent while maintaining its bone length.</p>
 <p>Set the shoulder angle to zero and observe the wrist&#x27;s remaining vertical motion.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Pose a two-bone hierarchy from local angles.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Pose a two-bone hierarchy from local angles.
 fun vec3 yaw(vec3 p,float angle) {
     return @(p.x*Math.cos(angle)+p.z*Math.sin(angle),p.y,p.z*Math.cos(angle)-p.x*Math.sin(angle));
 }

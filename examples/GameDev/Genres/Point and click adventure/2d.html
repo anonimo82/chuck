@@ -4,23 +4,73 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Point and click adventure (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Point and click adventure (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Point and click adventure/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Lay out a chalk mark, a key, and a greenhouse door as three rectangles. The coordinate and size arrays are the procedural scene assets.</li>
-<li>Use a half-open rectangle test for each pointer click. Match the clicked rectangle to an interaction ID.</li>
-<li>Keep the key flag outside the event loop so the door can read it on a later click. The three stored pointer coordinates exercise the whole interaction.</li>
-</ol>
-<h2>Try it</h2>
-<p>Append :nokey to the script argument. The key click misses and the door remains locked.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Coordinates are canvas pixels. Hit test the same rectangles used for drawing.
+<p class="lead">Build a three-object room with a clue, a key and a door. The playable rule is that the door consults inventory when clicked. Each version runs a deterministic click sequence so picking and puzzle state can be checked independently.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Point and click adventure/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Assign object IDs to procedural hit shapes. Convert an input event to a candidate ID before mutating inventory. Keeping selection separate from interaction lets the same puzzle rules survive a change of camera or input device.</p>
+<p>This version receives pixel coordinates. It doesn&#x27;t need a view matrix or a depth comparison because its three interaction regions are disjoint.</p>
+<h3>Build the starting state</h3>
+<p>Lay out a chalk mark, a key, and a greenhouse door as three rectangles. The coordinate and size arrays are the procedural scene assets.</p>
+<figure><figcaption>Source lines 1–9</figcaption><pre><code class="language-chuck">// Coordinates are canvas pixels. Hit test the same rectangles used for drawing.
+[8, 24, 42] @=&gt; int left[];
+[10, 12, 8] @=&gt; int top[];
+[9, 8, 12] @=&gt; int width[];
+[12, 10, 20] @=&gt; int height[];
+[10, 27, 45] @=&gt; int clickX[];
+[14, 14, 17] @=&gt; int clickY[];
+if (me.args() &amp;&amp; me.arg(0) == &quot;nokey&quot;) -1 =&gt; clickX[1];
+0 =&gt; int key;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Use a half-open rectangle test for each pointer click. Match the clicked rectangle to an interaction ID.</p>
+<figure><figcaption>Source lines 12–17</figcaption><pre><code class="language-chuck">    for (int objectId; objectId &lt; left.size(); objectId++) {
+        if (clickX[i] &lt; left[objectId] || clickX[i] &gt;= left[objectId] + width[objectId]
+            || clickY[i] &lt; top[objectId] || clickY[i] &gt;= top[objectId] + height[objectId]) continue;
+        if (objectId == 0) &lt;&lt;&lt; &quot;The chalk mark points to the key.&quot; &gt;&gt;&gt;;
+        if (objectId == 1) { 1 =&gt; key; &lt;&lt;&lt; &quot;Key collected.&quot; &gt;&gt;&gt;; }
+        if (objectId == 2) {</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Keep the key flag outside the event loop so the door can read it on a later click. The three stored pointer coordinates exercise the whole interaction.</p>
+<figure><figcaption>Source lines 17–24</figcaption><pre><code class="language-chuck">        if (objectId == 2) {
+            key =&gt; open;
+            if (open) &lt;&lt;&lt; &quot;Greenhouse unlocked.&quot; &gt;&gt;&gt;;
+            else &lt;&lt;&lt; &quot;The greenhouse is locked.&quot; &gt;&gt;&gt;;
+        }
+    }
+}
+&lt;&lt;&lt; &quot;Exit open:&quot;, open &gt;&gt;&gt;;</code></pre></figure>
+<h2>Work a click by hand</h2>
+<p>The key starts at pixel (24, 12) and has size 8 by 10. Its valid X coordinates are 24 through 31 and its valid Y coordinates are 12 through 21. The scripted click at (27, 14) therefore sets the key flag. A click at X = 32 lies on the right boundary and misses. If you draw the rectangles, use these same half-open bounds so the interactive edges match the visible shapes.</p>
+<h2>Design choices and limitations</h2>
+<p>Collecting a key is an idempotent state change. A second click on the item should leave inventory unchanged. In a larger adventure keep a persistent item ID and a collected flag, then render the item&#x27;s visibility from that flag.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">&quot;The chalk mark points to the key.&quot; :(string)
+&quot;Key collected.&quot; :(string)
+&quot;Greenhouse unlocked.&quot; :(string)
+Exit open: 1</code></pre>
+<p>Try the default sequence and then the nokey input. In both versions the door action still runs on the last click, but inventory changes the outcome. Add a second clue without changing the door condition.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Point and click adventure/2d.ck:nokey&quot;</code></pre>
+<h2>Further reading</h2>
+<p><a href="https://kiralabs.org/arcade/code-quest/learn.html">Kira Labs — point-and-click adventure in HTML, CSS, and JavaScript</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Coordinates are canvas pixels. Hit test the same rectangles used for drawing.
 [8, 24, 42] @=&gt; int left[];
 [10, 12, 8] @=&gt; int top[];
 [9, 8, 12] @=&gt; int width[];

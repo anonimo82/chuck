@@ -4,23 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Heads Up Display</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Heads Up Display</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Heads Up Display/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Expose health and score from the simulation as a read-only snapshot for presentation.</li>
-<li>Clamp health to a ten-segment bar and construct the glyphs in code. The scene uses no image assets.</li>
-<li>Draw the HUD after the scene in screen coordinates. In 3D this keeps it fixed when the camera rotates.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A heads-up display presents selected simulation state independently of camera motion. Health and score are two common examples.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Heads Up Display/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Read the current state into display values, clamp health to the drawn bar&#x27;s segment range and draw labels after the world pass.</p>
+<h3>Set up the input and state</h3>
+<p>Expose health and score from the simulation as a read-only snapshot for presentation.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">fun string bar(int value, int maximum) {
+    Math.max(0, Math.min(10, value*10/maximum)) =&gt; int filled;
+    &quot;&quot; =&gt; string out;
+    for (int i; i &lt; 10; i++) (i &lt; filled ? &quot;#&quot; : &quot;-&quot;) +=&gt; out;
+    return out;
+}
+[100,70,30,0] @=&gt; int damageState[];
+for (int tick; tick &lt; damageState.size(); tick++) {</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Clamp health to a ten-segment bar and construct the glyphs in code. The scene uses no image assets.</p>
+<figure><figcaption>Source lines 9–11</figcaption><pre><code class="language-chuck">    chout &lt;= &quot;Health [&quot; &lt;= bar(damageState[tick],100) &lt;= &quot;] Score &quot; &lt;= tick*250 &lt;= IO.newline();
+    50::ms =&gt; now;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Draw the HUD after the scene in screen coordinates. In 3D this keeps it fixed when the camera rotates.</p>
+<figure><figcaption>Source lines 5–11</figcaption><pre><code class="language-chuck">    return out;
+}
+[100,70,30,0] @=&gt; int damageState[];
+for (int tick; tick &lt; damageState.size(); tick++) {
+    chout &lt;= &quot;Health [&quot; &lt;= bar(damageState[tick],100) &lt;= &quot;] Score &quot; &lt;= tick*250 &lt;= IO.newline();
+    50::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Keep the simulation authoritative. A delayed visual interpolation of health can make damage readable without changing when an actor actually loses health or dies.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Health [##########] Score 0
+Health [#######---] Score 250
+Health [###-------] Score 500
+Health [----------] Score 750</code></pre>
+<p>Supply values below zero and above maximum and verify that bar geometry stays within its valid size.</p>
 <p>Pass a health value over 100 in the sample array and check that the bar stays within ten segments.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>fun string bar(int value, int maximum) {
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">fun string bar(int value, int maximum) {
     Math.max(0, Math.min(10, value*10/maximum)) =&gt; int filled;
     &quot;&quot; =&gt; string out;
     for (int i; i &lt; 10; i++) (i &lt; filled ? &quot;#&quot; : &quot;-&quot;) +=&gt; out;

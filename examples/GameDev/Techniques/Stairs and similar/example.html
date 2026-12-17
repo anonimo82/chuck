@@ -4,23 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stairs and similar</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Stairs and similar</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Stairs and similar/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Represent floor height as a function of horizontal cell position.</li>
-<li>Before moving to the next cell, compare its height with the current height.</li>
-<li>Allow steps within the climbable limit and stop at the first one that is too tall.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A traversable stair converts incremental horizontal motion into small changes of elevation. The player still needs clearance over the next step.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Stairs and similar/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Sample the next support height and compare the rise with the maximum step. Accept the new position only when the rise is traversable and clearance exists.</p>
+<h3>Set up the input and state</h3>
+<p>Represent floor height as a function of horizontal cell position.</p>
+<figure><figcaption>Source lines 3–9</figcaption><pre><code class="language-chuck">[0.0,0.2,0.4,0.6,1.4] @=&gt; float elevation[];
+0 =&gt; int x;
+while (x+1 &lt; elevation.size() &amp;&amp; elevation[x+1]-elevation[x] &lt;= 0.25) {
+    x++;
+    &lt;&lt;&lt; &quot;step&quot;,x,elevation[x] &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;step too high at&quot;,x+1 &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Before moving to the next cell, compare its height with the current height.</p>
+<figure><figcaption>Source lines 5–9</figcaption><pre><code class="language-chuck">while (x+1 &lt; elevation.size() &amp;&amp; elevation[x+1]-elevation[x] &lt;= 0.25) {
+    x++;
+    &lt;&lt;&lt; &quot;step&quot;,x,elevation[x] &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;step too high at&quot;,x+1 &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Allow steps within the climbable limit and stop at the first one that is too tall.</p>
+<h2>Identify the first rejected step</h2>
+<p>The accepted heights are 0.2, 0.4 and 0.6. The fourth attempted step is rejected. Compare adjacent heights rather than comparing each new height with the level&#x27;s origin. Otherwise a gradual staircase would become impassable even if every rise is individually within the limit.</p>
+<h2>Design choices and limitations</h2>
+<p>Downward traversal can follow a ground snap at small height differences and transition to falling on larger drops. A smooth ramp collider can reduce visible jitter on decorative steps.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">step 1 0.200000
+step 2 0.400000
+step 3 0.600000
+step too high at 4</code></pre>
+<p>Test heights just below and just above the step limit. The limit should make a repeatable distinction rather than depending on frame rate.</p>
 <p>Increase the limit to permit the last step. Verify the final printed cell and height.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Map horizontal position to step height. Allow the move if the height difference is within the step limit.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Map horizontal position to step height. Allow the move if the height difference is within the step limit.
 
 [0.0,0.2,0.4,0.6,1.4] @=&gt; float elevation[];
 0 =&gt; int x;

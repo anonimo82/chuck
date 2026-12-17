@@ -4,23 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>First Person Shooter</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>First Person Shooter</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/First Person Shooter/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate spherical hit volumes for a target and a closer obstruction. The camera eye and forward direction define the first-person view.</li>
-<li>Project each center onto the shot ray. The perpendicular distance determines whether the ray intersects the sphere, and the entry depth determines which impact happens first.</li>
-<li>Apply damage only if the nearest hit is the target. An obstruction still terminates the shot.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A first-person shot starts at the camera and follows its forward direction. The gameplay question is which eligible volume the shot reaches first.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/First Person Shooter/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Create simple spherical target bounds and project each center offset onto the view ray. The perpendicular distance bounds the intersection and the nearer root gives the entry point when it is positive.</p>
+<h3>Build the starting state</h3>
+<p>Generate spherical hit volumes for a target and a closer obstruction. The camera eye and forward direction define the first-person view.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">@(0.,1.5,0.) =&gt; vec3 eye;
+@(0.,0.,1.) =&gt; vec3 aim;
+[@(0.,1.5,8.), @(0.,1.5,4.)] @=&gt; vec3 center[];
+[0.65,0.45] @=&gt; float radius[];
+if (me.args() &amp;&amp; me.arg(0) == &quot;clear&quot;) 2.0 =&gt; center[1].x;
+100.0 =&gt; float closest;
+-1 =&gt; int hitId;
+for (int i; i &lt; center.size(); i++) {</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Project each center onto the shot ray. The perpendicular distance determines whether the ray intersects the sphere, and the entry depth determines which impact happens first.</p>
+<figure><figcaption>Source lines 13–22</figcaption><pre><code class="language-chuck">    if (discriminant &lt; 0) continue;
+    projection - Math.sqrt(discriminant) =&gt; float distance;
+    if (distance &gt; 0 &amp;&amp; distance &lt; closest) {
+        i =&gt; hitId;
+        distance =&gt; closest;
+    }
+}
+100 =&gt; int health;
+if (hitId == 0) 35 -=&gt; health;
+&lt;&lt;&lt; &quot;Impact index:&quot;, hitId, &quot;target health:&quot;, health &gt;&gt;&gt;;</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Apply damage only if the nearest hit is the target. An obstruction still terminates the shot.</p>
+<figure><figcaption>Source lines 18–22</figcaption><pre><code class="language-chuck">    }
+}
+100 =&gt; int health;
+if (hitId == 0) 35 -=&gt; health;
+&lt;&lt;&lt; &quot;Impact index:&quot;, hitId, &quot;target health:&quot;, health &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Use the nearest positive hit for damage and place the visual impact at that same distance. The display effect is derived from the query, so its placement cannot disagree with the target receiving damage.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Impact index: 1 target health: 100</code></pre>
+<p>Run the clear variant to move the obstruction aside. Compare the selected hit and target health with the blocked case.</p>
 <p>Run with :clear to move the obstruction aside. The target health should decrease from 100 to 65.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// First-person hitscan with one blocker and one target.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// First-person hitscan with one blocker and one target.
 @(0.,1.5,0.) =&gt; vec3 eye;
 @(0.,0.,1.) =&gt; vec3 aim;
 [@(0.,1.5,8.), @(0.,1.5,4.)] @=&gt; vec3 center[];

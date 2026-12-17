@@ -4,23 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 2d)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 2d)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc)/hinge-2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a rigid arm of length 1.4 with its origin pinned. Store the rotation about the anchor as a scalar angle.</li>
-<li>Integrate applied torque and enforce the angular stop. While attached, compute the endpoint from the angle and fixed arm length.</li>
-<li>Break the joint when applied torque crosses the threshold. Inherit angular motion as tangent velocity and switch to free motion.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A joint restricts relative motion and may fail under load. A distance link controls separation, while a hinge constrains rotation about an anchor or axis.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc)/hinge-2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Connect the relevant points or arm using procedural positions. In a distance link, compare current length to rest length. In a hinge, integrate around one axis and constrain the angle at the stop.</p>
+<p>The anchored link rotates in a plane around one scalar angle. The failure criterion is applied torque, rather than arm length.</p>
+<h3>Create the initial conditions</h3>
+<p>Generate a rigid arm of length 1.4 with its origin pinned. Store the rotation about the anchor as a scalar angle.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">0.0 =&gt; float angle;
+0.0 =&gt; float spin;
+@(1.4,0.) =&gt; vec2 tip;
+@(0.,0.) =&gt; vec2 velocity;
+0 =&gt; int detached;
+for (int tick; tick &lt; 60; tick++) {
+    (tick &lt; 30 ? 6.0 : 20.0) =&gt; float torque;
+    if (!detached &amp;&amp; torque &gt; 12.0) {</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Integrate applied torque and enforce the angular stop. While attached, compute the endpoint from the angle and fixed arm length.</p>
+<figure><figcaption>Source lines 13–24</figcaption><pre><code class="language-chuck">    if (detached) {
+        9.8*0.02 -=&gt; velocity.y;
+        velocity*0.02 +=&gt; tip;
+    } else {
+        (torque-spin)*0.02 +=&gt; spin;
+        spin*0.02 +=&gt; angle;
+        if (angle &gt; 0.7) { 0.7 =&gt; angle; 0.0 =&gt; spin; }
+        @(Math.cos(angle),Math.sin(angle))*1.4 =&gt; tip;
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, tip, detached &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Break the joint when applied torque crosses the threshold. Inherit angular motion as tangent velocity and switch to free motion.</p>
+<figure><figcaption>Source lines 18–24</figcaption><pre><code class="language-chuck">        spin*0.02 +=&gt; angle;
+        if (angle &gt; 0.7) { 0.7 =&gt; angle; 0.0 =&gt; spin; }
+        @(Math.cos(angle),Math.sin(angle))*1.4 =&gt; tip;
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, tip, detached &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Read the fracture as a mode change</h2>
+<p>For the first 30 ticks, torque is 6, below the break threshold of 12. The arm is tied to its anchor and can come to rest at the stop. At tick 30, torque becomes 20 and the model switches to free flight. If the arm was already stopped its tangential launch speed is zero, so it begins falling from the endpoint reached at the stop.</p>
+<h2>Design choices and limitations</h2>
+<p>Treat breakage as a persistent change in state. After the threshold has been crossed, future steps should stop applying that constraint. An endpoint released from a hinge should inherit its tangential speed.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 @(1.4000,0.0034) 0
+10 @(1.3846,0.2069) 0
+20 @(1.2372,0.6552) 0
+30 @(1.0708,0.8980) 1
+40 @(1.0708,0.6432) 1
+50 @(1.0708,-0.0036) 1</code></pre>
+<p>Increase the break threshold and compare the trajectory with the original. Check that an already broken joint never reconnects on a later tick.</p>
 <p>Raise the torque threshold above 20. The hinge should stay attached at the angular stop.</p>
-<p><a href="hinge-2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// A pinned link has one angular degree of freedom.
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/spring_physics/">Glenn Fiedler — Spring physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="hinge-2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// A pinned link has one angular degree of freedom.
 0.0 =&gt; float angle;
 0.0 =&gt; float spin;
 @(1.4,0.) =&gt; vec2 tip;

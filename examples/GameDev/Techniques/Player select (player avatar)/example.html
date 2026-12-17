@@ -4,23 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Player select (player avatar)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Player select (player avatar)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Player select (player avatar)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store avatar names and stats in parallel arrays. Keep a cursor index independent of the final choice.</li>
-<li>Apply each movement to the cursor and wrap it with a positive modulo. Preview the avatar at that slot.</li>
-<li>On confirmation, read the chosen avatar&#x27;s stats once to initialize play.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Avatar selection is a small navigation state followed by a confirmation event. The highlight is temporary and the committed selection controls spawning.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Player select (player avatar)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Map left and right controls onto a list index. Apply wrap or clamp behavior deliberately at the edges, then set the chosen avatar only on confirm.</p>
+<h3>Set up the input and state</h3>
+<p>Store avatar names and stats in parallel arrays. Keep a cursor index independent of the final choice.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[&quot;Vela&quot;, &quot;Selce&quot;, &quot;Malva&quot;] @=&gt; string names[];
+[6, 4, 5] @=&gt; int speed[];
+0 =&gt; int cursor;
+[1, 1, -1] @=&gt; int motions[];
+for (0 =&gt; int i; i &lt; motions.size(); i++) {
+    (cursor + motions[i] + names.size()) % names.size() =&gt; cursor;
+    &lt;&lt;&lt; &quot;preview&quot;, names[cursor] &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Apply each movement to the cursor and wrap it with a positive modulo. Preview the avatar at that slot.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">&lt;&lt;&lt; &quot;confirmed&quot;, names[cursor], speed[cursor] &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>On confirmation, read the chosen avatar&#x27;s stats once to initialize play.</p>
+<figure><figcaption>Source lines 7–11</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i &lt; motions.size(); i++) {
+    (cursor + motions[i] + names.size()) % names.size() =&gt; cursor;
+    &lt;&lt;&lt; &quot;preview&quot;, names[cursor] &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;confirmed&quot;, names[cursor], speed[cursor] &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Keep a stable avatar ID separate from its current order in the menu. A saved selection can still resolve if you reorder display entries.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">preview Selce
+preview Malva
+preview Selce
+confirmed Selce 4</code></pre>
+<p>Move past both ends of the list and verify the chosen boundary rule. Then change the highlighted item without confirming and check that the committed result stays the same.</p>
 <p>Add a left move from the first slot and check that it wraps to the last avatar.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Keep the preview cursor separate from the chosen avatar. Confirm the selection before loading the starting stats.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Keep the preview cursor separate from the chosen avatar. Confirm the selection before loading the starting stats.
 
 [&quot;Vela&quot;, &quot;Selce&quot;, &quot;Malva&quot;] @=&gt; string names[];
 [6, 4, 5] @=&gt; int speed[];

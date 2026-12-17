@@ -4,23 +4,62 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IK (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>IK (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Graphics/IK/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a two-link arm as three points in 3D. Each link has unit length.</li>
-<li>Set the tip to the target and work backward. Reposition each parent one unit from its child along the current direction.</li>
-<li>Re-anchor the root and work forward to restore both lengths. Iterate and measure the remaining world-space error. A production arm also constrains its elbow plane and joint limits.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Inverse kinematics starts with a desired endpoint and solves for joint positions. Link lengths are constraints throughout the solve.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Graphics/IK/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>A planar two-link solution can use triangle geometry, with a clamped target distance and a chosen bend direction. The spatial solver demonstrates forward and backward repositioning of joints.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Generate a two-link arm as three points in 3D. Each link has unit length.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[@(0.,0.,0.),@(1.,0.,0.),@(2.,0.,0.)] @=&gt; vec3 joint[];
+@(0.8,0.9,0.7) =&gt; vec3 target;
+fun vec3 unit(vec3 value) {
+    if (value.magnitude() &lt; 0.00001) return @(1.,0.,0.);
+    return value / value.magnitude();
+}
+for (int iteration; iteration &lt; 16; iteration++) {
+    target =&gt; joint[2];</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Set the tip to the target and work backward. Reposition each parent one unit from its child along the current direction.</p>
+<figure><figcaption>Source lines 10–14</figcaption><pre><code class="language-chuck">    for (1 =&gt; int i; i &gt;= 0; i--) joint[i+1] + unit(joint[i]-joint[i+1]) =&gt; joint[i];
+    @(0.,0.,0.) =&gt; joint[0];
+    for (1 =&gt; int i; i &lt; joint.size(); i++) joint[i-1] + unit(joint[i]-joint[i-1]) =&gt; joint[i];
+}
+&lt;&lt;&lt; &quot;Elbow:&quot;, joint[1], &quot;tip:&quot;, joint[2], &quot;error:&quot;, (joint[2]-target).magnitude() &gt;&gt;&gt;;</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Re-anchor the root and work forward to restore both lengths. Iterate and measure the remaining world-space error. A production arm also constrains its elbow plane and joint limits.</p>
+<figure><figcaption>Source lines 10–14</figcaption><pre><code class="language-chuck">    for (1 =&gt; int i; i &gt;= 0; i--) joint[i+1] + unit(joint[i]-joint[i+1]) =&gt; joint[i];
+    @(0.,0.,0.) =&gt; joint[0];
+    for (1 =&gt; int i; i &lt; joint.size(); i++) joint[i-1] + unit(joint[i]-joint[i-1]) =&gt; joint[i];
+}
+&lt;&lt;&lt; &quot;Elbow:&quot;, joint[1], &quot;tip:&quot;, joint[2], &quot;error:&quot;, (joint[2]-target).magnitude() &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>An unreachable position should leave a meaningful error. A spatial chain also needs a preferred elbow or pole direction and joint limits if it must remain anatomically plausible.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Elbow: #(0.9875,0.1246,0.0969) tip: #(0.8000,0.9000,0.7000) error: 0.000000</code></pre>
+<p>Set a target outside reach. The endpoint should move toward the target while the sum of link lengths still bounds the distance from the root.</p>
 <p>Move the target outside the two-unit reach. The chain extends toward it while the residual error stays positive.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// FABRIK for a two-link arm in space.
+<h2>Further reading</h2>
+<p><a href="https://jlkump.github.io/technical-art/inverse-kinematics.html">Inverse Kinematics — FABRIK explanation</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// FABRIK for a two-link arm in space.
 [@(0.,0.,0.),@(1.,0.,0.),@(2.,0.,0.)] @=&gt; vec3 joint[];
 @(0.8,0.9,0.7) =&gt; vec3 target;
 fun vec3 unit(vec3 value) {

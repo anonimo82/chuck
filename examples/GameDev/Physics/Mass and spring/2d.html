@@ -4,24 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mass and spring (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Mass and spring (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/Mass and spring/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a mass on a damped spring using 2 positions and 1 indexed links. Measure each rest length from the starting geometry.</li>
-<li>Apply gravity and damping. For each link, compute stretch and apply opposite forces along the link direction.</li>
-<li>Keep point zero fixed and integrate the remaining points with a 20 ms semi-implicit step. Constrain all motion to the X/Y plane.</li>
-<li>Plot the logged endpoint or use the position array directly to draw the links.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A mass and spring exchanges motion and elastic deformation around a rest length. Gravity and damping can shift the resting position and reduce oscillation.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/Mass and spring/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Measure stretch as actual distance minus rest length. Multiply by stiffness and by the normalized separation to recover a vector force. Apply equal and opposite contributions at the link endpoints.</p>
+<p>The fixture constrains translation to two components. Its trace makes changes on the simulated plane directly visible without needing a projection.</p>
+<h3>Create the initial conditions</h3>
+<p>Generate a mass on a damped spring using 2 positions and 1 indexed links. Measure each rest length from the starting geometry.</p>
+<figure><figcaption>Source lines 1–9</figcaption><pre><code class="language-chuck">[@(0,1), @(1.2,1)] @=&gt; vec2 points[];
+vec2 velocity[2];
+vec2 force[2];
+[0] @=&gt; int from[];
+[1] @=&gt; int to[];
+float rest[from.size()];
+int broken[from.size()];
+for (int i; i &lt; from.size(); i++) (points[to[i]] - points[from[i]]).magnitude() =&gt; rest[i];
+@(2,0) =&gt; velocity[1];</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Apply gravity and damping. For each link, compute stretch and apply opposite forces along the link direction.</p>
+<figure><figcaption>Source lines 11–21</figcaption><pre><code class="language-chuck">    for (int i; i &lt; points.size(); i++) @(0,-9.8) - velocity[i]*1.3 =&gt; force[i];
+    for (int i; i &lt; from.size(); i++) {
+        if (broken[i]) continue;
+        from[i] =&gt; int a;
+        to[i] =&gt; int b;
+        points[b] - points[a] =&gt; vec2 delta;
+        delta.magnitude() =&gt; float length;
+        if (length &lt; 0.00001) continue;
+
+        delta * (45.0 * (length - rest[i]) / length) =&gt; vec2 spring;
+        spring +=&gt; force[a];</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Keep point zero fixed and integrate the remaining points with a 20 ms semi-implicit step. Constrain all motion to the X/Y plane.</p>
+<figure><figcaption>Source lines 23–29</figcaption><pre><code class="language-chuck">    }
+    for (1 =&gt; int i; i &lt; points.size(); i++) {
+        force[i] * 0.02 +=&gt; velocity[i];
+        velocity[i] * 0.02 +=&gt; points[i];
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, points[1], broken[0] &gt;&gt;&gt;;
+    20::ms =&gt; now;</code></pre></figure>
+<p>Plot the logged endpoint or use the position array directly to draw the links.</p>
+<h2>Calculate the first integration step</h2>
+<p>The links start at their measured rest lengths, so their initial spring force is zero. On the free mass the initial Y acceleration is −9.8 and the Y speed becomes approximately −0.196 after 20 ms. Its Y coordinate decreases by about 0.00392. The second step sees the altered separation and adds a restoring force. Changing stiffness alone therefore does not change the first Y sample.</p>
+<h2>Design choices and limitations</h2>
+<p>Use unit mass in the teaching fixture and update velocities before positions. Reducing the step is a useful diagnostic when raising stiffness causes instability. The pinned sample endpoint acts as an immovable anchor.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 @(1.2390,0.9961) 0
+10 @(1.4524,0.7689) 0
+20 @(1.2325,0.3176) 0
+30 @(0.7659,-0.2119) 0
+40 @(0.2108,-0.6206) 0</code></pre>
+<p>Set the initial stretch or impulse to zero, then compare runs with different damping. Under gravity, equilibrium can still be below the rest-length position.</p>
 <p>Change the starting impulse and compare the endpoint trace. For a stiffer spring, reduce the integration step before increasing the spring gain.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>[@(0,1), @(1.2,1)] @=&gt; vec2 points[];
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/spring_physics/">Glenn Fiedler — Spring physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">[@(0,1), @(1.2,1)] @=&gt; vec2 points[];
 vec2 velocity[2];
 vec2 force[2];
 [0] @=&gt; int from[];

@@ -4,25 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Billboards</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Billboards</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A billboard stands in world space while presenting a useful face to the camera. It allows effects such as signs or particles to use a flat generated quad.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Billboards/example.ck:build/billboards.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Build orthogonal right, up, and forward camera vectors. Place each billboard center in that coordinate system.</li>
-<li>Offset each center by signed right and up vectors to construct its four world-space corners.</li>
-<li>Project each corner with camera-space dot products and perspective division. Compare how distant quads keep their orientation while shrinking.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Construct corners from a center and the camera&#x27;s right and up directions. Scale those offsets by the desired billboard width and height before projection.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Build orthogonal right, up, and forward camera vectors. Place each billboard center in that coordinate system.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+pi/6 =&gt; float angle;
+@(Math.cos(angle),0,-Math.sin(angle)) =&gt; vec3 right;
+@(0,1,0) =&gt; vec3 up;
+@(Math.sin(angle),0,Math.cos(angle)) =&gt; vec3 forward;
+[9.0,15.0,20.0] @=&gt; float distances[];</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Offset each center by signed right and up vectors to construct its four world-space corners.</p>
+<figure><figcaption>Source lines 14–26</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i&lt;distances.size(); i++) {
+    distances[i]*forward+lanes[i]*right =&gt; vec3 center;
+    int x[4];
+    int y[4];
+    for (0 =&gt; int k; k&lt;4; k++) {
+        center+1.6*edgeXs[k]*right+1.6*edgeYs[k]*up =&gt; vec3 worldAngle;
+        worldAngle.dot(forward) =&gt; float z;
+        (32+38*worldAngle.dot(right)/z)$int =&gt; x[k];
+        (24-38*worldAngle.dot(up)/z)$int =&gt; y[k];
+    }
+    canvas.fillRect(x[0],y[0],x[1]-x[0]+1,y[3]-y[0]+1,@(0.24,0.64,0.45));
+    canvas.drawLine(x[0],y[0],x[2],y[2],@(0.72,0.95,0.4));
+}</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Project each corner with camera-space dot products and perspective division. Compare how distant quads keep their orientation while shrinking.</p>
+<figure><figcaption>Source lines 22–27</figcaption><pre><code class="language-chuck">        (24-38*worldAngle.dot(up)/z)$int =&gt; y[k];
+    }
+    canvas.fillRect(x[0],y[0],x[1]-x[0]+1,y[3]-y[0]+1,@(0.24,0.64,0.45));
+    canvas.drawLine(x[0],y[0],x[2],y[2],@(0.72,0.95,0.4));
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>A fully camera-facing quad follows camera pitch. A cylindrical billboard can keep its up direction fixed to preserve the appearance of an upright object.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 345092</code></pre>
+<p>Rotate the viewing basis and compare the projected corners. Their center should stay attached to the original world position.</p>
 <p>Change the depth of one quad and compare its apparent size. Changing camera yaw in this scene rotates the camera-relative placement as well.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Build the four corners of the quad from the camera&#x27;s right and up vectors. Project the vertices in the same coordinate system.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Build the four corners of the quad from the camera&#x27;s right and up vectors. Project the vertices in the same coordinate system.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

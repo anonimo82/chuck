@@ -4,23 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detect if I stomp below an object</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Detect if I stomp below an object</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Detect if I stomp below an object/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store the head’s earlier and later heights and the block’s underside height.</li>
-<li>Check whether the head traverses the underside while rising. Require horizontal overlap at the tested position.</li>
-<li>Treat strict overlap as a hit. For moving characters, interpolate horizontal bounds at the crossing for finer collision timing.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Hitting an object from below occurs when an upward-moving head crosses the lower face. It is paired with top-face landing but uses a different boundary and response.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Detect if I stomp below an object/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Track the previous and proposed head position, check crossing in the upward direction, and require horizontal contact. Resolve the head strike before allowing continued upward motion.</p>
+<h3>Set up the input and state</h3>
+<p>Store the head’s earlier and later heights and the block’s underside height.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">1.5 =&gt; float headBefore;
+4.0 =&gt; float headAfter;
+3.0 =&gt; float bottom;
+2.0 =&gt; float left;
+2.6 =&gt; float right;
+&lt;&lt;&lt; &quot;block hit&quot;, headBefore &lt;= bottom &amp;&amp; headAfter &gt;= bottom &amp;&amp; right &gt; 2.5 &amp;&amp; left &lt; 4 &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Check whether the head traverses the underside while rising. Require horizontal overlap at the tested position.</p>
+<figure><figcaption>Source lines 4–8</figcaption><pre><code class="language-chuck">4.0 =&gt; float headAfter;
+3.0 =&gt; float bottom;
+2.0 =&gt; float left;
+2.6 =&gt; float right;
+&lt;&lt;&lt; &quot;block hit&quot;, headBefore &lt;= bottom &amp;&amp; headAfter &gt;= bottom &amp;&amp; right &gt; 2.5 &amp;&amp; left &lt; 4 &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Treat strict overlap as a hit. For moving characters, interpolate horizontal bounds at the crossing for finer collision timing.</p>
+<h2>Design choices and limitations</h2>
+<p>Distinguish the obstacle response from the event it causes. A block can stop vertical motion and separately issue a once-only reward or hit animation.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">block hit 1</code></pre>
+<p>Move the avatar sideways outside the block while keeping the same jump arc. The upward strike should no longer trigger.</p>
 <p>Move the character’s right edge to exactly the block’s left edge and observe that touching alone does not count.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Check whether the head crosses the lower edge while rising and whether the horizontal intervals overlap.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Check whether the head crosses the lower edge while rising and whether the horizontal intervals overlap.
 
 1.5 =&gt; float headBefore;
 4.0 =&gt; float headAfter;

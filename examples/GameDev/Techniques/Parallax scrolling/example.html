@@ -4,23 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Parallax scrolling</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Parallax scrolling</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Parallax scrolling/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Use three procedural repeating strips with independent periods. Store their scroll fractions from far to near.</li>
-<li>Multiply world camera motion by the layer fraction and wrap the result into the strip width.</li>
-<li>Draw a strip at the negative wrapped offset and repeat at the next origin. The printed origins demonstrate seamless wrap points.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Parallax suggests depth by moving screen layers at different fractions of camera motion. Repeating patterns extend past the visible width.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Parallax scrolling/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Compute each layer&#x27;s offset from the world camera coordinate and reduce it to a repeat period. Draw neighboring copies whose boundaries meet at the seam.</p>
+<h3>Set up the input and state</h3>
+<p>Use three procedural repeating strips with independent periods. Store their scroll fractions from far to near.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">[0.15,0.45,1.0] @=&gt; float ratio[];
+[13,9,7] @=&gt; int repeatWidth[];
+for (int cameraX; cameraX &lt;= 24; 4 +=&gt; cameraX) {
+    &lt;&lt;&lt; &quot;Camera:&quot;, cameraX &gt;&gt;&gt;;
+    for (int i; i &lt; ratio.size(); i++) {
+        Math.floor(cameraX * ratio[i]) $ int =&gt; int pixels;
+        ((pixels % repeatWidth[i]) + repeatWidth[i]) % repeatWidth[i] =&gt; int offset;
+        &lt;&lt;&lt; &quot;Layer&quot;, i, &quot;draw origins&quot;, -offset, repeatWidth[i]-offset &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Multiply world camera motion by the layer fraction and wrap the result into the strip width.</p>
+<figure><figcaption>Source lines 9–10</figcaption><pre><code class="language-chuck">    }
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Draw a strip at the negative wrapped offset and repeat at the next origin. The printed origins demonstrate seamless wrap points.</p>
+<figure><figcaption>Source lines 4–10</figcaption><pre><code class="language-chuck">    &lt;&lt;&lt; &quot;Camera:&quot;, cameraX &gt;&gt;&gt;;
+    for (int i; i &lt; ratio.size(); i++) {
+        Math.floor(cameraX * ratio[i]) $ int =&gt; int pixels;
+        ((pixels % repeatWidth[i]) + repeatWidth[i]) % repeatWidth[i] =&gt; int offset;
+        &lt;&lt;&lt; &quot;Layer&quot;, i, &quot;draw origins&quot;, -offset, repeatWidth[i]-offset &gt;&gt;&gt;;
+    }
+}</code></pre></figure>
+<h2>Check the wrap at a repeat boundary</h2>
+<p>At camera X = 12, the nearest layer moves twelve pixels before wrapping. Its seven-pixel period yields offset five, so the two printed tile origins are −5 and 2. Those origins remain seven pixels apart. That separation lets a drawing loop fill the view by appending copies without introducing a seam.</p>
+<h2>Design choices and limitations</h2>
+<p>Use a positive wrapped offset for negative coordinates to keep copies aligned in both movement directions. Keep gameplay collision tied to the world layer.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Camera: 0
+Layer 0 draw origins 0 13
+Layer 1 draw origins 0 9
+Layer 2 draw origins 0 7
+Camera: 4
+...
+Layer 0 draw origins -3 10
+Layer 1 draw origins -1 8
+Layer 2 draw origins -3 4</code></pre>
+<p>Set all layer ratios equal and compare the resulting movement. Cross an exact repeat boundary to check for a visible jump.</p>
 <p>Set all fractions to one and compare the apparent depth cues.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>[0.15,0.45,1.0] @=&gt; float ratio[];
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">[0.15,0.45,1.0] @=&gt; float ratio[];
 [13,9,7] @=&gt; int repeatWidth[];
 for (int cameraX; cameraX &lt;= 24; 4 +=&gt; cameraX) {
     &lt;&lt;&lt; &quot;Camera:&quot;, cameraX &gt;&gt;&gt;;

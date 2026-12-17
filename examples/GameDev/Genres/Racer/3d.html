@@ -4,23 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Racer (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Racer (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Racer/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Place three procedural checkpoint gates at increasing depth with different lateral centers. Advance the car along positive Z and steer towards the next gate.</li>
-<li>Test a forward crossing of the gate plane and require the car to be inside its width. Advance the checkpoint index only on success.</li>
-<li>Subtract camera X and Z from the next gate and divide lateral offset by positive depth. This gives a first-person projection and apparent scale.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Represent progress through a course as an ordered set of checkpoints. The two examples differ in how the driver perceives the course and how a marker is accepted.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Racer/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>A top-view course can operate on planar positions. A first-person presentation converts a world displacement to view-space depth before projection. Distant gate widths shrink as depth increases.</p>
+<h3>Build the starting state</h3>
+<p>Place three procedural checkpoint gates at increasing depth with different lateral centers. Advance the car along positive Z and steer towards the next gate.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[12.,24.,40.] @=&gt; float gateDepth[];
+[-1.,2.,0.] @=&gt; float gateCenter[];
+@(0.,0.8,0.) =&gt; vec3 car;
+0 =&gt; int nextGate;
+for (int tick; tick &lt; 50 &amp;&amp; nextGate &lt; gateDepth.size(); tick++) {
+    car.z =&gt; float previousDepth;
+    if (car.x &lt; gateCenter[nextGate]) 0.25 +=&gt; car.x;
+    if (car.x &gt; gateCenter[nextGate]) 0.25 -=&gt; car.x;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Test a forward crossing of the gate plane and require the car to be inside its width. Advance the checkpoint index only on success.</p>
+<figure><figcaption>Source lines 11–23</figcaption><pre><code class="language-chuck">    if (previousDepth &lt; gateDepth[nextGate] &amp;&amp; car.z &gt;= gateDepth[nextGate]) {
+        if (Math.fabs(car.x - gateCenter[nextGate]) &lt;= 1.5) {
+            &lt;&lt;&lt; &quot;Checkpoint&quot;, nextGate + 1, &quot;tick&quot;, tick &gt;&gt;&gt;;
+            nextGate++;
+        } else &lt;&lt;&lt; &quot;Missed checkpoint&quot; &gt;&gt;&gt;;
+    }
+    if (nextGate &lt; gateDepth.size() &amp;&amp; tick % 5 == 0) {
+        gateDepth[nextGate] - car.z =&gt; float depth;
+        if (depth &gt; 0) &lt;&lt;&lt; &quot;View-space gate x:&quot;, (gateCenter[nextGate]-car.x)/depth, &quot;scale:&quot;, 1.0/depth &gt;&gt;&gt;;
+    }
+    20::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Finished:&quot;, nextGate == gateDepth.size() &gt;&gt;&gt;;</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Subtract camera X and Z from the next gate and divide lateral offset by positive depth. This gives a first-person projection and apparent scale.</p>
+<figure><figcaption>Source lines 19–23</figcaption><pre><code class="language-chuck">        if (depth &gt; 0) &lt;&lt;&lt; &quot;View-space gate x:&quot;, (gateCenter[nextGate]-car.x)/depth, &quot;scale:&quot;, 1.0/depth &gt;&gt;&gt;;
+    }
+    20::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Finished:&quot;, nextGate == gateDepth.size() &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Keep presentation separate from lap logic. Accept a gate only in sequence, and test the crossing direction and lateral bounds when the checkpoint is a gate plane. A renderer can hide a marker without removing the checkpoint.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">View-space gate x: -0.068182 scale: 0.090909
+View-space gate x: 0.000000 scale: 0.166667
+View-space gate x: 0.000000 scale: 1.000000
+Checkpoint 1 tick 11
+View-space gate x: 0.250000 scale: 0.125000
+...
+View-space gate x: 0.000000 scale: 0.250000
+Checkpoint 3 tick 39
+Finished: 1</code></pre>
+<p>Move a gate sideways and change the steering rule. Inspect the tick when progress should advance, then check whether the projected gate agrees with the car&#x27;s actual track position.</p>
 <p>Reduce steering speed to zero and move the middle gate farther sideways. Compare the missed gate with the top-view race.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Checkpoints are gates spanning X at successive Z distances.
+<h2>Further reading</h2>
+<p><a href="https://electronstudio.github.io/godot_racing/tutorial">Electron Studio — Godot Racing Game Tutorial</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Checkpoints are gates spanning X at successive Z distances.
 [12.,24.,40.] @=&gt; float gateDepth[];
 [-1.,2.,0.] @=&gt; float gateCenter[];
 @(0.,0.8,0.) =&gt; vec3 car;

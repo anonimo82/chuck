@@ -4,23 +4,77 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Platform (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Platform (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Platform/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Track horizontal position, height, vertical velocity, and grounded state. Accept a jump only when grounded, then apply gravity each tick.</li>
-<li>Treat the floor as present outside the gap. Test whether the character crossed the floor height this tick before snapping back to ground.</li>
-<li>Allow horizontal movement during the jump and end when the player drops below the level or reaches the goal coordinate.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A platform jump is governed by vertical motion and horizontal overlap. The important event is a downward crossing of a surface that can support the actor.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Platform/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Keep the previous elevation before integrating gravity. Compare old and proposed elevations to decide whether the trajectory crossed the platform top. Snap the actor to that surface once contact is accepted.</p>
+<h3>Build the starting state</h3>
+<p>Track horizontal position, height, vertical velocity, and grounded state. Accept a jump only when grounded, then apply gravity each tick.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;ddjdddddddd&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+0 =&gt; int x;
+0.0 =&gt; float y;
+0.0 =&gt; float vy;
+1 =&gt; int ground;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i) == 106 &amp;&amp; ground) {</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Treat the floor as present outside the gap. Test whether the character crossed the floor height this tick before snapping back to ground.</p>
+<figure><figcaption>Source lines 14–23</figcaption><pre><code class="language-chuck">    if (moves.charAt(i) == 100 || !ground) x++;
+    0.6 -=&gt; vy;
+    vy +=&gt; y;
+    if ((x &lt; 3 || x &gt; 5) &amp;&amp; y &lt;= 0 &amp;&amp; y-vy &gt;= 0) {
+        0 =&gt; y =&gt; vy;
+        1 =&gt; ground;
+    } else 0 =&gt; ground;
+    &lt;&lt;&lt; &quot;x and elevation&quot;,x,y &gt;&gt;&gt;;
+    if (y &lt; -3 || x &gt;= 9) break;
+}</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Allow horizontal movement during the jump and end when the player drops below the level or reaches the goal coordinate.</p>
+<figure><figcaption>Source lines 17–23</figcaption><pre><code class="language-chuck">    if ((x &lt; 3 || x &gt; 5) &amp;&amp; y &lt;= 0 &amp;&amp; y-vy &gt;= 0) {
+        0 =&gt; y =&gt; vy;
+        1 =&gt; ground;
+    } else 0 =&gt; ground;
+    &lt;&lt;&lt; &quot;x and elevation&quot;,x,y &gt;&gt;&gt;;
+    if (y &lt; -3 || x &gt;= 9) break;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>The side-view footprint is an interval. A three-dimensional platform uses two horizontal coordinates, and a fast actor may need the position at the exact crossing time rather than its end-of-step footprint.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">x and elevation 1 0.000000
+x and elevation 2 0.000000
+x and elevation 3 1.600000
+x and elevation 4 2.600000
+x and elevation 5 3.000000
+x and elevation 6 2.800000
+x and elevation 7 2.000000
+x and elevation 8 0.600000
+x and elevation 9 0.000000</code></pre>
+<p>Keep the same jump arc and move the avatar sideways. A geometric miss must remain a miss even though the actor reaches the correct height.</p>
 <p>Replace the default jump command with d, for example :ddddddddddd. Compare the fall with the trajectory of the default run.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Apply gravity each tick and snap the character to the landing height on contact. Use d to advance and j to jump across the gap.
+<h2>Further reading</h2>
+<p><a href="https://gamedev.net/tutorials/programming/general-and-gameplay-programming/the-guide-to-implementing-2d-platformers-r2936">GameDev.net — The guide to implementing 2D platformers</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Apply gravity each tick and snap the character to the landing height on contact. Use d to advance and j to jump across the gap.
 
 &quot;ddjdddddddd&quot; =&gt; string moves;
 if (me.args()) me.arg(0) =&gt; moves;

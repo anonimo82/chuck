@@ -4,23 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Double buffer</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Double buffer</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Double buffer/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Allocate two equal raster buffers. The first is presented while the simulation draws into the second.</li>
-<li>Clear and draw every pixel of the back buffer before publishing a frame.</li>
-<li>Exchange references to present the completed frame and reuse the previous buffer. The trace renders a moving pixel as digits.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A double buffer prevents the presenter from seeing a frame mid-draw. At any point one buffer is ready for reading and the other is available for writing.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Double buffer/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Allocate both buffers with the same dimensions, clear and fill the back buffer, then swap references once the frame is complete.</p>
+<h3>Set up the input and state</h3>
+<p>Allocate two equal raster buffers. The first is presented while the simulation draws into the second.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">int surfaceA[8];
+int surfaceB[8];
+surfaceA @=&gt; int front[];
+surfaceB @=&gt; int back[];
+for (int frame; frame &lt; 5; frame++) {
+    for (int x; x &lt; back.size(); x++) 0 =&gt; back[x];
+    1 =&gt; back[frame];
+    front @=&gt; int previous[];</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Clear and draw every pixel of the back buffer before publishing a frame.</p>
+<figure><figcaption>Source lines 11–14</figcaption><pre><code class="language-chuck">    for (auto pixel : front) chout &lt;= pixel;
+    chout &lt;= IO.newline();
+    16::ms =&gt; now;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Exchange references to present the completed frame and reuse the previous buffer. The trace renders a moving pixel as digits.</p>
+<figure><figcaption>Source lines 8–14</figcaption><pre><code class="language-chuck">    front @=&gt; int previous[];
+    back @=&gt; front;
+    previous @=&gt; back;
+    for (auto pixel : front) chout &lt;= pixel;
+    chout &lt;= IO.newline();
+    16::ms =&gt; now;
+}</code></pre></figure>
+<h2>Watch the two buffers exchange ownership</h2>
+<p>On the first tick the back buffer contains a one at index zero. After publishing it, the old front can accept the next draw. By tick two the same physical back buffer used on tick zero has returned. Clearing it first keeps the old first pixel from appearing alongside the new one at index two.</p>
+<h2>Design choices and limitations</h2>
+<p>A real graphics API may use a swap chain and synchronization instead of a direct pointer exchange. Ownership still matters when a reader could access a buffer the writer is about to reuse.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">10000000
+01000000
+00100000
+00010000
+00001000</code></pre>
+<p>Omit the clear operation during an exercise and watch old pixels reappear two frames later, when the same storage is used again.</p>
 <p>Remove the clearing loop. The resurfacing pixels show why a reused back buffer needs initialization.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>int surfaceA[8];
+<h2>Further reading</h2>
+<p><a href="https://gameprogrammingpatterns.com/double-buffer.html">Game Programming Patterns — Double Buffer</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">int surfaceA[8];
 int surfaceB[8];
 surfaceA @=&gt; int front[];
 surfaceB @=&gt; int back[];

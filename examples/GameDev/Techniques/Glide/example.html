@@ -4,23 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glide</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Glide</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Glide/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Give both surfaces the same initial speed.</li>
-<li>Use the current speed to advance position each tick, then multiply speed by the surface’s retention factor.</li>
-<li>Compare total travel after the same number of updates. A factor closer to one preserves momentum for longer.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Ice movement reduces how quickly velocity changes. The avatar continues sliding even after movement input stops.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Glide/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Update horizontal velocity from input, then apply a lower deceleration or damping on ice than on normal ground. Integrate the resulting velocity into position.</p>
+<h3>Set up the input and state</h3>
+<p>Give both surfaces the same initial speed.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[0.45,0.94] @=&gt; float retention[];
+for (0 =&gt; int terrain; terrain &lt; retention.size(); terrain++) {
+    4.0 =&gt; float v;
+    0.0 =&gt; float x;
+    for (0 =&gt; int i; i &lt; 12; i++) {
+        v * 0.1 +=&gt; x;
+        v*retention[terrain] =&gt; v;
+    }</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Use the current speed to advance position each tick, then multiply speed by the surface’s retention factor.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">    &lt;&lt;&lt; &quot;surface and distance&quot;,terrain,x &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Compare total travel after the same number of updates. A factor closer to one preserves momentum for longer.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">    for (0 =&gt; int i; i &lt; 12; i++) {
+        v * 0.1 +=&gt; x;
+        v*retention[terrain] =&gt; v;
+    }
+    &lt;&lt;&lt; &quot;surface and distance&quot;,terrain,x &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>A frame-rate-independent decay should use a consistent timestep or an exponential coefficient derived from elapsed time. Collision can still interrupt a glide immediately.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">surface and distance 0 0.727223
+surface and distance 1 3.493865</code></pre>
+<p>Start on ice and change to ordinary ground halfway through the sample. The velocity should decay more rapidly after the transition.</p>
 <p>Give both surfaces the same retention and confirm their travel distances match.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Apply the same initial push on both surfaces. After release, multiply the speed by the surface&#x27;s retention factor.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Apply the same initial push on both surfaces. After release, multiply the speed by the surface&#x27;s retention factor.
 
 [0.45,0.94] @=&gt; float retention[];
 for (0 =&gt; int terrain; terrain &lt; retention.size(); terrain++) {

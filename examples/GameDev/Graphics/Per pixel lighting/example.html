@@ -4,25 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Per pixel lighting</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Per pixel lighting</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">Shade a sphere without a model file by reconstructing its surface at each image sample. This makes the relationship between the normal and brightness visible in a single frame.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Per pixel lighting/example.ck:build/per-pixel-lighting.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Map each image pixel onto the projected unit sphere and reject pixels outside its silhouette.</li>
-<li>Reconstruct the normal&#x27;s forward component from the sphere equation. Take the dot product with the light direction and clamp negative values to zero.</li>
-<li>Mix in a small ambient term and multiply the material color by the resulting intensity.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Map pixel coordinates to the sphere&#x27;s unit disk. The front-facing height is the square root of one minus the squared planar distance. The resulting three components form the outward unit normal.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Allocate the procedural 64 by 48 canvas. The light arrives from above and left because both screen-space components are negative.</p>
+<figure><figcaption>Source lines 3–6</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+@(-0.4,-0.5,0.75) =&gt; vec3 light;</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Translate each pixel relative to center (32, 24) and divide by the radius of 18 pixels. Reject coordinates outside the unit disk, then solve the sphere equation for its positive depth.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    (x-32)/18.0 =&gt; float u;
+    (y-24)/18.0 =&gt; float v;
+    1-u*u-v*v =&gt; float z2;
+    if (z2&gt;=0) {
+        @(u,v,Math.sqrt(z2)) =&gt; vec3 normal;</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Take the dot product and clamp the diffuse contribution. Multiply the resulting brightness by the generated material color before writing the pixel.</p>
+<figure><figcaption>Source lines 13–17</figcaption><pre><code class="language-chuck">        0.1+0.9*Math.max(0,normal.dot(light)) =&gt; float d;
+        canvas.setPixel(x,y,d*@(0.42,0.83,1));
+    }
+}
+canvas.present(me);</code></pre></figure>
+<h2>Compare three samples on the same scanline</h2>
+<p>The pixel at (32, 24) has normal (0, 0, 1). The dot product there is 0.75, which makes the brightness factor 0.775. At (14, 24) the normal is (−1, 0, 0), so the brightness is 0.46. At (50, 24) the normal points right, the dot product is negative, and the factor falls to the ambient value 0.1. Try normalizing the light vector and compare the checksum of the new PPM.</p>
+<h2>Design choices and limitations</h2>
+<p>The diffuse term is the clamped dot product with the light vector. Ambient brightness keeps the unlit side legible. The sample uses a nearly unit light vector, so normalizing it explicitly is appropriate when translating the formula to a lighting pipeline.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 808110</code></pre>
+<p>Move the light to the opposite side and verify that the bright patch moves while the silhouette stays in the same pixels. A flat bright disk suggests the normal was held constant across samples.</p>
 <p>Reverse the horizontal component of the light vector and compare the side of the sphere that becomes brighter.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Reconstruct the sphere normal at every pixel. Its dot product with the light direction gives the diffuse lighting.
+<h2>Further reading</h2>
+<p><a href="https://learnopengl.com/Lighting/Basic-lighting">LearnOpenGL — Basic lighting per fragment</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Reconstruct the sphere normal at every pixel. Its dot product with the light direction gives the diffuse lighting.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

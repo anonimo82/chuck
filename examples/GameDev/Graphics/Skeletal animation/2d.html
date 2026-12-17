@@ -4,25 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skeletal animation (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Skeletal animation (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">Skeletal animation computes each joint pose relative to its parent. A child location changes whenever an ancestor moves, even when the child keeps the same local animation.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Skeletal animation/2d.ck:build/skeletal-animation.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Represent each sample as a local shoulder angle and a child angle relative to the shoulder.</li>
-<li>Start the child at the shoulder link&#x27;s endpoint. Add the parent&#x27;s angle to obtain the child&#x27;s orientation in world space.</li>
-<li>Draw several pose samples side by side so the parent and child motion can be compared.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Build a minimal chain with fixed offsets and animated joint rotations. Convert to world positions from the root outward. A translation specified in a parent&#x27;s local axes must rotate with that parent.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Represent each sample as a local shoulder angle and a child angle relative to the shoulder.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+for (0 =&gt; int i; i&lt;5; i++) {
+    1.0+i*0.4 =&gt; float root;
+    root-1.0+i*0.25 =&gt; float child;
+    12+10*i =&gt; int x;
+    x+11*Math.cos(root) =&gt; float sx;</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Start the child at the shoulder link&#x27;s endpoint. Add the parent&#x27;s angle to obtain the child&#x27;s orientation in world space.</p>
+<figure><figcaption>Source lines 11–15</figcaption><pre><code class="language-chuck">    14+11*Math.sin(root) =&gt; float sy;
+    canvas.drawLine(x,14,sx$int,sy$int,@(0.4,0.8,1));
+    canvas.drawLine(sx$int,sy$int,(sx+9*Math.cos(child))$int,(sy+9*Math.sin(child))$int,@(0.85,0.45,1));
+}
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Draw several pose samples side by side so the parent and child motion can be compared.</p>
+<figure><figcaption>Source lines 10–15</figcaption><pre><code class="language-chuck">    x+11*Math.cos(root) =&gt; float sx;
+    14+11*Math.sin(root) =&gt; float sy;
+    canvas.drawLine(x,14,sx$int,sy$int,@(0.4,0.8,1));
+    canvas.drawLine(sx$int,sy$int,(sx+9*Math.cos(child))$int,(sy+9*Math.sin(child))$int,@(0.85,0.45,1));
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>A planar rig uses one angle per joint. A 3D rig composes rotations about different axes, and composition order matters. Keep those local transforms available for animation reuse.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 140333</code></pre>
+<p>Disable a child rotation and animate the parent. The child should still follow the parent while maintaining its bone length.</p>
 <p>Change only the relative child angle. Verify that the shoulder segment stays in place for each sample.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Evaluate the local pose and apply the parent&#x27;s rotation to obtain the child&#x27;s world-space pose.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Evaluate the local pose and apply the parent&#x27;s rotation to obtain the child&#x27;s world-space pose.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

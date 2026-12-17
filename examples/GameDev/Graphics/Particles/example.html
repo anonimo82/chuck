@@ -4,25 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Particles</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Particles</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A particle effect uses many short-lived independent elements. The important simulation state is each particle&#x27;s position, velocity and lifetime.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Particles/example.ck:build/particles.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Give each particle an angle, lifetime, and sample age. Reject particles whose sample age reaches their lifetime.</li>
-<li>Calculate X and Y motion from the emission direction. Add an acceleration term to bend the vertical path.</li>
-<li>Fade intensity based on the fraction of lifetime elapsed and draw only active particles.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Generate initial positions and velocities procedurally. Advance age with the same step as motion and omit expired particles from rendering.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Give each particle an angle, lifetime, and sample age. Reject particles whose sample age reaches their lifetime.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+for (0 =&gt; int i; i&lt;36; i++) {
+    2*pi*i/36 =&gt; float a;
+    4+i%6 =&gt; int health;
+    (i%10)+1 =&gt; int step;
+    if (step&lt;health) {</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Calculate X and Y motion from the emission direction. Add an acceleration term to bend the vertical path.</p>
+<figure><figcaption>Source lines 11–17</figcaption><pre><code class="language-chuck">        (32+2*step*Math.cos(a))$int =&gt; int x;
+        (24+2*step*Math.sin(a)+0.08*step*step)$int =&gt; int y;
+        (1-step/(health$float))*@(0.8,0.9,1) =&gt; vec3 c;
+        canvas.fillCircle(x,y,1,c);
+    }
+}
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Fade intensity based on the fraction of lifetime elapsed and draw only active particles.</p>
+<figure><figcaption>Source lines 12–17</figcaption><pre><code class="language-chuck">        (24+2*step*Math.sin(a)+0.08*step*step)$int =&gt; int y;
+        (1-step/(health$float))*@(0.8,0.9,1) =&gt; vec3 c;
+        canvas.fillCircle(x,y,1,c);
+    }
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Presentation can derive color and size from normalized age. Restarting a particle should reset all of its state so pooled objects do not inherit attributes from their prior use.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 329525</code></pre>
+<p>Reduce particle lifetime without changing velocity. Geometry should disappear sooner while the initial trajectory remains the same.</p>
 <p>Increase lifetimes and inspect which additional particles appear. Increase downward acceleration to exaggerate the curve.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Update particle position, velocity, and lifetime at the simulation step. Draw only the particles that are still active.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Update particle position, velocity, and lifetime at the simulation step. Draw only the particles that are still active.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

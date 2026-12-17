@@ -4,23 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Z index for tiles</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Z index for tiles</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Z index for tiles/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store tile names and explicit Z layers independently of the atlas source area.</li>
-<li>Draw the lowest pending layer first. A strict comparison preserves entry order when two layers have the same Z.</li>
-<li>Use the final order to composite color and alpha. This is a painter&#x27;s ordering rule for overlapping sprites.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A painter&#x27;s-order tile renderer establishes which overlapping tile covers which other tile. An explicit layer value lets the level author control that relationship.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Z index for tiles/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Order tiles from lower to higher layers and draw each in that order. Resolve equal layer values deterministically so ties do not flicker.</p>
+<h3>Set up the input and state</h3>
+<p>Store tile names and explicit Z layers independently of the atlas source area.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[&quot;ground&quot;,&quot;bridge&quot;,&quot;actor&quot;,&quot;canopy&quot;] @=&gt; string tile[];
+[0,5,4,8] @=&gt; int depth[];
+int drawn[tile.size()];
+for (int pass; pass &lt; tile.size(); pass++) {
+    -1 =&gt; int candidate;
+    for (int i; i &lt; tile.size(); i++)
+        if (!drawn[i] &amp;&amp; (candidate &lt; 0 || depth[i] &lt; depth[candidate])) i =&gt; candidate;
+    1 =&gt; drawn[candidate];</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Draw the lowest pending layer first. A strict comparison preserves entry order when two layers have the same Z.</p>
+<figure><figcaption>Source lines 10–11</figcaption><pre><code class="language-chuck">    &lt;&lt;&lt; &quot;Draw&quot;, depth[candidate], tile[candidate] &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Use the final order to composite color and alpha. This is a painter&#x27;s ordering rule for overlapping sprites.</p>
+<figure><figcaption>Source lines 6–11</figcaption><pre><code class="language-chuck">    -1 =&gt; int candidate;
+    for (int i; i &lt; tile.size(); i++)
+        if (!drawn[i] &amp;&amp; (candidate &lt; 0 || depth[i] &lt; depth[candidate])) i =&gt; candidate;
+    1 =&gt; drawn[candidate];
+    &lt;&lt;&lt; &quot;Draw&quot;, depth[candidate], tile[candidate] &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Layer order cannot represent every possible intersection of arbitrary 3D surfaces. A grid-based 2D scene can exploit the known priority rules rather than comparing per-pixel depths.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Draw 0 ground
+Draw 4 actor
+Draw 5 bridge
+Draw 8 canopy</code></pre>
+<p>Change one tile&#x27;s layer and compare the draw trace. Assign equal layers to two tiles and verify that their order is stable.</p>
 <p>Raise the actor&#x27;s layer above the bridge and inspect the new draw order.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Draw tiles in increasing layer order using an explicit array order.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Draw tiles in increasing layer order using an explicit array order.
 [&quot;ground&quot;,&quot;bridge&quot;,&quot;actor&quot;,&quot;canopy&quot;] @=&gt; string tile[];
 [0,5,4,8] @=&gt; int depth[];
 int drawn[tile.size()];

@@ -4,23 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Game loop + Pause (fixed framerate)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Game loop + Pause (fixed framerate)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Game loop + Pause (fixed framerate)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Accumulate the elapsed frame time in milliseconds while unpaused.</li>
-<li>Consume the accumulator in fixed chunks and run exactly one simulation update per chunk. Keep any fractional leftover for the next frame.</li>
-<li>While paused, still advance ChucK time and draw or print frames, but skip adding that elapsed time to the simulation accumulator.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Rendering and simulation can run at different rates. A fixed-step loop converts variable frame durations into whole simulation updates and carries leftover time forward.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Game loop + Pause (fixed framerate)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Accumulate active frame time. While it covers the fixed interval, consume one interval and advance one simulation tick. The remainder is available for the next frame and can provide an interpolation fraction.</p>
+<h3>Set up the input and state</h3>
+<p>Accumulate the elapsed frame time in milliseconds while unpaused.</p>
+<figure><figcaption>Source lines 3–6</figcaption><pre><code class="language-chuck">[16,24,16,16,33,16] @=&gt; int frame[];
+[0,0,1,1,0,0] @=&gt; int paused[];
+0 =&gt; int accumulated;
+0 =&gt; int steps;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Consume the accumulator in fixed chunks and run exactly one simulation update per chunk. Keep any fractional leftover for the next frame.</p>
+<figure><figcaption>Source lines 7–14</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i &lt; frame.size(); i++) {
+    frame[i]::ms =&gt; now;
+    if (!paused[i]) {
+        frame[i] +=&gt; accumulated;
+        while (accumulated &gt;= 16) {
+            16 -=&gt; accumulated;
+            steps++;
+        }</code></pre></figure>
+<h3>Verify the result</h3>
+<p>While paused, still advance ChucK time and draw or print frames, but skip adding that elapsed time to the simulation accumulator.</p>
+<figure><figcaption>Source lines 15–17</figcaption><pre><code class="language-chuck">    }
+    &lt;&lt;&lt; &quot;frame and simulation ticks&quot;,i,steps &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Account for every millisecond</h2>
+<p>Two active frames contribute 16 and 24 ms. The loop spends 32 ms on two ticks and carries 8 ms. The next two frames are paused, so they add nothing and carry still equals 8 ms. On resume, a 33 ms frame raises carry to 41 ms. Two steps consume 32 ms and leave 9 ms. If you mistakenly add paused frame intervals, the resumed tick count jumps.</p>
+<h2>Design choices and limitations</h2>
+<p>A paused frame still advances presentation time but contributes no simulation time. A production loop can cap catch-up steps after a stall and decide how to handle the excess instead of blocking the renderer.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">frame and simulation ticks 0 1
+frame and simulation ticks 1 2
+frame and simulation ticks 2 2
+frame and simulation ticks 3 2
+frame and simulation ticks 4 4
+frame and simulation ticks 5 5</code></pre>
+<p>The sample produces cumulative tick counts of 1, 2, 2, 2, 4, and 5. Verify the two paused frames add zero and the 33 ms frame advances by two.</p>
 <p>Increase one frame to 48 milliseconds and compare tick counts when it is paused versus unpaused.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Accumulate frame time and simulate at a fixed step. Discard elapsed time while paused to prevent catch-up steps after resuming.
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/fix_your_timestep/">Glenn Fiedler — Fix Your Timestep!</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Accumulate frame time and simulate at a fixed step. Discard elapsed time while paused to prevent catch-up steps after resuming.
 
 [16,24,16,16,33,16] @=&gt; int frame[];
 [0,0,1,1,0,0] @=&gt; int paused[];

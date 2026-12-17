@@ -4,23 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>“Detect” my position (first, second, etc) and if I’m getting the wrong way (in racing games, top view or first person)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>“Detect” my position (first, second, etc) and if I’m getting the wrong way (in racing games, top view or first person)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/“Detect” my position (first, second, etc) and if I’m getting the wrong way (in racing games, top view or first person)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Represent each competitor by completed laps plus fractional progress on the current lap.</li>
-<li>Count racers whose total progress is greater than the player’s. Add one to convert the count into a rank starting at first place.</li>
-<li>Compute the dot product of velocity and the local track tangent. Use a negative threshold to identify motion against track direction.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Race position comes from progress along the course. Wrong-way detection comes from motion relative to the course direction.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/“Detect” my position (first, second, etc) and if I’m getting the wrong way (in racing games, top view or first person)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Use lap count, ordered checkpoints and local progress to compare competitors. Check a movement direction against the track direction near the actor to determine whether travel is reversed.</p>
+<h3>Set up the input and state</h3>
+<p>Represent each competitor by completed laps plus fractional progress on the current lap.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[2,1,2,2] @=&gt; int laps[];
+[0.4,0.9,0.7,0.1] @=&gt; float progress[];
+0 =&gt; int driver;
+1 =&gt; int position;
+for (0 =&gt; int i; i &lt; laps.size(); i++) {
+    if (laps[i]+progress[i] &gt; laps[driver]+progress[driver]) position++;
+}
+@(-2.0,1.0,0.0) =&gt; vec3 speed;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Count racers whose total progress is greater than the player’s. Add one to convert the count into a rank starting at first place.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">@(1.0,0.0,0.0) =&gt; vec3 tangent;
+&lt;&lt;&lt; &quot;position&quot;, position, &quot;wrong way&quot;, speed.dot(tangent) &lt; -0.1 &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Compute the dot product of velocity and the local track tangent. Use a negative threshold to identify motion against track direction.</p>
+<figure><figcaption>Source lines 8–12</figcaption><pre><code class="language-chuck">    if (laps[i]+progress[i] &gt; laps[driver]+progress[driver]) position++;
+}
+@(-2.0,1.0,0.0) =&gt; vec3 speed;
+@(1.0,0.0,0.0) =&gt; vec3 tangent;
+&lt;&lt;&lt; &quot;position&quot;, position, &quot;wrong way&quot;, speed.dot(tangent) &lt; -0.1 &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Treat zero motion as a separate case. At a junction or hairpin, use the current course segment to choose the correct direction rather than the nearest geometric line.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">position 2 wrong way 1</code></pre>
+<p>Reverse one driver&#x27;s direction without changing current checkpoint order. Observe the warning independently from the displayed race rank.</p>
 <p>Reverse the velocity along the tangent and compare direction flags while keeping the race rank fixed.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Rank racers by cumulative lap progress. Use the dot product with the local track tangent to detect wrong-way travel.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Rank racers by cumulative lap progress. Use the dot product with the local track tangent to detect wrong-way travel.
 
 [2,1,2,2] @=&gt; int laps[];
 [0.4,0.9,0.7,0.1] @=&gt; float progress[];

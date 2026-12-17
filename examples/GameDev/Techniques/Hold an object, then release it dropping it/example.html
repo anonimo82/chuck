@@ -4,23 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hold an object, then release it dropping it</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Hold an object, then release it dropping it</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Hold an object, then release it dropping it/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>While carrying, derive the object’s position from a player attachment point. Do not integrate gravity during this stage.</li>
-<li>At release, leave the object at its last carried position and begin applying downward acceleration.</li>
-<li>Integrate fall speed and clamp the object against the ground. A full simulation can also clear velocity when it lands.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Carrying an object transfers authority for its position from physics to the carrier. Dropping switches it back to physical motion.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Hold an object, then release it dropping it/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>While attached, derive the object transform from the carrier and an offset. On release, initialize free motion from the attachment&#x27;s current location.</p>
+<h3>Set up the input and state</h3>
+<p>While carrying, derive the object’s position from a player attachment point. Do not integrate gravity during this stage.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">2.0 =&gt; float y;
+0.0 =&gt; float speed;
+for (0 =&gt; int i; i &lt; 8; i++) {
+    if (i &lt; 4) 2.5 + 0.1*i =&gt; y;
+    else {
+        0.98 -=&gt; speed;
+        Math.max(0, y + 0.1*speed) =&gt; y;
+    }</code></pre></figure>
+<h3>Implement the update</h3>
+<p>At release, leave the object at its last carried position and begin applying downward acceleration.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">    &lt;&lt;&lt; &quot;being carried&quot;, i &lt; 4, &quot;height&quot;, y &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Integrate fall speed and clamp the object against the ground. A full simulation can also clear velocity when it lands.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">    else {
+        0.98 -=&gt; speed;
+        Math.max(0, y + 0.1*speed) =&gt; y;
+    }
+    &lt;&lt;&lt; &quot;being carried&quot;, i &lt; 4, &quot;height&quot;, y &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Re-enable collision at a safe position to avoid placing the dropped object inside the carrier. If desired, inherit carrier velocity before adding a throw impulse.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">being carried 1 height 2.500000
+being carried 1 height 2.600000
+being carried 1 height 2.700000
+being carried 1 height 2.800000
+being carried 0 height 2.702000
+being carried 0 height 2.506000
+being carried 0 height 2.212000
+being carried 0 height 1.820000</code></pre>
+<p>Drop while the carrier is moving and compare the release location with the attachment point recorded during the previous tick.</p>
 <p>Release earlier and compare the starting height of the fall.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// While carrying the object, derive its position from the character&#x27;s attachment point. Return it to the physics simulation on release.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// While carrying the object, derive its position from the character&#x27;s attachment point. Return it to the physics simulation on release.
 
 2.0 =&gt; float y;
 0.0 =&gt; float speed;

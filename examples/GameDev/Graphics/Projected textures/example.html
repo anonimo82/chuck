@@ -4,25 +4,62 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Projected textures</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Projected textures</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">Projected textures assign surface coordinates by viewing the surface from a projector. This is the same idea behind simple light patterns and slide projection.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Projected textures/example.ck:build/projected-textures.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Estimate each surface point&#x27;s depth relative to the projector. Offset the projected coordinates to place its optical center.</li>
-<li>Divide the two coordinates by depth and shift them into the texture&#x27;s unit square.</li>
-<li>Apply the checker only within the projection bounds. Pixels outside that square retain the base surface color.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Generate a source pattern and express a receiver in projector coordinates. Apply the projection, then reject points outside the pattern footprint.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Estimate each surface point&#x27;s depth relative to the projector. Offset the projected coordinates to place its optical center.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    0.8+0.03*y =&gt; float z;
+    (x-32-0.18*y)/(22*z)+0.5 =&gt; float u;
+    (y-24)/(25*z)+0.5 =&gt; float v;
+    canvas.setPixel(x,y,@(0.12,0.12,0.17));</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Divide the two coordinates by depth and shift them into the texture&#x27;s unit square.</p>
+<figure><figcaption>Source lines 11–14</figcaption><pre><code class="language-chuck">    if (u&gt;=0 &amp;&amp; u&lt;1 &amp;&amp; v&gt;=0 &amp;&amp; v&lt;1 &amp;&amp; ((u*10)$int+(v*10)$int)%2)
+        canvas.setPixel(x,y,@(0.7,0.75,0.36));
+}
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Apply the checker only within the projection bounds. Pixels outside that square retain the base surface color.</p>
+<figure><figcaption>Source lines 9–14</figcaption><pre><code class="language-chuck">    (y-24)/(25*z)+0.5 =&gt; float v;
+    canvas.setPixel(x,y,@(0.12,0.12,0.17));
+    if (u&gt;=0 &amp;&amp; u&lt;1 &amp;&amp; v&gt;=0 &amp;&amp; v&lt;1 &amp;&amp; ((u*10)$int+(v*10)$int)%2)
+        canvas.setPixel(x,y,@(0.7,0.75,0.36));
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>A spatial renderer needs a homogeneous divide and a positive depth check. It may also need another visibility test from the projector to keep the pattern off surfaces behind an obstruction.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 449677</code></pre>
+<p>Shift the projector&#x27;s aim. The pattern should move relative to the receiver rather than translating with it.</p>
 <p>Change the depth gradient and observe how the checker stretches across the surface.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Transform each plane point into projector space. Divide by depth and sample only inside the projected rectangle.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Transform each plane point into projector space. Divide by depth and sample only inside the projected rectangle.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

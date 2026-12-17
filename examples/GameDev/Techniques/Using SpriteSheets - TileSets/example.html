@@ -4,23 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Using SpriteSheets/TileSets</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Using SpriteSheets/TileSets</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Using SpriteSheets - TileSets/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create a procedural texture atlas using three text rows. Each 3 by 3 region holds a different sprite.</li>
-<li>Read tile IDs from the map. Multiply the ID by tile width to find the start of its source rectangle.</li>
-<li>Compose the destination rows by copying texels from each rectangle. For animation, change the ID before composing the next frame.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">An atlas packs several small images into one procedural source. A tile map identifies atlas cells separately from their destination locations.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Using SpriteSheets - TileSets/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Store the source rows and compute each tile&#x27;s source column from its ID and tile width. Copy the source rectangle into successive output cells.</p>
+<h3>Set up the input and state</h3>
+<p>Create a procedural texture atlas using three text rows. Each 3 by 3 region holds a different sprite.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[&quot;010101&quot;,&quot;111010&quot;,&quot;010101&quot;] @=&gt; string atlas[];
+[0,1,1,0] @=&gt; int tileMap[];
+for (int y; y &lt; 3; y++) {
+    &quot;&quot; =&gt; string row;
+    for (auto tile : tileMap)
+        for (int x; x &lt; 3; x++)
+            atlas[y].substring(tile*3+x,1) +=&gt; row;
+    chout &lt;= row &lt;= IO.newline();</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Read tile IDs from the map. Multiply the ID by tile width to find the start of its source rectangle.</p>
+<figure><figcaption>Source lines 10–10</figcaption><pre><code class="language-chuck">}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Compose the destination rows by copying texels from each rectangle. For animation, change the ID before composing the next frame.</p>
+<figure><figcaption>Source lines 5–10</figcaption><pre><code class="language-chuck">    &quot;&quot; =&gt; string row;
+    for (auto tile : tileMap)
+        for (int x; x &lt; 3; x++)
+            atlas[y].substring(tile*3+x,1) +=&gt; row;
+    chout &lt;= row &lt;= IO.newline();
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Real sheets often include margins or padding. Include these offsets in atlas lookup so nearest-neighbor cells cannot bleed into a filtered sample.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">010101101010
+111010010111
+010101101010</code></pre>
+<p>Reverse the tile ID sequence and confirm that the composed row order changes while the atlas definition stays fixed.</p>
 <p>Change the tile order. The atlas pixels remain the same while the map arrangement changes.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Packaged two-frame strip in row-major order. Each frame is 3x3.
+<h2>Further reading</h2>
+<p><a href="https://developer.mozilla.org/en-US/docs/Games/Techniques/Tilemaps">MDN — Tilemaps</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Packaged two-frame strip in row-major order. Each frame is 3x3.
 [&quot;010101&quot;,&quot;111010&quot;,&quot;010101&quot;] @=&gt; string atlas[];
 [0,1,1,0] @=&gt; int tileMap[];
 for (int y; y &lt; 3; y++) {

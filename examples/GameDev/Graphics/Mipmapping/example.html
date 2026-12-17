@@ -4,25 +4,75 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mipmapping</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Mipmapping</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A distant texture may cover less than a pixel per source texel. Mipmaps store filtered levels that can be chosen according to the screen footprint.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Mipmapping/example.ck:build/mipmapping.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Initialize the highest-resolution texture with a fine checker. Draw a strip using the current level.</li>
-<li>Average each 2-by-2 texel block into one sample. Halve the level width and repeat until the texture has one texel.</li>
-<li>Compare strips to see how averaging removes high frequencies. A renderer usually chooses between these levels based on the projected texel size.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Construct each lower level by averaging neighboring texels. Keep the dimensions and index stride for that level together. Treat the source and next-level write indices separately.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Initialize the highest-resolution texture with a fine checker. Draw a strip using the current level.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+float level[64];
+for (0 =&gt; int i; i&lt;64; i++) (i+i/8)%2 =&gt; level[i];
+8 =&gt; int n;
+for (0 =&gt; int lod; lod&lt;4; lod++) {
+    for (0 =&gt; int y; y&lt;48; y++)</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Average each 2-by-2 texel block into one sample. Halve the level width and repeat until the texture has one texel.</p>
+<figure><figcaption>Source lines 11–23</figcaption><pre><code class="language-chuck">        for (0 =&gt; int x; x&lt;16; x++) {
+            level[(y% n)*n+(x%n)] =&gt; float v;
+            canvas.setPixel(lod*16+x,y,@(v,v,v));
+        }
+    if (n&gt;1) {
+        n/2 =&gt; int halfSize;
+        for (0 =&gt; int y; y&lt;halfSize; y++) for (0 =&gt; int x; x&lt;halfSize; x++) {
+            2*y*n+2*x =&gt; int i;
+            (level[i]+level[i+1]+level[i+n]+level[i+n+1])/4 =&gt; level[y*halfSize+x];
+        }
+        halfSize =&gt; n;
+    }
+}</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Compare strips to see how averaging removes high frequencies. A renderer usually chooses between these levels based on the projected texel size.</p>
+<figure><figcaption>Source lines 19–24</figcaption><pre><code class="language-chuck">            (level[i]+level[i+1]+level[i+n]+level[i+n+1])/4 =&gt; level[y*halfSize+x];
+        }
+        halfSize =&gt; n;
+    }
+}
+canvas.present(me);</code></pre></figure>
+<h2>A checkerboard becomes its own average</h2>
+<p>The first source level alternates between zero and one within and across rows. The first 2 × 2 footprint contains two ones and two zeroes, yielding 0.5. After that pass every texel in the 4 × 4 level is 0.5. The 2 × 2 and 1 × 1 levels retain that same value. The strips show which high-frequency detail is deliberately removed.</p>
+<h2>Design choices and limitations</h2>
+<p>A production sampler estimates level of detail from derivatives of texture coordinates. Blending adjacent levels softens visible jumps. A simple box filter is enough to demonstrate the difference from taking one texel.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 837085</code></pre>
+<p>Use an alternating high-frequency texture. Inspect the coarsest level for the average color, and check that a uniform input stays uniform.</p>
 <p>Try unequal colors for the two checker squares. Predict the last level&#x27;s color from their average.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Repeatedly downsample the texture by averaging four texels. The four strips sample progressively smaller levels.
+<h2>Further reading</h2>
+<p><a href="https://learnopengl.com/Getting-started/Textures">LearnOpenGL — Texture filtering and mipmaps</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Repeatedly downsample the texture by averaging four texels. The four strips sample progressively smaller levels.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

@@ -4,23 +4,68 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flying vehicle (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Flying vehicle (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/Flying vehicle/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate the initial position and velocity for the aircraft model.</li>
-<li>Approximate lift as proportional to squared forward speed and subtract gravity.</li>
-<li>Apply a constant step to velocity and then position. Add independent lateral acceleration along Z.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A minimal fixed-wing model links lift to forward speed. This makes loss of altitude at low speed observable without a full aerodynamics solver.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/Flying vehicle/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Approximate lift as proportional to squared speed, subtract gravity and integrate the resulting vertical acceleration. Update forward motion separately.</p>
+<p>The fixture tracks three-coordinate positions and velocities. Use the extra component to distinguish lateral or depth motion from the vertical response, and include it in any vector length used by the simulation.</p>
+<h3>Create the initial conditions</h3>
+<p>Generate the initial position and velocity for the aircraft model.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">@(0,0,0) =&gt; vec3 position;
+@(4,0,0) =&gt; vec3 velocity;
+for (int tick; tick &lt; 50; tick++) {
+    0.6 * velocity.x * velocity.x - 9.8 =&gt; float ay;
+    (1.5 - velocity.x * 0.4) =&gt; float ax;
+    @(ax,ay,(0.7 - 0.4 * velocity.z)) * 0.02 +=&gt; velocity;
+    velocity * 0.02 +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, velocity &gt;&gt;&gt;;</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Approximate lift as proportional to squared forward speed and subtract gravity.</p>
+<figure><figcaption>Source lines 9–10</figcaption><pre><code class="language-chuck">    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Apply a constant step to velocity and then position. Add independent lateral acceleration along Z.</p>
+<figure><figcaption>Source lines 4–10</figcaption><pre><code class="language-chuck">    0.6 * velocity.x * velocity.x - 9.8 =&gt; float ay;
+    (1.5 - velocity.x * 0.4) =&gt; float ax;
+    @(ax,ay,(0.7 - 0.4 * velocity.z)) * 0.02 +=&gt; velocity;
+    velocity * 0.02 +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, velocity &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Estimate the take-off threshold</h2>
+<p>At the initial forward speed of four, the lift term is 0.6 × 4² = 9.6. Gravity is 9.8, leaving vertical acceleration −0.2 before stepping. Over 20 ms, that changes the vertical velocity by −0.004, which is the first reported vertical speed. In this model, a speed slightly above 4.04 is needed to overcome gravity at that instant.</p>
+<h2>Design choices and limitations</h2>
+<p>Real lift also depends on angle of attack, air density and wing shape. Reliable stalls, banking and control surfaces require a model that tracks orientation and local airflow.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 #(0.0800,-0.0001,0.0003) #(3.9980,-0.0040,0.0140)
+10 #(0.8774,-0.0061,0.0180) #(3.9789,-0.0543,0.1480)
+20 #(1.6712,-0.0242,0.0614) #(3.9612,-0.1222,0.2716)
+30 #(2.4617,-0.0576,0.1284) #(3.9449,-0.2064,0.3857)
+40 #(3.2490,-0.1095,0.2173) #(3.9299,-0.3054,0.4910)</code></pre>
+<p>Lower the starting forward speed and determine whether initial lift balances gravity. Compare vertical velocity over the first several ticks.</p>
 <p>Reduce initial forward speed and check whether lift can initially balance gravity.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>@(0,0,0) =&gt; vec3 position;
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/integration_basics/">Glenn Fiedler — Numerical integration for game physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">@(0,0,0) =&gt; vec3 position;
 @(4,0,0) =&gt; vec3 velocity;
 for (int tick; tick &lt; 50; tick++) {
     0.6 * velocity.x * velocity.x - 9.8 =&gt; float ay;

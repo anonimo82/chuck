@@ -4,28 +4,102 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Breakout</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Breakout</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Breakout/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store bricks in a row indexed by column. Give the ball a position and a signed velocity on each axis.</li>
-<li>Reflect the horizontal velocity when the next column is outside the board. When an upward step reaches an occupied brick column, clear the brick and reflect vertically.</li>
-<li>At the bottom edge, compare the ball column with the digit for that tick. A hit within the paddle width reflects the ball upward, and a miss ends the run.</li>
-</ol>
-<h2>Try it</h2>
-<p>Pass :0000000000 and compare the number of bricks left and the ball-loss message with the default trace.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Move a ball on a grid. Reverse its motion on contact with a wall, brick, or paddle. Digits set the paddle position.
+<p class="lead">Breakout comes from three interactions involving one ball. Side walls change horizontal movement, bricks change vertical movement and occupancy, and the paddle determines whether the ball returns or the round ends.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Breakout/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>The grid uses integer ball coordinates and a signed unit step per axis. The paddle input is a digit for each tick, and a brick is an occupancy flag per column. A collision consumes one brick at most.</p>
+<h3>Build the starting state</h3>
+<p>Create three bricks on the shared row, then record the ball&#x27;s column, row and signed unit velocity. Validate each input digit before simulation so a bad paddle column cannot masquerade as a miss.</p>
+<figure><figcaption>Source lines 3–15</figcaption><pre><code class="language-chuck">int wall[7];
+1 =&gt; wall[0] =&gt; wall[2] =&gt; wall[6];
+&quot;111141111131111&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+for (int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i) &lt; 48 || moves.charAt(i) &gt; 54) {
+        &lt;&lt;&lt; &quot;Use paddle columns 0 through 6.&quot; &gt;&gt;&gt;;
+        me.exit();
+    }
+}
+3 =&gt; int x;
+1 =&gt; int y;
+1 =&gt; int dx =&gt; int dy;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Predict the next horizontal coordinate before updating the ball. At a wall reverse horizontal velocity, then update the position. A brick on the proposed upper row is cleared and reflects vertical movement.</p>
+<figure><figcaption>Source lines 16–25</figcaption><pre><code class="language-chuck">3 =&gt; int remaining;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; remaining; i++) {
+    if (x+dx &lt; 0 || x+dx &gt;= wall.size()) -dx =&gt; dx;
+    dx +=&gt; x;
+    if (y+dy == 4 &amp;&amp; wall[x]) {
+        0 =&gt; wall[x];
+        remaining--;
+        -1 =&gt; dy;
+    }
+    if (y+dy &gt; 4) -1 =&gt; dy;</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>At the bottom read the paddle center for the current tick. If the ball hits an edge of the paddle, use that edge to steer the horizontal bounce. A centered hit preserves the current horizontal direction.</p>
+<figure><figcaption>Source lines 26–37</figcaption><pre><code class="language-chuck">    dy +=&gt; y;
+    if (y == 0) {
+        moves.charAt(i) - 48 =&gt; int paddle;
+        if (Math.abs(x-paddle) &gt; 1) {
+            &lt;&lt;&lt; &quot;ball lost&quot;,remaining &gt;&gt;&gt;;
+            break;
+        }
+        if (x != paddle) {
+            if (x &gt; paddle) 1 =&gt; dx;
+            else -1 =&gt; dx;
+        }
+        1 =&gt; dy;</code></pre></figure>
+<p>Stop when the ball is lost or the last brick disappears. A short user-supplied sequence can also end a trace before the round resolves.</p>
+<h2>Predict the first bounce and the full round</h2>
+<p>The ball begins at (3, 1). It reaches (4, 2) and then (5, 3). The proposed move into (6, 4) crosses a brick, so the count drops from three to two and the stored position becomes (6, 2) after reflection. At the second paddle contact the ball is in column 2 and the paddle is in column 3, so the edge sends the ball left. The default input clears every brick. With all-zero paddle input, the first descent misses at column 4 and leaves two bricks. Using only unit diagonal moves also constrains which brick columns are reachable, so this fixture uses even columns in its brick row.</p>
+<h2>Design choices and limitations</h2>
+<p>The order of updates matters. Resolve the side wall before indexing the brick row, and resolve row crossings before committing the vertical position. At higher speeds a segment or swept body must test the earliest collision across the whole step.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">ball and bricks 4 2 3
+ball and bricks 5 3 3
+ball and bricks 6 2 2
+ball and bricks 5 1 2
+ball and bricks 4 0 2
+...
+ball and bricks 1 3 1
+ball and bricks 2 2 0
+&quot;All bricks cleared.&quot; :(string)</code></pre>
+<p>Compare the default paddle sequence with all zeros. At a brick collision the remaining count must drop by one. A missed paddle must terminate the trace.</p>
+<p>Run a losing round by passing ten zeroes to the script. It should report two bricks remaining when the ball is lost.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Breakout/example.ck:0000000000&quot;</code></pre>
+<h2>Further reading</h2>
+<p><a href="https://developer.mozilla.org/en-US/docs/Games/Tutorials/2D_breakout_game_pure_JavaScript">MDN — Step-by-Step JavaScript Breakout</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Move a ball on a grid. Reverse its motion on contact with a wall, brick, or paddle. Digits set the paddle position.
 
 int wall[7];
-1 =&gt; wall[1] =&gt; wall[3] =&gt; wall[6];
-&quot;1111111111111111111111111&quot; =&gt; string moves;
+1 =&gt; wall[0] =&gt; wall[2] =&gt; wall[6];
+&quot;111141111131111&quot; =&gt; string moves;
 if (me.args()) me.arg(0) =&gt; moves;
+for (int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i) &lt; 48 || moves.charAt(i) &gt; 54) {
+        &lt;&lt;&lt; &quot;Use paddle columns 0 through 6.&quot; &gt;&gt;&gt;;
+        me.exit();
+    }
+}
 3 =&gt; int x;
 1 =&gt; int y;
 1 =&gt; int dx =&gt; int dy;
@@ -41,14 +115,20 @@ for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; remaining; i++) {
     if (y+dy &gt; 4) -1 =&gt; dy;
     dy +=&gt; y;
     if (y == 0) {
-        if (Math.fabs(x-(moves.charAt(i)-48)) &gt; 1) {
+        moves.charAt(i) - 48 =&gt; int paddle;
+        if (Math.abs(x-paddle) &gt; 1) {
             &lt;&lt;&lt; &quot;ball lost&quot;,remaining &gt;&gt;&gt;;
             break;
+        }
+        if (x != paddle) {
+            if (x &gt; paddle) 1 =&gt; dx;
+            else -1 =&gt; dx;
         }
         1 =&gt; dy;
     }
     &lt;&lt;&lt; &quot;ball and bricks&quot;,x,y,remaining &gt;&gt;&gt;;
-}</code></pre></details>
+}
+if (!remaining) &lt;&lt;&lt; &quot;All bricks cleared.&quot; &gt;&gt;&gt;;</code></pre></details>
 <p><a href="../../index.html">GameDev index</a></p>
 </main>
 </body>

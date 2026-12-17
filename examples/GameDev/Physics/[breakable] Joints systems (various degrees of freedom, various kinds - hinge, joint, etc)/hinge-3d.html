@@ -4,23 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 3d)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc) (Hinge 3d)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc)/hinge-3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a tilted unit axis and an arm perpendicular to it. Constrain the link to one angular degree of freedom about that axis.</li>
-<li>Integrate torque along the axis and clamp the stop. Use the perpendicular case of Rodrigues&#x27; rotation formula to update the endpoint.</li>
-<li>After fracture, use the cross product of the axis and the current arm, scaled by the angular speed, as the initial free-flight velocity.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A joint restricts relative motion and may fail under load. A distance link controls separation, while a hinge constrains rotation about an anchor or axis.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/[breakable] Joints systems (various degrees of freedom, various kinds - hinge, joint, etc)/hinge-3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Connect the relevant points or arm using procedural positions. In a distance link, compare current length to rest length. In a hinge, integrate around one axis and constrain the angle at the stop.</p>
+<p>The spatial hinge rotates around a procedural tilted axis. Its single angle constrains motion to the plane perpendicular to that axis.</p>
+<h3>Create the initial conditions</h3>
+<p>Generate a tilted unit axis and an arm perpendicular to it. Constrain the link to one angular degree of freedom about that axis.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">fun vec3 cross(vec3 a,vec3 b) {
+    return @(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+}
+@(0.,1.,1.) =&gt; vec3 axis;
+axis / axis.magnitude() =&gt; axis;
+@(1.4,0.,0.) =&gt; vec3 rest;
+rest =&gt; vec3 tip;
+@(0.,0.,0.) =&gt; vec3 velocity;</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Integrate torque along the axis and clamp the stop. Use the perpendicular case of Rodrigues&#x27; rotation formula to update the endpoint.</p>
+<figure><figcaption>Source lines 12–24</figcaption><pre><code class="language-chuck">for (int tick; tick &lt; 60; tick++) {
+    (tick &lt; 30 ? 6.0 : 20.0) =&gt; float torque;
+    if (!detached &amp;&amp; torque &gt; 12.0) {
+        1 =&gt; detached;
+        cross(axis,tip)*spin =&gt; velocity;
+    }
+    if (detached) {
+        9.8*0.02 -=&gt; velocity.y;
+        velocity*0.02 +=&gt; tip;
+    } else {
+        (torque-spin)*0.02 +=&gt; spin;
+        spin*0.02 +=&gt; angle;
+        if (angle &gt; 0.7) { 0.7 =&gt; angle; 0.0 =&gt; spin; }</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>After fracture, use the cross product of the axis and the current arm, scaled by the angular speed, as the initial free-flight velocity.</p>
+<figure><figcaption>Source lines 23–29</figcaption><pre><code class="language-chuck">        spin*0.02 +=&gt; angle;
+        if (angle &gt; 0.7) { 0.7 =&gt; angle; 0.0 =&gt; spin; }
+        rest*Math.cos(angle)+cross(axis,rest)*Math.sin(angle) =&gt; tip;
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, tip, detached &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Why the cross product gives the direction</h2>
+<p>The procedural arm begins perpendicular to the normalized axis. During attached motion, its rotated position is a sum of the perpendicular arm and the axis-cross-arm vector. At release, crossing the axis with the current endpoint produces a tangent to that circular path. Scaling by angular speed converts the tangent into linear velocity.</p>
+<h2>Design choices and limitations</h2>
+<p>Treat breakage as a persistent change in state. After the threshold has been crossed, future steps should stop applying that constraint. An endpoint released from a hinge should inherit its tangential speed.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 #(1.4000,0.0024,-0.0024) 0
+10 #(1.3846,0.1463,-0.1463) 0
+20 #(1.2372,0.4633,-0.4633) 0
+30 #(1.0708,0.6338,-0.6377) 1
+40 #(1.0708,0.3790,-0.6377) 1
+50 #(1.0708,-0.2678,-0.6377) 1</code></pre>
+<p>Increase the break threshold and compare the trajectory with the original. Check that an already broken joint never reconnects on a later tick.</p>
 <p>Use a vertical axis and compare the orientation of the arc.</p>
-<p><a href="hinge-3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>fun vec3 cross(vec3 a,vec3 b) {
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/spring_physics/">Glenn Fiedler — Spring physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="hinge-3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">fun vec3 cross(vec3 a,vec3 b) {
     return @(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
 }
 @(0.,1.,1.) =&gt; vec3 axis;

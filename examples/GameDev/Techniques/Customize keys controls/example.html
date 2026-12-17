@@ -4,23 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Customize keys controls</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Customize keys controls</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Customize keys controls/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store bindings as a ChucK array keyed by strings. Reserve zero for an unbound key.</li>
-<li>Before assigning a new key, look it up and reject it if already bound. Copy the chosen action when the key is free.</li>
-<li>Clear the old binding and report both lookups. Game logic consumes the action number regardless of its key name.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Remappable controls separate physical keys from semantic game actions. The game loop should make decisions using action names or IDs.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Customize keys controls/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Look up the binding for a key event, then dispatch the matched action. Update the binding table when the user confirms a new assignment.</p>
+<h3>Set up the input and state</h3>
+<p>Store bindings as a ChucK array keyed by strings. Reserve zero for an unbound key.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">int actions[0];
+1 =&gt; actions[&quot;A&quot;];
+2 =&gt; actions[&quot;D&quot;];
+3 =&gt; actions[&quot;SPA&quot;];
+&quot;K&quot; =&gt; string nextValue;
+if (actions[nextValue] == 0) {
+    actions[&quot;SPA&quot;] =&gt; actions[nextValue];
+    0 =&gt; actions[&quot;SPA&quot;];</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Before assigning a new key, look it up and reject it if already bound. Copy the chosen action when the key is free.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">}
+&lt;&lt;&lt; &quot;action for K and space&quot;, actions[nextValue], actions[&quot;SPA&quot;] &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Clear the old binding and report both lookups. Game logic consumes the action number regardless of its key name.</p>
+<figure><figcaption>Source lines 8–12</figcaption><pre><code class="language-chuck">if (actions[nextValue] == 0) {
+    actions[&quot;SPA&quot;] =&gt; actions[nextValue];
+    0 =&gt; actions[&quot;SPA&quot;];
+}
+&lt;&lt;&lt; &quot;action for K and space&quot;, actions[nextValue], actions[&quot;SPA&quot;] &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>When rebinding, choose whether duplicates are allowed. Clear held action state when replacing a binding so the old key cannot leave movement stuck.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">action for K and space 3 0</code></pre>
+<p>Bind a different key to jump. Confirm that the new key starts the same action and check what the old key does.</p>
 <p>Try binding the jump action to A. The existing movement binding should remain intact.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Translate each key to an action through a lookup table. Check whether a new binding is already in use before assigning it.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Translate each key to an action through a lookup table. Check whether a new binding is already in use before assigning it.
 
 int actions[0];
 1 =&gt; actions[&quot;A&quot;];

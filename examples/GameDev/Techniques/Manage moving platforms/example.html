@@ -4,23 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manage moving platforms</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Manage moving platforms</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Manage moving platforms/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Track the previous platform position and compute its next position from time.</li>
-<li>While the character stands on the platform, add the platform’s displacement to the character. Apply independent character movement as well.</li>
-<li>After detachment, skip the inherited displacement. This keeps the character from being dragged by a platform it has left.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A moving platform has a prescribed transform, and a grounded rider should inherit its motion only while in contact.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Manage moving platforms/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Cache the prior platform position. Evaluate the new one and add the difference to the rider when the grounded flag is set. Resolve new contacts after moving bodies according to a consistent tick order.</p>
+<h3>Set up the input and state</h3>
+<p>Track the previous platform position and compute its next position from time.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">0.0 =&gt; float platform;
+0.4 =&gt; float x;
+for (0 =&gt; int i; i &lt; 8; i++) {
+    2.0 * Math.sin((i+1)*0.25) =&gt; float forward;
+    if (i &lt; 5) forward - platform +=&gt; x;
+    forward =&gt; platform;
+    0.1 +=&gt; x;
+    &lt;&lt;&lt; &quot;platform and passenger&quot;, platform, x &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>While the character stands on the platform, add the platform’s displacement to the character. Apply independent character movement as well.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>After detachment, skip the inherited displacement. This keeps the character from being dragged by a platform it has left.</p>
+<figure><figcaption>Source lines 6–11</figcaption><pre><code class="language-chuck">    2.0 * Math.sin((i+1)*0.25) =&gt; float forward;
+    if (i &lt; 5) forward - platform +=&gt; x;
+    forward =&gt; platform;
+    0.1 +=&gt; x;
+    &lt;&lt;&lt; &quot;platform and passenger&quot;, platform, x &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>When a platform rotates, storing the rider&#x27;s previous position in the platform&#x27;s local coordinates allows transport around the pivot. Decide whether the rider inherits momentum on release.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">platform and passenger 0.494808 0.994808
+platform and passenger 0.958851 1.558851
+platform and passenger 1.363278 2.063278
+platform and passenger 1.682942 2.482942
+platform and passenger 1.897969 2.797969
+platform and passenger 1.994990 2.897969
+platform and passenger 1.967972 2.997969
+platform and passenger 1.818595 3.097969</code></pre>
+<p>Release the rider halfway through the trace. Subsequent platform motion should stop affecting the rider&#x27;s position.</p>
 <p>Set character movement to zero and inspect whether the relative offset stays constant during contact.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Keep the passenger&#x27;s offset by applying the platform&#x27;s displacement while in contact. Once they separate, apply the character&#x27;s own velocity.
+<h2>Further reading</h2>
+<p><a href="https://gamedev.net/tutorials/programming/general-and-gameplay-programming/the-guide-to-implementing-2d-platformers-r2936">GameDev.net — moving platforms and collisions in 2D platformers</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Keep the passenger&#x27;s offset by applying the platform&#x27;s displacement while in contact. Once they separate, apply the character&#x27;s own velocity.
 
 0.0 =&gt; float platform;
 0.4 =&gt; float x;

@@ -4,23 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Destroy level’s pixels or polygons (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Destroy level’s pixels or polygons (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Destroy level’s pixels or polygons/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a wall made of four panels, each a pair of triangles with procedural vertices.</li>
-<li>Measure each panel center against the impact sphere and omit the panel when the blast reaches it.</li>
-<li>Feed the surviving triangles to both rendering and collision. The panel width determines the resolution of the crater.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Destructible level geometry changes gameplay as well as appearance. The blast edits one representation from which both the collision shape and the image can be obtained.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Destroy level’s pixels or polygons/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>For a raster mask, inspect candidate pixels within the impact radius and clear solid bits. For a polygonal wall, classify panels and emit geometry for surviving panels. Each variant creates its original terrain procedurally.</p>
+<h3>Set up the input and state</h3>
+<p>Generate a wall made of four panels, each a pair of triangles with procedural vertices.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[@(-1.,0.,3.), @(0.,0.,3.), @(1.,0.,3.), @(2.,0.,3.)] @=&gt; vec3 centers[];
+@(0.2,0.,3.) =&gt; vec3 impact;
+1.05 =&gt; float radius;
+for (auto c : centers) {
+    if ((c-impact).magnitude() &lt;= radius) continue;
+    c + @(-0.5,-0.5,0.) =&gt; vec3 a;
+    c + @(0.5,-0.5,0.) =&gt; vec3 b;
+    c + @(0.5,0.5,0.) =&gt; vec3 d;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Measure each panel center against the impact sphere and omit the panel when the blast reaches it.</p>
+<figure><figcaption>Source lines 10–12</figcaption><pre><code class="language-chuck">    c + @(-0.5,0.5,0.) =&gt; vec3 e;
+    &lt;&lt;&lt; &quot;Triangles&quot;, a,b,d, a,d,e &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Feed the surviving triangles to both rendering and collision. The panel width determines the resolution of the crater.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">    c + @(-0.5,-0.5,0.) =&gt; vec3 a;
+    c + @(0.5,-0.5,0.) =&gt; vec3 b;
+    c + @(0.5,0.5,0.) =&gt; vec3 d;
+    c + @(-0.5,0.5,0.) =&gt; vec3 e;
+    &lt;&lt;&lt; &quot;Triangles&quot;, a,b,d, a,d,e &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Choose how much detail destruction needs. Fine pixels create a curved crater, while pre-segmented panels trade smooth edges for simpler collision rebuilds. In both cases, use the same edited state for collision and rendering.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Triangles #(-1.5000,-0.5000,3.0000) #(-0.5000,-0.5000,3.0000) #(-0.5000,0.5000,3.0000) #(-1.5000,-0.5000,3.0000) #(-0.5000,0.5000,3.0000) #(-1.5000,0.5000,3.0000)
+Triangles #(1.5000,-0.5000,3.0000) #(2.5000,-0.5000,3.0000) #(2.5000,0.5000,3.0000) #(1.5000,-0.5000,3.0000) #(2.5000,0.5000,3.0000) #(1.5000,0.5000,3.0000)</code></pre>
+<p>Move the impact near an outer edge and compare the resulting gap. A character should be able to traverse the same opening shown in the rendered geometry.</p>
 <p>Decrease the radius and compare which triangles remain.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Generate two triangles for each surviving wall panel.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Generate two triangles for each surviving wall panel.
 [@(-1.,0.,3.), @(0.,0.,3.), @(1.,0.,3.), @(2.,0.,3.)] @=&gt; vec3 centers[];
 @(0.2,0.,3.) =&gt; vec3 impact;
 1.05 =&gt; float radius;

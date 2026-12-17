@@ -4,23 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hold scrolling until actions are performed</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Hold scrolling until actions are performed</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Hold scrolling until actions are performed/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Separate the camera request from the camera coordinate used to draw the scene.</li>
-<li>When the objectives are incomplete, clamp a request past the gate to the gate coordinate. Do not apply that limit to the player.</li>
-<li>Release the clamp on the update that reaches the requirement and print the resulting coordinate alongside progress.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">An encounter gate links progress through the level with action completion. It can hold back camera scrolling while objectives remain incomplete.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Hold scrolling until actions are performed/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Convert objective progress into a maximum permitted camera position. Calculate the requested position each tick and clamp it only when the gate is active.</p>
+<h3>Set up the input and state</h3>
+<p>Separate the camera request from the camera coordinate used to draw the scene.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">[0, 0, 1, 2, 2] @=&gt; int completed[];
+for (0 =&gt; int frame; frame &lt; completed.size(); frame++) {
+    2 * frame =&gt; int requested;
+    if (completed[frame] &lt; 2 &amp;&amp; requested &gt; 3) 3 =&gt; requested;
+    &lt;&lt;&lt; &quot;camera&quot;, requested, &quot;objectives&quot;, completed[frame] &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Implement the update</h3>
+<p>When the objectives are incomplete, clamp a request past the gate to the gate coordinate. Do not apply that limit to the player.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">[0, 0, 1, 2, 2] @=&gt; int completed[];
+for (0 =&gt; int frame; frame &lt; completed.size(); frame++) {
+    2 * frame =&gt; int requested;
+    if (completed[frame] &lt; 2 &amp;&amp; requested &gt; 3) 3 =&gt; requested;
+    &lt;&lt;&lt; &quot;camera&quot;, requested, &quot;objectives&quot;, completed[frame] &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Release the clamp on the update that reaches the requirement and print the resulting coordinate alongside progress.</p>
+<h2>Design choices and limitations</h2>
+<p>Keep the gate&#x27;s condition independent from the camera coordinate so a rewound or teleported player still sees the correct state. Apply a separate world movement constraint if the actor should also stay inside the arena.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">camera 0 objectives 0
+camera 2 objectives 0
+camera 3 objectives 1
+camera 6 objectives 2
+camera 8 objectives 2</code></pre>
+<p>Hold the completed count just below the objective threshold and inspect the camera trace. Increase it to the threshold and inspect where scrolling resumes.</p>
 <p>Delay the last objective by one frame and identify the additional frame where the camera stays at the gate.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Hold the camera at the gate until all objectives are complete. Clamp the camera position while leaving the character free to move.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Hold the camera at the gate until all objectives are complete. Clamp the camera position while leaving the character free to move.
 
 [0, 0, 1, 2, 2] @=&gt; int completed[];
 for (0 =&gt; int frame; frame &lt; completed.size(); frame++) {
