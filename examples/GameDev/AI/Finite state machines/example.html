@@ -4,23 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Finite state machines</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Finite state machines</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/AI/Finite state machines/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Represent patrol, pursuit and retreat as mutually exclusive states.</li>
-<li>Evaluate retreat first because low health overrides sensor input. Use separate acquisition and release thresholds for pursuit.</li>
-<li>Execute one state&#x27;s action after evaluating transitions. The state machine can consume distances from either a 2D or a 3D world.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">The same distance reading can lead to different actions depending on whether a guard was already chasing the player.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/AI/Finite state machines/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Keep a persistent state and read the complete observation for one tick before selecting an action. A low-health condition takes priority over both pursuit and patrol. The distance gap between acquisition and release thresholds is hysteresis.</p>
+<h3>Model the decision</h3>
+<p>Represent patrol, pursuit and retreat as mutually exclusive states.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">0 =&gt; int patrol;
+1 =&gt; int pursue;
+2 =&gt; int retreat;
+patrol =&gt; int state;
+[8,3,2,7,9] @=&gt; int ranges[];
+[10,10,2,2,8] @=&gt; int health[];
+for (int tick; tick &lt; ranges.size(); tick++) {
+    if (health[tick] &lt;= 2) retreat =&gt; state;</code></pre></figure>
+<h3>Run the decision</h3>
+<p>Evaluate retreat first because low health overrides sensor input. Use separate acquisition and release thresholds for pursuit.</p>
+<figure><figcaption>Source lines 11–15</figcaption><pre><code class="language-chuck">    if (state == patrol) &lt;&lt;&lt; tick, &quot;patrol&quot; &gt;&gt;&gt;;
+    else if (state == pursue) &lt;&lt;&lt; tick, &quot;pursue&quot; &gt;&gt;&gt;;
+    else &lt;&lt;&lt; tick, &quot;retreat&quot; &gt;&gt;&gt;;
+    50::ms =&gt; now;
+}</code></pre></figure>
+<h3>Read the trace</h3>
+<p>Execute one state&#x27;s action after evaluating transitions. The state machine can consume distances from either a 2D or a 3D world.</p>
+<figure><figcaption>Source lines 9–15</figcaption><pre><code class="language-chuck">    else if (ranges[tick] &lt;= 3) pursue =&gt; state;
+    else if (ranges[tick] &gt;= 7 || state == retreat) patrol =&gt; state;
+    if (state == patrol) &lt;&lt;&lt; tick, &quot;patrol&quot; &gt;&gt;&gt;;
+    else if (state == pursue) &lt;&lt;&lt; tick, &quot;pursue&quot; &gt;&gt;&gt;;
+    else &lt;&lt;&lt; tick, &quot;retreat&quot; &gt;&gt;&gt;;
+    50::ms =&gt; now;
+}</code></pre></figure>
+<h2>Tracing the transition thresholds</h2>
+<p>In the fixture, range eight starts in patrol. Range three enters pursuit. Health two takes priority on the next observation and switches to retreat. At range seven the state is still retreat because health is still low. The last sample restores health and allows patrol. This trace is a useful check when moving the conditions into a table or adding another state.</p>
+<h2>Design choices and limitations</h2>
+<p>Connect the selected state to movement or animation once per tick. When later adding entry effects such as a pursuit bark, trigger them only on a state change. Polling a sensor on every tick need not replay the bark.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 patrol
+1 pursue
+2 retreat
+3 retreat
+4 patrol</code></pre>
+<p>Hold distance at five immediately after entering pursuit, then feed the same reading from patrol. The two histories should produce different actions.</p>
 <p>Set all health values to ten and insert a range of five immediately after acquisition. Pursuit should persist at five.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>0 =&gt; int patrol;
+<h2>Further reading</h2>
+<p><a href="https://gameprogrammingpatterns.com/state.html">Game Programming Patterns — State</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">0 =&gt; int patrol;
 1 =&gt; int pursue;
 2 =&gt; int retreat;
 patrol =&gt; int state;

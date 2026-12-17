@@ -4,23 +4,67 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Climb</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Climb</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Climb/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Detect an upward command while the character can enter the ladder. In this fixed scene the entry point is the base.</li>
-<li>While in the climbing state, move using climb speed instead of gravity. Clamp motion at the top.</li>
-<li>Exit the climbing state when the top is reached. Without an upward command, leave the height unchanged.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A ladder changes supported movement axes while the player is attached. Gravity should apply again when the player leaves or reaches an exit.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Climb/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Recognize a climbable zone and a climb action, enter a climb state, and update position along the ladder&#x27;s axis. Use the ladder bounds to decide when to leave.</p>
+<h3>Set up the input and state</h3>
+<p>Detect an upward command while the character can enter the ladder. In this fixed scene the entry point is the base.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[0,1,1,1,1,1,1,1,0] @=&gt; int up[];
+0.0 =&gt; float y;
+3.0 =&gt; float top;
+0 =&gt; int scale;
+for (0 =&gt; int i; i &lt; up.size(); i++) {
+    // The character starts at the foot of the ladder.
+    if (!scale &amp;&amp; y==0 &amp;&amp; up[i]) 1 =&gt; scale;
+    if (scale &amp;&amp; up[i]) Math.min(top, y+0.5) =&gt; y;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>While in the climbing state, move using climb speed instead of gravity. Clamp motion at the top.</p>
+<figure><figcaption>Source lines 11–13</figcaption><pre><code class="language-chuck">    if (y==top) 0 =&gt; scale;
+    &lt;&lt;&lt; &quot;elevation&quot;, y, &quot;climbing&quot;, scale &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Exit the climbing state when the top is reached. Without an upward command, leave the height unchanged.</p>
+<figure><figcaption>Source lines 8–13</figcaption><pre><code class="language-chuck">    // The character starts at the foot of the ladder.
+    if (!scale &amp;&amp; y==0 &amp;&amp; up[i]) 1 =&gt; scale;
+    if (scale &amp;&amp; up[i]) Math.min(top, y+0.5) =&gt; y;
+    if (y==top) 0 =&gt; scale;
+    &lt;&lt;&lt; &quot;elevation&quot;, y, &quot;climbing&quot;, scale &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>A game may snap the player horizontally when attaching, or interpolate to the ladder before accepting climb input. Keep transitions explicit to prevent overlapping ladder and fall updates.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">elevation 0.000000 climbing 0
+elevation 0.500000 climbing 1
+elevation 1.000000 climbing 1
+elevation 1.500000 climbing 1
+elevation 2.000000 climbing 1
+elevation 2.500000 climbing 1
+elevation 3.000000 climbing 0
+elevation 3.000000 climbing 0
+elevation 3.000000 climbing 0</code></pre>
+<p>Move above the ladder&#x27;s highest supported position and check which state takes over on the next step.</p>
 <p>Remove upward commands from the middle of the input and observe the character waiting on the ladder.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Enter the ladder state when the character is in contact and the player presses up. Use the climbing speed and clamp the height at the top.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Enter the ladder state when the character is in contact and the player presses up. Use the climbing speed and clamp the height at the top.
 
 [0,1,1,1,1,1,1,1,0] @=&gt; int up[];
 0.0 =&gt; float y;

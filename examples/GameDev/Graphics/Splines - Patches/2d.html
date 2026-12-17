@@ -4,23 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Splines/Patches (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Splines/Patches (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Splines - Patches/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate four planar control points. The end points lie on the curve and the inner points set the endpoint tangents.</li>
-<li>Evaluate the cubic Bernstein basis at evenly spaced parameter values. Multiply each point by its basis weight and sum.</li>
-<li>Connect neighboring samples to preview the curve. A surface patch extends this with another parameter and a grid of control points.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A Bézier curve or patch exposes a smooth surface through a small set of procedural control points. Control points describe shape without requiring every rendered sample to be stored.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Graphics/Splines - Patches/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Use Bernstein weights in the curve parameter. For a patch, multiply weights from both parameter axes and sum the two-dimensional control grid into one position.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Generate four planar control points. The end points lie on the curve and the inner points set the endpoint tangents.</p>
+<figure><figcaption>Source lines 1–7</figcaption><pre><code class="language-chuck">[@(0.,0.),@(1.,3.),@(3.,2.),@(4.,0.)] @=&gt; vec2 control[];
+for (int i; i &lt;= 10; i++) {
+    i/10.0 =&gt; float t;
+    1.0-t =&gt; float u;
+    control[0]*(u*u*u)+control[1]*(3*u*u*t)+control[2]*(3*u*t*t)+control[3]*(t*t*t) =&gt; vec2 point;
+    &lt;&lt;&lt; &quot;Curve sample:&quot;, t, point &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Evaluate the cubic Bernstein basis at evenly spaced parameter values. Multiply each point by its basis weight and sum.</p>
+<figure><figcaption>Source lines 2–7</figcaption><pre><code class="language-chuck">for (int i; i &lt;= 10; i++) {
+    i/10.0 =&gt; float t;
+    1.0-t =&gt; float u;
+    control[0]*(u*u*u)+control[1]*(3*u*u*t)+control[2]*(3*u*t*t)+control[3]*(t*t*t) =&gt; vec2 point;
+    &lt;&lt;&lt; &quot;Curve sample:&quot;, t, point &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Connect neighboring samples to preview the curve. A surface patch extends this with another parameter and a grid of control points.</p>
+<h2>Design choices and limitations</h2>
+<p>The first and last samples lie on the appropriate endpoint or corner control points. Internal controls generally pull the shape toward themselves without requiring it to pass through them.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Curve sample: 0.000000 @(0.0000,0.0000)
+Curve sample: 0.100000 @(0.3280,0.7830)
+Curve sample: 0.200000 @(0.7040,1.3440)
+Curve sample: 0.300000 @(1.1160,1.7010)
+Curve sample: 0.400000 @(1.5520,1.8720)
+...
+Curve sample: 0.800000 @(3.2960,1.0560)
+Curve sample: 0.900000 @(3.6720,0.5670)
+Curve sample: 1.000000 @(4.0000,0.0000)</code></pre>
+<p>Move an inner control point and compare middle samples with the endpoints or corners. Check whether neighboring patch edges share compatible control points.</p>
 <p>Raise the first interior control point and compare the midpoint. The end points stay fixed.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>[@(0.,0.),@(1.,3.),@(3.,2.),@(4.,0.)] @=&gt; vec2 control[];
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">[@(0.,0.),@(1.,3.),@(3.,2.),@(4.,0.)] @=&gt; vec2 control[];
 for (int i; i &lt;= 10; i++) {
     i/10.0 =&gt; float t;
     1.0-t =&gt; float u;

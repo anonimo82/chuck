@@ -4,23 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Under fluid vehicle (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Under fluid vehicle (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/Under fluid vehicle/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate the initial position and velocity for the submerged craft model.</li>
-<li>Apply near-neutral buoyancy, drag and a reversible depth thruster.</li>
-<li>Apply a constant step to velocity and then position. Add independent lateral acceleration along Z.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A submerged vehicle can rise and dive using a combination of buoyancy, drag, and propulsion. Nearly neutral buoyancy leaves a small net vertical force.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/Under fluid vehicle/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Apply buoyancy and gravity continuously. Add a vertical thrust term that reverses partway through the trace, and use velocity-dependent drag to oppose motion.</p>
+<p>The fixture tracks three-coordinate positions and velocities. Use the extra component to distinguish lateral or depth motion from the vertical response, and include it in any vector length used by the simulation.</p>
+<h3>Create the initial conditions</h3>
+<p>Generate the initial position and velocity for the submerged craft model.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">@(0,-1,0) =&gt; vec3 position;
+@(0,0,0) =&gt; vec3 velocity;
+for (int tick; tick &lt; 50; tick++) {
+    9.2 - 9.8 - 1.8 * velocity.y + (tick &lt; 24 ? 1.2 : -1.2) =&gt; float ay;
+    (1.5 - velocity.x * 0.4) =&gt; float ax;
+    @(ax,ay,(0.7 - 0.4 * velocity.z)) * 0.02 +=&gt; velocity;
+    velocity * 0.02 +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, velocity &gt;&gt;&gt;;</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Apply near-neutral buoyancy, drag and a reversible depth thruster.</p>
+<figure><figcaption>Source lines 9–10</figcaption><pre><code class="language-chuck">    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Apply a constant step to velocity and then position. Add independent lateral acceleration along Z.</p>
+<figure><figcaption>Source lines 4–10</figcaption><pre><code class="language-chuck">    9.2 - 9.8 - 1.8 * velocity.y + (tick &lt; 24 ? 1.2 : -1.2) =&gt; float ay;
+    (1.5 - velocity.x * 0.4) =&gt; float ax;
+    @(ax,ay,(0.7 - 0.4 * velocity.z)) * 0.02 +=&gt; velocity;
+    velocity * 0.02 +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, velocity &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Changing the thrust changes acceleration first, so vertical speed may keep its old sign briefly. A deeper model would include controllable ballast and thrust in local vehicle axes.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 #(0.0006,-0.9998,0.0003) #(0.0300,0.0120,0.0140)
+10 #(0.0386,-0.9859,0.0180) #(0.3171,0.1106,0.1480)
+20 #(0.1315,-0.9559,0.0614) #(0.5821,0.1790,0.2716)
+30 #(0.2751,-0.9396,0.1284) #(0.8266,-0.0755,0.3857)
+40 #(0.4655,-0.9876,0.2173) #(1.0522,-0.3592,0.4910)</code></pre>
+<p>Remove the vertical thrust and observe the residual drift. Then compare the reversal time when you increase drag.</p>
 <p>Change the vertical force or the switch tick and trace the resulting trajectory.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>@(0,-1,0) =&gt; vec3 position;
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/integration_basics/">Glenn Fiedler — Numerical integration for game physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">@(0,-1,0) =&gt; vec3 position;
 @(0,0,0) =&gt; vec3 velocity;
 for (int tick; tick &lt; 50; tick++) {
     9.2 - 9.8 - 1.8 * velocity.y + (tick &lt; 24 ? 1.2 : -1.2) =&gt; float ay;

@@ -4,23 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spawn points (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Spawn points (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Spawn points/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate three candidate spawn markers. Store availability independently of the coordinates.</li>
-<li>Measure distance to the threat in map coordinates and choose the farthest valid marker.</li>
-<li>In a tile map, test the destination cell is walkable before marking it eligible.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A spawning system chooses among candidate positions that satisfy world constraints. Eligibility and desirability are separate checks.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Spawn points/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Generate candidate markers, discard unavailable ones, then compare distance to a danger point. Keep a fallback when no candidate passes.</p>
+<h3>Set up the input and state</h3>
+<p>Generate three candidate spawn markers. Store availability independently of the coordinates.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">[@(0.,0.),@(4.,1.),@(7.,3.)] @=&gt; vec2 spawn[];
+[1,0,1] @=&gt; int enabled[];
+@(4.,2.) =&gt; vec2 danger;
+-1 =&gt; int chosen;
+-1.0 =&gt; float best;
+for (int i; i &lt; spawn.size(); i++) {
+    if (!enabled[i]) continue;
+    (spawn[i] - danger).magnitude() =&gt; float distance;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Measure distance to the threat in map coordinates and choose the farthest valid marker.</p>
+<figure><figcaption>Source lines 9–12</figcaption><pre><code class="language-chuck">    if (distance &gt; best) { distance =&gt; best; i =&gt; chosen; }
+}
+if (chosen &gt;= 0) &lt;&lt;&lt; &quot;Spawn&quot;, chosen, spawn[chosen] &gt;&gt;&gt;;
+else &lt;&lt;&lt; &quot;No spawn point available.&quot; &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>In a tile map, test the destination cell is walkable before marking it eligible.</p>
+<figure><figcaption>Source lines 8–12</figcaption><pre><code class="language-chuck">    (spawn[i] - danger).magnitude() =&gt; float distance;
+    if (distance &gt; best) { distance =&gt; best; i =&gt; chosen; }
+}
+if (chosen &gt;= 0) &lt;&lt;&lt; &quot;Spawn&quot;, chosen, spawn[chosen] &gt;&gt;&gt;;
+else &lt;&lt;&lt; &quot;No spawn point available.&quot; &gt;&gt;&gt;;</code></pre></figure>
+<h2>Compute the two eligible distances</h2>
+<p>Marker zero is at (0, 0) and the danger is at (4, 2), giving distance √20. The enabled marker at (7, 3) is only √10 away. The disabled middle marker cannot win. The script therefore emits marker zero.</p>
+<h2>Design choices and limitations</h2>
+<p>A 2D tile map may check walkability. A spatial level should test standing height, footprint clearance and an unobstructed route before using a candidate.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Spawn 0 @(0.0000,0.0000)</code></pre>
+<p>Disable the safest marker and observe the replacement. Disable every marker and verify that the system reports no spawn rather than selecting index zero.</p>
 <p>Disable all markers. The example should print that no spawn point is available.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>[@(0.,0.),@(4.,1.),@(7.,3.)] @=&gt; vec2 spawn[];
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">[@(0.,0.),@(4.,1.),@(7.,3.)] @=&gt; vec2 spawn[];
 [1,0,1] @=&gt; int enabled[];
 @(4.,2.) =&gt; vec2 danger;
 -1 =&gt; int chosen;

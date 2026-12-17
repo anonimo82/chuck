@@ -4,23 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Variable direction gravity (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Variable direction gravity (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/Variable direction gravity/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate the initial position and velocity for the gravity model.</li>
-<li>Switch the acceleration vector halfway through the simulation and retain existing velocity.</li>
-<li>Apply a constant step to velocity and then position. Add independent lateral acceleration along Z.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Variable-direction gravity changes the acceleration vector during simulation while leaving velocity continuous at the change.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/Variable direction gravity/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Store gravity for the current tick as components. Use the same integration step before and after the transition and add the acceleration to existing velocity.</p>
+<p>The fixture tracks three-coordinate positions and velocities. Use the extra component to distinguish lateral or depth motion from the vertical response, and include it in any vector length used by the simulation.</p>
+<h3>Create the initial conditions</h3>
+<p>Generate the initial position and velocity for the gravity model.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">@(0,0,0) =&gt; vec3 position;
+@(0,0,0) =&gt; vec3 velocity;
+for (int tick; tick &lt; 50; tick++) {
+    tick &lt; 25 ? -9.8 : 0.0 =&gt; float ay;
+    (tick &lt; 25 ? 0.0 : -9.8) =&gt; float ax;
+    @(ax,ay,(tick &lt; 25 ? 0.0 : 4.0)) * 0.02 +=&gt; velocity;
+    velocity * 0.02 +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, velocity &gt;&gt;&gt;;</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Switch the acceleration vector halfway through the simulation and retain existing velocity.</p>
+<figure><figcaption>Source lines 9–10</figcaption><pre><code class="language-chuck">    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Apply a constant step to velocity and then position. Add independent lateral acceleration along Z.</p>
+<figure><figcaption>Source lines 4–10</figcaption><pre><code class="language-chuck">    tick &lt; 25 ? -9.8 : 0.0 =&gt; float ay;
+    (tick &lt; 25 ? 0.0 : -9.8) =&gt; float ax;
+    @(ax,ay,(tick &lt; 25 ? 0.0 : 4.0)) * 0.02 +=&gt; velocity;
+    velocity * 0.02 +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, velocity &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Gravity can later be a field sampled at the actor position. Ground tests and local up must then follow the gravity direction if the actor can walk on arbitrary surfaces.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 #(0.0000,-0.0039,0.0000) #(0.0000,-0.1960,0.0000)
+10 #(0.0000,-0.2587,0.0000) #(0.0000,-2.1560,0.0000)
+20 #(0.0000,-0.9055,0.0000) #(0.0000,-4.1160,0.0000)
+30 #(-0.0823,-1.8620,0.0336) #(-1.1760,-4.9000,0.4800)
+40 #(-0.5331,-2.8420,0.2176) #(-3.1360,-4.9000,1.2800)</code></pre>
+<p>Change the switch tick and trace velocity immediately before and after it. The trajectory should begin curving in the new direction without a position jump.</p>
 <p>Change the vertical force or the switch tick and trace the resulting trajectory.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>@(0,0,0) =&gt; vec3 position;
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/integration_basics/">Glenn Fiedler — Numerical integration for game physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">@(0,0,0) =&gt; vec3 position;
 @(0,0,0) =&gt; vec3 velocity;
 for (int tick; tick &lt; 50; tick++) {
     tick &lt; 25 ? -9.8 : 0.0 =&gt; float ay;

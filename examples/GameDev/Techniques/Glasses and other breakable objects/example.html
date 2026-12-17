@@ -4,23 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glasses and other breakable objects</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Glasses and other breakable objects</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Glasses and other breakable objects/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Convert impact speed to kinetic energy for the example’s unit mass.</li>
-<li>Compare the energy with the material threshold and require the object to be intact.</li>
-<li>On a successful break, clear the intact flag and generate fragment velocities. Later impacts cannot spawn another set of fragments.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Breakable glass converts an accumulated or thresholded hit into a permanent object state change. A visible break effect can follow that event.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Glasses and other breakable objects/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Track an intact flag and evaluate damage against the chosen threshold. Once the object breaks, update its collision behavior and emit the visual event once.</p>
+<h3>Set up the input and state</h3>
+<p>Convert impact speed to kinetic energy for the example’s unit mass.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[2.0,5.0] @=&gt; float speed[];
+1 =&gt; int intact;
+for (0 =&gt; int i; i &lt; speed.size(); i++) {
+    0.5*speed[i]*speed[i] =&gt; float energy;
+    if (intact &amp;&amp; energy &gt;= 8.0) {
+        0 =&gt; intact;
+        for (0 =&gt; int piece; piece &lt; 5; piece++) &lt;&lt;&lt; &quot;fragment vx and vy&quot;,piece-2,3+piece%2 &gt;&gt;&gt;;
+    }</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Compare the energy with the material threshold and require the object to be intact.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">    &lt;&lt;&lt; &quot;glass intact&quot;,intact &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>On a successful break, clear the intact flag and generate fragment velocities. Later impacts cannot spawn another set of fragments.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">    if (intact &amp;&amp; energy &gt;= 8.0) {
+        0 =&gt; intact;
+        for (0 =&gt; int piece; piece &lt; 5; piece++) &lt;&lt;&lt; &quot;fragment vx and vy&quot;,piece-2,3+piece%2 &gt;&gt;&gt;;
+    }
+    &lt;&lt;&lt; &quot;glass intact&quot;,intact &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Decide whether repeated weak impacts accumulate. Predetermined fracture pieces can be generated procedurally and spawned at the final object transform.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">glass intact 1
+fragment vx and vy -2 3
+fragment vx and vy -1 4
+fragment vx and vy 0 3
+fragment vx and vy 1 4
+fragment vx and vy 2 3
+glass intact 0</code></pre>
+<p>Compare one strong impact with several weaker ones. Follow the trace after fracture to see whether additional impacts can trigger it again.</p>
 <p>Swap the two input speeds and observe that only the stronger impact spawns fragments.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Compare impact energy with the material threshold. When it breaks, remove the collider and spawn fragments at the impact point.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Compare impact energy with the material threshold. When it breaks, remove the collider and spawn fragments at the impact point.
 
 [2.0,5.0] @=&gt; float speed[];
 1 =&gt; int intact;

@@ -4,23 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mesh skinning (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Mesh skinning (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Mesh skinning/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate three bind-pose vertices and assign complementary weights for two joints.</li>
-<li>Transform each vertex by the child joint around its bind pivot using a Y-axis rotation. The root transform remains the identity.</li>
-<li>Blend the two transformed world-space positions with normalized weights. In a mesh renderer, update shading normals with the joint rotations as well.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Skinning moves procedural mesh vertices with a skeleton. A vertex influenced by two joints receives a weighted combination of their transformed positions.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Graphics/Mesh skinning/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Give each vertex a stable bind position, assign normalized weights, and apply each joint&#x27;s motion relative to the bind pose before combining the results.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Generate three bind-pose vertices and assign complementary weights for two joints.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">fun vec3 relativeY(vec3 point, float angle) {
+    return @(point.x*Math.cos(angle)+point.z*Math.sin(angle), point.y,
+        point.z*Math.cos(angle)-point.x*Math.sin(angle));
+}
+[@(0.2,0.3,0.),@(0.9,0.3,0.),@(1.6,0.3,0.)] @=&gt; vec3 rest[];
+[0.0,0.5,1.0] @=&gt; float childWeight[];
+@(1.,0.,0.) =&gt; vec3 pivot;
+for (int i; i &lt; rest.size(); i++) {</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Transform each vertex by the child joint around its bind pivot using a Y-axis rotation. The root transform remains the identity.</p>
+<figure><figcaption>Source lines 9–12</figcaption><pre><code class="language-chuck">    pivot + relativeY(rest[i] - pivot, 0.8) =&gt; vec3 child;
+    rest[i] * (1.0-childWeight[i]) + child * childWeight[i] =&gt; vec3 posed;
+    &lt;&lt;&lt; &quot;Vertex&quot;, i, &quot;rest&quot;, rest[i], &quot;posed&quot;, posed &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Blend the two transformed world-space positions with normalized weights. In a mesh renderer, update shading normals with the joint rotations as well.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">@(1.,0.,0.) =&gt; vec3 pivot;
+for (int i; i &lt; rest.size(); i++) {
+    pivot + relativeY(rest[i] - pivot, 0.8) =&gt; vec3 child;
+    rest[i] * (1.0-childWeight[i]) + child * childWeight[i] =&gt; vec3 posed;
+    &lt;&lt;&lt; &quot;Vertex&quot;, i, &quot;rest&quot;, rest[i], &quot;posed&quot;, posed &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Check the skinning weights at their boundaries</h2>
+<p>The first vertex has child weight zero, so its posed position equals its bind position. The third has child weight one and rotates completely around the child pivot. The middle vertex receives half of each transformed result. Averaging the raw joint angles and then rotating the vertex would generally produce a different position.</p>
+<h2>Design choices and limitations</h2>
+<p>In 3D, the same pivot must be used for the inverse bind operation and the pose operation. Normals need to follow the joint rotation before the lighting calculation.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Vertex 0 rest #(0.2000,0.3000,0.0000) posed #(0.2000,0.3000,0.0000)
+Vertex 1 rest #(0.9000,0.3000,0.0000) posed #(0.9152,0.3000,0.0359)
+Vertex 2 rest #(1.6000,0.3000,0.0000) posed #(1.4180,0.3000,-0.4304)</code></pre>
+<p>Pin a vertex entirely to one joint by giving it weight one there. Compare that output with the same vertex at an equal blend.</p>
 <p>Set the middle vertex&#x27;s child weight to zero and then one. Compare its output position with the 50 percent blend.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>fun vec3 relativeY(vec3 point, float angle) {
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">fun vec3 relativeY(vec3 point, float angle) {
     return @(point.x*Math.cos(angle)+point.z*Math.sin(angle), point.y,
         point.z*Math.cos(angle)-point.x*Math.sin(angle));
 }

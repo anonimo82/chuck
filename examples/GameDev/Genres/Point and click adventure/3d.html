@@ -4,23 +4,85 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Point and click adventure (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Point and click adventure (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Point and click adventure/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Place four procedural spheres in world space. The fourth lies behind the key to exercise occlusion.</li>
-<li>Convert horizontal screen position to a normalized ray from the pinhole camera. Intersect the ray with each sphere by solving the quadratic for positive entry depth.</li>
-<li>Select the smallest positive depth and dispatch the interaction by object ID. Store inventory independently from the picking logic.</li>
-</ol>
-<h2>Try it</h2>
-<p>Run with :nokey. Then move the background sphere in front of the key and verify that the nearest object receives the click.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// A pinhole camera at the origin looks along +Z.
+<p class="lead">Build a three-object room with a clue, a key and a door. The playable rule is that the door consults inventory when clicked. Each version runs a deterministic click sequence so picking and puzzle state can be checked independently.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Point and click adventure/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Assign object IDs to procedural hit shapes. Convert an input event to a candidate ID before mutating inventory. Keeping selection separate from interaction lets the same puzzle rules survive a change of camera or input device.</p>
+<p>This version uses a normalized camera ray and compares depths. An overlapping object can intercept an event even when its projected screen position is the same as the target.</p>
+<h3>Build the starting state</h3>
+<p>Place four procedural spheres in world space. The fourth lies behind the key to exercise occlusion.</p>
+<figure><figcaption>Source lines 15–20</figcaption><pre><code class="language-chuck">[-0.3333,0.,0.3333] @=&gt; float cursor[];
+if (me.args() &amp;&amp; me.arg(0) == &quot;nokey&quot;) 0.8 =&gt; cursor[1];
+0 =&gt; int key;
+0 =&gt; int open;
+for (auto x : cursor) {
+    @(x,0.,1.) =&gt; vec3 ray;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Convert horizontal screen position to a normalized ray from the pinhole camera. Intersect the ray with each sphere by solving the quadratic for positive entry depth.</p>
+<figure><figcaption>Source lines 2–14</figcaption><pre><code class="language-chuck">fun float hit(vec3 direction, vec3 center, float radius) {
+    direction.x*center.x + direction.y*center.y + direction.z*center.z =&gt; float along;
+    center.x*center.x + center.y*center.y + center.z*center.z =&gt; float squared;
+    along*along - squared + radius*radius =&gt; float discriminant;
+    if (discriminant &lt; 0.0) return -1.0;
+    along - Math.sqrt(discriminant) =&gt; float entry;
+    if (entry &gt; 0) return entry;
+    along + Math.sqrt(discriminant) =&gt; float leave;
+    if (leave &gt; 0) return leave;
+    return -1.0;
+}
+[@(-2.,0.,6.), @(0.,0.,4.), @(3.,0.,9.), @(0.,0.,8.)] @=&gt; vec3 center[];
+[0.6,0.5,0.9,1.3] @=&gt; float radius[];</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Select the smallest positive depth and dispatch the interaction by object ID. Store inventory independently from the picking logic.</p>
+<figure><figcaption>Source lines 22–36</figcaption><pre><code class="language-chuck">    -1 =&gt; int chosen;
+    1e9 =&gt; float nearest;
+    for (int i; i &lt; center.size(); i++) {
+        hit(ray,center[i],radius[i]) =&gt; float distance;
+        if (distance &gt; 0 &amp;&amp; distance &lt; nearest) {
+            distance =&gt; nearest;
+            i =&gt; chosen;
+        }
+    }
+    &lt;&lt;&lt; &quot;Picked object:&quot;, chosen &gt;&gt;&gt;;
+    if (chosen == 0) &lt;&lt;&lt; &quot;The chalk mark points to the key.&quot; &gt;&gt;&gt;;
+    if (chosen == 1) 1 =&gt; key;
+    if (chosen == 2) key =&gt; open;
+}
+&lt;&lt;&lt; &quot;Exit open:&quot;, open &gt;&gt;&gt;;</code></pre></figure>
+<h2>Resolve two shapes under the same pointer</h2>
+<p>The center click makes the normalized ray (0, 0, 1). The key, at depth 4 with radius 0.5, starts at distance 3.5. The background sphere, at depth 8 with radius 1.3, starts at distance 6.7. Both shapes intersect the ray, but the key receives the click. Choosing the first sphere in storage order would make the result depend on how the scene happened to be loaded.</p>
+<h2>Design choices and limitations</h2>
+<p>Collecting a key is an idempotent state change. A second click on the item should leave inventory unchanged. In a larger adventure keep a persistent item ID and a collected flag, then render the item&#x27;s visibility from that flag.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Picked object: 0
+&quot;The chalk mark points to the key.&quot; :(string)
+Picked object: 1
+Picked object: 2
+Exit open: 1</code></pre>
+<p>Try the default sequence and then the nokey input. In both versions the door action still runs on the last click, but inventory changes the outcome. Add a second clue without changing the door condition.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Point and click adventure/3d.ck:nokey&quot;</code></pre>
+<h2>Further reading</h2>
+<p><a href="https://kiralabs.org/arcade/code-quest/learn.html">Kira Labs — point-and-click adventure in HTML, CSS, and JavaScript</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// A pinhole camera at the origin looks along +Z.
 fun float hit(vec3 direction, vec3 center, float radius) {
     direction.x*center.x + direction.y*center.y + direction.z*center.z =&gt; float along;
     center.x*center.x + center.y*center.y + center.z*center.z =&gt; float squared;

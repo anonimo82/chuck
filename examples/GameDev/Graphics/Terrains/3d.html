@@ -4,25 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terrains (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Terrains (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">Terrain can be generated from a height function rather than a prebuilt level asset. Trigonometric terms make it easy to create a repeatable profile or height field.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Terrains/3d.ck:build/terrain.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Add sine and cosine waves with distinct frequencies to obtain an elevation field over X and depth.</li>
-<li>Sample successive depth rows and turn height into a vertical screen offset. Offset each depth row to expose the terrain profile.</li>
-<li>Choose color from elevation and depth so crests stand out. The output shows sampled ridges as a simple terrain preview.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>In a side view, choose height from a single column coordinate. For spatial terrain use both horizontal coordinates and project the resulting rows using their depth.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Add sine and cosine waves with distinct frequencies to obtain an elevation field over X and depth.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+for (0 =&gt; int z; z&lt;12; z++)
+    for (0 =&gt; int x; x&lt;64; x++) {
+        2.0*Math.sin(x*0.22+z*0.7)+3*Math.cos(x*0.12-z*0.55) =&gt; float h;
+        canvas.setPixel(x,(10+2.7*z-h)$int,@(0.25+0.015*z,0.52+0.04*h,0.24));
+    }</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Sample successive depth rows and turn height into a vertical screen offset. Offset each depth row to expose the terrain profile.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Choose color from elevation and depth so crests stand out. The output shows sampled ridges as a simple terrain preview.</p>
+<figure><figcaption>Source lines 6–11</figcaption><pre><code class="language-chuck">for (0 =&gt; int z; z&lt;12; z++)
+    for (0 =&gt; int x; x&lt;64; x++) {
+        2.0*Math.sin(x*0.22+z*0.7)+3*Math.cos(x*0.12-z*0.55) =&gt; float h;
+        canvas.setPixel(x,(10+2.7*z-h)$int,@(0.25+0.015*z,0.52+0.04*h,0.24));
+    }
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Collision should sample the same height source as rendering. For smooth shading, estimate a normal from nearby height differences. For a tile world, decide where rounding happens so the visible floor aligns with collision.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 997973</code></pre>
+<p>Increase one wave&#x27;s frequency and compare the roughness. Sample neighboring columns to see whether the collision surface also becomes steeper.</p>
 <p>Reduce the low-frequency amplitude and observe how the broad terrain shape changes while smaller ridges remain.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Combine waves at different frequencies to build a height map. Project rows at increasing distances and shade the ridges by elevation.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Combine waves at different frequencies to build a height map. Project rows at increasing distances and shade the ridges by elevation.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

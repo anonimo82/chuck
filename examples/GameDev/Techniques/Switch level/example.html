@@ -4,23 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Switch level</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Switch level</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Switch level/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store the entrance and exit positions for each level in matching arrays.</li>
-<li>Detect the exit during the update. Increment the level index and replace the position with the next entrance.</li>
-<li>Test whether the index has reached the end before indexing the new level. The same transition point is where a full game can replace its entities and resources.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A level transition must keep the player&#x27;s persistent state while replacing data owned by the current level.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Switch level/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Detect the transition request, carry over the intended state, select the destination and initialize its local counters or spawn state.</p>
+<h3>Set up the input and state</h3>
+<p>Store the entrance and exit positions for each level in matching arrays.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[1, 4] @=&gt; int inputs[];
+[6, 9] @=&gt; int exits[];
+0 =&gt; int level;
+inputs[level] =&gt; int x;
+while (level &lt; exits.size()) {
+    if (x == exits[level]) {
+        level++;
+        if (level == exits.size()) break;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Detect the exit during the update. Increment the level index and replace the position with the next entrance.</p>
+<figure><figcaption>Source lines 11–15</figcaption><pre><code class="language-chuck">        inputs[level] =&gt; x;
+        &lt;&lt;&lt; &quot;new level and entrance&quot;, level, x &gt;&gt;&gt;;
+    } else x++;
+}
+&lt;&lt;&lt; &quot;game over&quot; &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Test whether the index has reached the end before indexing the new level. The same transition point is where a full game can replace its entities and resources.</p>
+<figure><figcaption>Source lines 11–15</figcaption><pre><code class="language-chuck">        inputs[level] =&gt; x;
+        &lt;&lt;&lt; &quot;new level and entrance&quot;, level, x &gt;&gt;&gt;;
+    } else x++;
+}
+&lt;&lt;&lt; &quot;game over&quot; &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Make the transition consume an event once. A held key or an overlapping trigger can otherwise load a new level every tick. Use an intermediate loading state when the new level needs preparation.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">new level and entrance 1 4
+&quot;game over&quot; :(string)</code></pre>
+<p>Trigger a transition and verify which values move forward. Repeat the trigger on successive ticks to test whether transition input is debounced.</p>
 <p>Change a level&#x27;s entrance and confirm it is printed on entry.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Replace the level state between updates. Initialize the starting position and objects from the new map.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Replace the level state between updates. Initialize the starting position and objects from the new map.
 
 [1, 4] @=&gt; int inputs[];
 [6, 9] @=&gt; int exits[];

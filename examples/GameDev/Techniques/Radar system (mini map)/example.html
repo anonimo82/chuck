@@ -4,23 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radar system (mini map)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Radar system (mini map)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Radar system (mini map)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Subtract the player position from each world-space contact to obtain relative coordinates.</li>
-<li>Compare squared distance with squared radar range. Discard out-of-range points without computing square roots.</li>
-<li>Translate visible offsets to the radar center and flip the vertical coordinate for screen space.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A minimap projects a local part of world state into a compact UI region. It can center on the player while showing nearby markers.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Radar system (mini map)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Subtract the map center from marker positions, scale the displacement into minimap units and clip or clamp the result to the map bounds.</p>
+<h3>Set up the input and state</h3>
+<p>Subtract the player position from each world-space contact to obtain relative coordinates.</p>
+<figure><figcaption>Source lines 3–9</figcaption><pre><code class="language-chuck">[10,12,16,1] @=&gt; int x[];
+[10,13,9,10] @=&gt; int y[];
+for (0 =&gt; int i; i &lt; x.size(); i++) {
+    x[i]-10 =&gt; int dx;
+    y[i]-10 =&gt; int dy;
+    if (dx*dx+dy*dy &lt;= 25) &lt;&lt;&lt; &quot;radar pixel&quot;,5+dx,5-dy &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Compare squared distance with squared radar range. Discard out-of-range points without computing square roots.</p>
+<figure><figcaption>Source lines 4–9</figcaption><pre><code class="language-chuck">[10,13,9,10] @=&gt; int y[];
+for (0 =&gt; int i; i &lt; x.size(); i++) {
+    x[i]-10 =&gt; int dx;
+    y[i]-10 =&gt; int dy;
+    if (dx*dx+dy*dy &lt;= 25) &lt;&lt;&lt; &quot;radar pixel&quot;,5+dx,5-dy &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Translate visible offsets to the radar center and flip the vertical coordinate for screen space.</p>
+<h2>Design choices and limitations</h2>
+<p>Choose between north-up and player-up. A rotated map must transform all marker offsets with the same basis as the terrain projection.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">radar pixel 5 5
+radar pixel 7 2</code></pre>
+<p>Move one object far beyond the map radius and confirm it is either omitted or shown on the boundary according to the policy.</p>
 <p>Move a contact to exactly the radar radius and just beyond it. Inspect the inclusive boundary check.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Transform world positions relative to the player into radar coordinates. Discard out-of-range contacts and project visible contacts onto the grid.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Transform world positions relative to the player into radar coordinates. Discard out-of-range contacts and project visible contacts onto the grid.
 
 [10,12,16,1] @=&gt; int x[];
 [10,13,9,10] @=&gt; int y[];

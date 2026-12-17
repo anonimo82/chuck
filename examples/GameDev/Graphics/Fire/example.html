@@ -4,25 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fire</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Fire</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A simple fire effect arises from hot values moving upward and cooling. The color palette maps heat intensity to visible color.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Fire/example.ck:build/fire.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Seed the bottom of a heat grid with a varying heat source each frame.</li>
-<li>For every other row, average samples from the row below and subtract a cooling term. Update from top to bottom so the lower row still contains the prior heat.</li>
-<li>Convert heat into red, green, and blue using different response curves. This makes the hottest pixels brighter and less saturated.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Inject heat near the source, propagate samples upward, and reduce them as they move. Apply a dark-to-bright mapping only when writing the display image.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Seed the bottom of a heat grid with a varying heat source each frame.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+float heat[3072];
+for (0 =&gt; int frame; frame&lt;40; frame++) {
+    for (0 =&gt; int y; y&lt;47; y++) for (1 =&gt; int x; x&lt;63; x++) {
+        (y+1)*64+x =&gt; int i;
+        Math.max(0,(heat[i-1]+heat[i]+heat[i+1])/3-0.022) =&gt; heat[y*64+x];</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>For every other row, average samples from the row below and subtract a cooling term. Update from top to bottom so the lower row still contains the prior heat.</p>
+<figure><figcaption>Source lines 12–18</figcaption><pre><code class="language-chuck">    for (14 =&gt; int x; x&lt;50; x++) 0.7+0.3*Math.sin(x*1.7+frame*2.7) =&gt; heat[47*64+x];
+}
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    heat[y*64+x] =&gt; float c;
+    canvas.setPixel(x,y,@(c,0.7*c*c,0.24*c*c*c));
+}
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Convert heat into red, green, and blue using different response curves. This makes the hottest pixels brighter and less saturated.</p>
+<figure><figcaption>Source lines 13–18</figcaption><pre><code class="language-chuck">}
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    heat[y*64+x] =&gt; float c;
+    canvas.setPixel(x,y,@(c,0.7*c*c,0.24*c*c*c));
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Read propagation input from the previous state or use a carefully chosen iteration order. Otherwise newly written heat can travel multiple rows in a single tick.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 170595</code></pre>
+<p>Increase cooling with the same source intensity. The bright base can remain while the upper flame becomes shorter.</p>
 <p>Increase the cooling term and compare flame height and warm colors.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Keep a heat grid. Each pixel gathers heat from the row below and loses some at every step.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Keep a heat grid. Each pixel gathers heat from the row below and loses some at every step.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

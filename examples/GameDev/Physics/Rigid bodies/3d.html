@@ -4,23 +4,75 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rigid bodies (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Rigid bodies (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/Rigid bodies/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Represent a rigid body with a spherical contact bound, a position, velocity and angular velocity.</li>
-<li>Advance translation and rotation without deforming the shape. Euler angles here visualize short-term angular motion.</li>
-<li>Clamp penetration at the floor and reflect normal velocity with restitution. Damp spin at impact.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A rigid body translates and rotates while its shape parameters stay fixed. A contact rule can change those velocities without deforming the body.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/Rigid bodies/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Use a spherical contact bound and update the body under gravity. On a descending floor contact, correct penetration to the radius and reflect the normal component with restitution.</p>
+<p>The fixture tracks three-coordinate positions and velocities. Use the extra component to distinguish lateral or depth motion from the vertical response, and include it in any vector length used by the simulation.</p>
+<h3>Create the initial conditions</h3>
+<p>Represent a rigid body with a spherical contact bound, a position, velocity and angular velocity.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">@(0,2,0) =&gt; vec3 position;
+@(1,-2,0.5) =&gt; vec3 velocity;
+@(0.,0.,0.) =&gt; vec3 angle;
+@(0.2,0.6,1.2) =&gt; vec3 spin;
+0.4 =&gt; float radius;
+for (int tick; tick &lt; 50; tick++) {
+    9.8 * 0.02 -=&gt; velocity.y;
+    velocity * 0.02 +=&gt; position;</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Advance translation and rotation without deforming the shape. Euler angles here visualize short-term angular motion.</p>
+<figure><figcaption>Source lines 9–17</figcaption><pre><code class="language-chuck">    if (position.y &lt; radius &amp;&amp; velocity.y &lt; 0) {
+        radius =&gt; position.y;
+        -0.6 * velocity.y =&gt; velocity.y;
+        0.85 *=&gt; spin;
+    }
+    spin * 0.02 +=&gt; angle;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, angle &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Clamp penetration at the floor and reflect normal velocity with restitution. Damp spin at impact.</p>
+<figure><figcaption>Source lines 11–17</figcaption><pre><code class="language-chuck">        -0.6 * velocity.y =&gt; velocity.y;
+        0.85 *=&gt; spin;
+    }
+    spin * 0.02 +=&gt; angle;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, angle &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Interpret the first impact in the trace</h2>
+<p>The default radius is 0.4. The center approaches the floor, then the trace rises as the velocity has been reflected. Correcting penetration first prevents the object from starting the next tick underneath the floor. The spin change at contact is deliberately separate from vertical restitution, so making a bounce perfectly elastic does not preserve the same angular speed.</p>
+<h2>Design choices and limitations</h2>
+<p>The example uses a simple angular state for observation. General rigid body contact needs an inertia tensor, an impulse at the actual contact point and a valid rotation representation.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 #(0.0200,1.9561,0.0100) #(0.0040,0.0120,0.0240)
+10 #(0.2200,1.3013,0.1100) #(0.0440,0.1320,0.2640)
+20 #(0.4200,0.4671,0.2100) #(0.0828,0.2484,0.4968)
+30 #(0.6200,0.9227,0.3100) #(0.1168,0.3504,0.7008)
+40 #(0.8200,0.9863,0.4100) #(0.1508,0.4524,0.9048)</code></pre>
+<p>Set restitution to one and compare bounce heights. Angular damping can still reduce spin even when the vertical bounce is nearly elastic.</p>
 <p>Set restitution to 1.0 and compare successive bounce heights.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>@(0,2,0) =&gt; vec3 position;
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/integration_basics/">Glenn Fiedler — Numerical integration for game physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">@(0,2,0) =&gt; vec3 position;
 @(1,-2,0.5) =&gt; vec3 velocity;
 @(0.,0.,0.) =&gt; vec3 angle;
 @(0.2,0.6,1.2) =&gt; vec3 spin;

@@ -4,23 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manage resource loading, with a loading screen</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Manage resource loading, with a loading screen</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Manage resource loading, with a loading screen/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Divide the generated table into small chunks. Finish all samples in one chunk before reporting progress.</li>
-<li>Report completed work as a proportion of the total. Advance now after each chunk so other shreds can run.</li>
-<li>Announce readiness only after the last chunk and inspect a generated sample. If changing the chunk size, use one that divides the current table size or clamp the last chunk.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A loading screen reports work completed while the level prepares resources. Progress is a view of the loader state rather than a timer alone.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Manage resource loading, with a loading screen/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Represent preparation as a series of jobs with a known count or weight. Finish a unit of work before incrementing its progress and expose the value to the presentation.</p>
+<h3>Set up the input and state</h3>
+<p>Divide the generated table into small chunks. Finish all samples in one chunk before reporting progress.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">float table[128];
+16 =&gt; int block;
+for (0 =&gt; int start; start &lt; table.size(); block +=&gt; start) {
+    for (start =&gt; int i; i &lt; start+block; i++) Math.sin(i*2*pi/table.size()) =&gt; table[i];
+    &lt;&lt;&lt; &quot;loading&quot;,100*(start+block)/table.size() &gt;&gt;&gt;;
+    16::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;level ready&quot;,table[32] &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Report completed work as a proportion of the total. Advance now after each chunk so other shreds can run.</p>
+<figure><figcaption>Source lines 6–10</figcaption><pre><code class="language-chuck">    for (start =&gt; int i; i &lt; start+block; i++) Math.sin(i*2*pi/table.size()) =&gt; table[i];
+    &lt;&lt;&lt; &quot;loading&quot;,100*(start+block)/table.size() &gt;&gt;&gt;;
+    16::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;level ready&quot;,table[32] &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Announce readiness only after the last chunk and inspect a generated sample. If changing the chunk size, use one that divides the current table size or clamp the last chunk.</p>
+<h2>Design choices and limitations</h2>
+<p>To stay responsive, divide expensive tasks into bounded chunks or let a separate subsystem perform the work. Completion and failure need distinct states so the game starts only with required resources ready.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">loading 12
+loading 25
+loading 37
+loading 50
+loading 62
+loading 75
+loading 87
+loading 100
+level ready 1.000000</code></pre>
+<p>Add a heavy job and compare equal-count progress with weighted progress. Check that the progress indicator does not reach completion before the last job finishes.</p>
 <p>Change the chunk size from 16 to 32 to compare progress cadence while keeping the final table unchanged.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Generate resources in chunks and yield time between them. Start the level only after all work is complete.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Generate resources in chunks and yield time between them. Start the level only after all work is complete.
 
 float table[128];
 16 =&gt; int block;

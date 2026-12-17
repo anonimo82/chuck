@@ -4,23 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Attach objects to limbs</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Attach objects to limbs</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Attach objects to limbs/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Define the object position relative to the wrist before applying any world transform.</li>
-<li>Rotate that local offset with the arm angle. Use sine and cosine to transform the two offset components.</li>
-<li>Add the rotated offset to the world-space wrist position. The object follows the attachment without updating its local offset.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A held object&#x27;s coordinates are defined relative to a skeletal attachment point. Its world transform depends on the entire limb chain.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Attach objects to limbs/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Evaluate the parent pose first, then combine the limb transform with the item&#x27;s offset. Update the held item after the joint calculation on each tick.</p>
+<h3>Set up the input and state</h3>
+<p>Define the object position relative to the wrist before applying any world transform.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">@(2.0,3.0,0.0) =&gt; vec3 wrist;
+@(0.5,0.2,0.0) =&gt; vec3 offset;
+for (0 =&gt; int i; i &lt; 4; i++) {
+    i*pi/6 =&gt; float a;
+    &lt;&lt;&lt; &quot;object&quot;, wrist + @(offset.x*Math.cos(a)-offset.y*Math.sin(a), offset.x*Math.sin(a)+offset.y*Math.cos(a),0.0) &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Rotate that local offset with the arm angle. Use sine and cosine to transform the two offset components.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">@(2.0,3.0,0.0) =&gt; vec3 wrist;
+@(0.5,0.2,0.0) =&gt; vec3 offset;
+for (0 =&gt; int i; i &lt; 4; i++) {
+    i*pi/6 =&gt; float a;
+    &lt;&lt;&lt; &quot;object&quot;, wrist + @(offset.x*Math.cos(a)-offset.y*Math.sin(a), offset.x*Math.sin(a)+offset.y*Math.cos(a),0.0) &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Add the rotated offset to the world-space wrist position. The object follows the attachment without updating its local offset.</p>
+<h2>Design choices and limitations</h2>
+<p>Author the offset in the attachment&#x27;s local coordinate space. A fixed world offset can appear correct in the bind pose and drift as the limb rotates.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">object #(2.5000,3.2000,0.0000)
+object #(2.3330,3.4232,0.0000)
+object #(2.0768,3.5330,0.0000)
+object #(1.8000,3.5000,0.0000)</code></pre>
+<p>Rotate the parent joint and compare the attached object&#x27;s relative offset. It should rotate around the limb rather than sliding in world axes.</p>
 <p>Set one offset component to zero and compare the resulting positions as the wrist rotates.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Rotate the local offset by the arm angle. Add it to the wrist&#x27;s world-space position.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Rotate the local offset by the arm angle. Add it to the wrist&#x27;s world-space position.
 
 @(2.0,3.0,0.0) =&gt; vec3 wrist;
 @(0.5,0.2,0.0) =&gt; vec3 offset;

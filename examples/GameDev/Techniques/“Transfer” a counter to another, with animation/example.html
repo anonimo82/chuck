@@ -4,23 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>“Transfer” a counter to another, with animation</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>“Transfer” a counter to another, with animation</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/“Transfer” a counter to another, with animation/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Keep source and destination values separately. Choose a maximum transfer amount per frame.</li>
-<li>Move the smaller of the remaining source and the frame amount. Add exactly that amount to the destination.</li>
-<li>Print both values and advance time after each transfer. Stop when the source reaches zero, including any partial final frame.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A counter transfer communicates movement of a quantity between two places. Animation can reveal the transfer in smaller pieces while keeping its accounting exact.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/“Transfer” a counter to another, with animation/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Compute the total transferable amount first. At each animation tick subtract the same quantity you add to the destination and shorten the final step to the remainder.</p>
+<h3>Set up the input and state</h3>
+<p>Keep source and destination values separately. Choose a maximum transfer amount per frame.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">23 =&gt; int bonus;
+100 =&gt; int points;
+while (bonus &gt; 0) {
+    Math.min(5, bonus) $ int =&gt; int elevation;
+    elevation -=&gt; bonus;
+    elevation +=&gt; points;
+    &lt;&lt;&lt; &quot;bonus and total&quot;, bonus, points &gt;&gt;&gt;;
+    80::ms =&gt; now;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Move the smaller of the remaining source and the frame amount. Add exactly that amount to the destination.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Print both values and advance time after each transfer. Stop when the source reaches zero, including any partial final frame.</p>
+<figure><figcaption>Source lines 5–11</figcaption><pre><code class="language-chuck">while (bonus &gt; 0) {
+    Math.min(5, bonus) $ int =&gt; int elevation;
+    elevation -=&gt; bonus;
+    elevation +=&gt; points;
+    &lt;&lt;&lt; &quot;bonus and total&quot;, bonus, points &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}</code></pre></figure>
+<h2>Check conservation during the last tick</h2>
+<p>The first sample shows 18 plus 105, and the final one shows zero plus 123. Their sums both equal 123. The usual transfer is five per update, but only three units remain at the last tick. Moving another five would violate the rule that the source balance stays nonnegative.</p>
+<h2>Design choices and limitations</h2>
+<p>If the real transaction has already committed, keep display values separate from the authoritative quantities. An animation skip should finish at the final real state.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">bonus and total 18 105
+bonus and total 13 110
+bonus and total 8 115
+bonus and total 3 120
+bonus and total 0 123</code></pre>
+<p>Check the sum of source and destination on every printed step. Try transferring more than the source contains.</p>
 <p>Change the source to 11 and confirm the last transfer moves one point and the combined total stays constant.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Transfer a small amount per frame. Add exactly as much to the destination counter as you subtract from the source.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Transfer a small amount per frame. Add exactly as much to the destination counter as you subtract from the source.
 
 23 =&gt; int bonus;
 100 =&gt; int points;

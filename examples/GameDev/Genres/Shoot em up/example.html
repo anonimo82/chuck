@@ -4,23 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shoot em up</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Shoot em up</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Shoot em up/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store each enemy&#x27;s remaining distance in its lane. Clamp left and right movement to the lane indices.</li>
-<li>Resolve a shot against the live target in the current lane and mark a hit as gone before advancing enemies.</li>
-<li>Advance each remaining enemy once. Check for collision only in the tick it reaches the player&#x27;s lane depth.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A scrolling shooter can simulate input, projectiles and targets as separate lists updated in a stable order.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Shoot em up/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Spawn a projectile from a known position, move it with its own speed and resolve hits after movement. Record destroyed targets and expended shots before compacting storage.</p>
+<h3>Build the starting state</h3>
+<p>Store each enemy&#x27;s remaining distance in its lane. Clamp left and right movement to the lane indices.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;ja.jddj&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+[5,4,6] @=&gt; int enemies[];
+1 =&gt; int lane;
+0 =&gt; int points;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    moves.charAt(i) =&gt; int t;
+    Math.max(0,Math.min(2,lane+(t==100)-(t==97))) $ int =&gt; lane;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Resolve a shot against the live target in the current lane and mark a hit as gone before advancing enemies.</p>
+<figure><figcaption>Source lines 11–23</figcaption><pre><code class="language-chuck">    if (t==106 &amp;&amp; enemies[lane]&gt;0) {
+        -1 =&gt; enemies[lane];
+        points++;
+    }
+    for (0 =&gt; int n; n &lt; enemies.size(); n++) {
+        if (enemies[n]&lt;=0) continue;
+        enemies[n]--;
+        if (enemies[n]==0 &amp;&amp; n==lane) {
+            &lt;&lt;&lt; &quot;collision&quot; &gt;&gt;&gt;;
+            me.exit();
+        }
+    }
+    &lt;&lt;&lt; &quot;lane and score&quot;,lane,points &gt;&gt;&gt;;</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Advance each remaining enemy once. Check for collision only in the tick it reaches the player&#x27;s lane depth.</p>
+<figure><figcaption>Source lines 19–24</figcaption><pre><code class="language-chuck">            &lt;&lt;&lt; &quot;collision&quot; &gt;&gt;&gt;;
+            me.exit();
+        }
+    }
+    &lt;&lt;&lt; &quot;lane and score&quot;,lane,points &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Choose whether one shot can hit more than one target. For a single-hit shot, consume it immediately after applying the first hit. For fast shots, check the swept segment instead of just the final point.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">lane and score 1 1
+lane and score 0 1
+lane and score 0 1
+lane and score 0 2
+lane and score 1 2
+&quot;collision&quot; :(string)</code></pre>
+<p>Place two targets on the path and follow one projectile through the update. Confirm that your intended number of targets lose health.</p>
 <p>Pass :....... and observe the collision a fired shot can prevent. Compare points with the default run.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Advance enemies toward the player and resolve shots in the current lane. Use a/d to move the ship, j to fire, and a period to wait.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Advance enemies toward the player and resolve shots in the current lane. Use a/d to move the ship, j to fire, and a period to wait.
 
 &quot;ja.jddj&quot; =&gt; string moves;
 if (me.args()) me.arg(0) =&gt; moves;

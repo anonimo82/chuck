@@ -4,24 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A* with jump points</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>A* with jump points</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/AI/A-star with jump points/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Build a grid surrounded by walls. Encode each cell as row times width plus column.</li>
-<li>Jump over the middle of a straight corridor. Stop at a junction, a turn, a dead end or the goal. The jump cost equals the number of grid edges traversed.</li>
-<li>Select the open jump point with lowest cost plus Manhattan distance. Record predecessors on improvement and walk them backwards from the goal.</li>
-<li>This four-way corridor optimization illustrates jump-point search on a restricted grid. Diagonal jump-point search also needs forced-neighbor pruning rules.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A path is a sequence of legal moves through walkable cells. The search must prefer short routes even when a wall forces the agent to walk temporarily away from the destination.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/AI/A-star with jump points/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Store g as the number of moves already made and estimate the remaining distance with the Manhattan metric. A single grid edge costs one. A corridor shortcut spanning five cells still costs five, which preserves the priority of paths that use it.</p>
+<h3>Model the decision</h3>
+<p>Build a grid surrounded by walls. Encode each cell as row times width plus column.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[&quot;#########&quot;,&quot;#S.....##&quot;,&quot;######.##&quot;,&quot;##.....G#&quot;,&quot;#########&quot;] @=&gt; string map[];
+9 =&gt; int width;
+45 =&gt; int size;
+10 =&gt; int start;
+34 =&gt; int goal;
+[1,-1,9,-9] @=&gt; int directions[];
+int costs[size]; int parent[size]; int closed[size];
+for (int i; i &lt; size; i++) { 999 =&gt; costs[i]; -1 =&gt; parent[i]; }</code></pre></figure>
+<h3>Run the decision</h3>
+<p>Jump over the middle of a straight corridor. Stop at a junction, a turn, a dead end or the goal. The jump cost equals the number of grid edges traversed.</p>
+<figure><figcaption>Source lines 16–28</figcaption><pre><code class="language-chuck">    for (auto delta : directions) if (free(cell + delta)) count++;
+    return count;
+}
+fun int estimate(int cell) {
+    return Math.abs(cell % width - goal % width) + Math.abs(cell / width - goal / width);
+}
+while (true) {
+    -1 =&gt; int best;
+    for (int i; i &lt; size; i++)
+        if (!closed[i] &amp;&amp; costs[i] &lt; 999 &amp;&amp; (best &lt; 0 || costs[i] + estimate(i) &lt; costs[best] + estimate(best))) i =&gt; best;
+    if (best &lt; 0 || best == goal) break;
+    1 =&gt; closed[best];
+    for (auto delta : directions) {</code></pre></figure>
+<h3>Read the trace</h3>
+<p>Select the open jump point with lowest cost plus Manhattan distance. Record predecessors on improvement and walk them backwards from the goal.</p>
+<figure><figcaption>Source lines 40–44</figcaption><pre><code class="language-chuck">    }
+}
+&lt;&lt;&lt; &quot;Path cost:&quot;, costs[goal] &gt;&gt;&gt;;
+for (goal =&gt; int cell; cell &gt;= 0; parent[cell] =&gt; cell)
+    &lt;&lt;&lt; &quot;Jump point (destination first):&quot;, cell % width, cell / width &gt;&gt;&gt;;</code></pre></figure>
+<p>This four-way corridor optimization illustrates jump-point search on a restricted grid. Diagonal jump-point search also needs forced-neighbor pruning rules.</p>
+<h2>Why a jump costs more than one</h2>
+<p>From start (1, 1) the scanner can move five cells right without a turn. At (6, 1) it must retain the corner because the next cell to the right is a wall. It then moves two cells down, reaches another decision point, and moves one cell right to the goal. The three stored edges therefore have total cost 5 + 2 + 1 = 8. Charging one point per shortcut would give the wrong cost and could change which route wins.</p>
+<h2>Design choices and limitations</h2>
+<p>The corridor scanner stops where a turn, junction, wall, or goal requires a new decision. Its reduction assumes a four-connected grid with a wall border and uniform costs. Full Jump Point Search prunes moves based on how the search reached a node and needs additional rules for diagonal movement.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Path cost: 8
+Jump point (destination first): 7 3
+Jump point (destination first): 6 3
+Jump point (destination first): 6 1
+Jump point (destination first): 1 1</code></pre>
+<p>Walk the printed predecessor chain backwards and count the individual grid moves between consecutive points. The total must equal the reported cost. An unreachable goal should be handled separately from a route with a large finite cost.</p>
 <p>Move the goal to another walkable cell and update its index. Check the printed cost against the number of single-cell steps through the corridor.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// A* on a four-way grid with corridor jump points.
+<h2>Further reading</h2>
+<p><a href="https://www.redblobgames.com/pathfinding/a-star/introduction.html">Red Blob Games — Introduction to A*</a></p>
+<p><a href="https://harabor.net/data/papers/harabor-grastien-aaai11.pdf">Harabor and Grastien — Online Graph Pruning for Pathfinding on Grid Maps</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// A* on a four-way grid with corridor jump points.
 [&quot;#########&quot;,&quot;#S.....##&quot;,&quot;######.##&quot;,&quot;##.....G#&quot;,&quot;#########&quot;] @=&gt; string map[];
 9 =&gt; int width;
 45 =&gt; int size;

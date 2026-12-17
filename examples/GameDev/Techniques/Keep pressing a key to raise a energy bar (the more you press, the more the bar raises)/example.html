@@ -4,23 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Keep pressing a key to raise a energy bar (the more you press, the more the bar raises)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Keep pressing a key to raise a energy bar (the more you press, the more the bar raises)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Keep pressing a key to raise a energy bar (the more you press, the more the bar raises)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store the previous and current key states. Count a press only on the transition from released to held.</li>
-<li>Add a fixed charge per press and cap the bar at its maximum.</li>
-<li>Save the current key state for the next update. Read the trace to distinguish a held input from repeated presses.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A repeat-press meter needs a defined distinction between a new press and a held key. Each accepted event adds a fixed amount of energy.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Keep pressing a key to raise a energy bar (the more you press, the more the bar raises)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Count distinct transitions, add the amount, and clamp to the maximum before rendering. If adding decay, use elapsed simulation time to determine the loss.</p>
+<h3>Set up the input and state</h3>
+<p>Store the previous and current key states. Count a press only on the transition from released to held.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[0,1,1,0,1,0,1,0,1] @=&gt; int keyCode[];
+0 =&gt; int energy;
+0 =&gt; int before;
+for (0 =&gt; int i; i &lt; keyCode.size(); i++) {
+    if (keyCode[i] &amp;&amp; !before) Math.min(100, energy + 30) $ int =&gt; energy;
+    keyCode[i] =&gt; before;
+    &lt;&lt;&lt; &quot;energy&quot;, energy &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Add a fixed charge per press and cap the bar at its maximum.</p>
+<figure><figcaption>Source lines 5–10</figcaption><pre><code class="language-chuck">0 =&gt; int before;
+for (0 =&gt; int i; i &lt; keyCode.size(); i++) {
+    if (keyCode[i] &amp;&amp; !before) Math.min(100, energy + 30) $ int =&gt; energy;
+    keyCode[i] =&gt; before;
+    &lt;&lt;&lt; &quot;energy&quot;, energy &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Save the current key state for the next update. Read the trace to distinguish a held input from repeated presses.</p>
+<h2>Design choices and limitations</h2>
+<p>Rate caps and alternative input methods can use the same meter interface. Keep the trigger condition at the capacity boundary so sustained presses do not repeatedly fire a one-shot action.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">energy 0
+energy 30
+energy 30
+energy 30
+energy 60
+energy 60
+energy 90
+energy 90
+energy 100</code></pre>
+<p>Feed enough presses to exceed the cap, then simulate a long hold. Inspect which inputs raise the meter and whether the display clamps.</p>
 <p>Try a long run of held samples, then alternate held and released samples. Compare the energy gained.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Reward each new press. Detect the rising edge so a held key counts only once.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Reward each new press. Detect the rising edge so a held key counts only once.
 
 [0,1,1,0,1,0,1,0,1] @=&gt; int keyCode[];
 0 =&gt; int energy;

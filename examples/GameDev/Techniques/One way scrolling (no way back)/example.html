@@ -4,23 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>One way scrolling (no way back)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>One way scrolling (no way back)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/One way scrolling (no way back)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Compute the desired camera coordinate using a lead distance behind the player.</li>
-<li>Take the maximum of the old camera coordinate and the current request. This prevents a leftward retreat.</li>
-<li>Clamp the reported player position to the new left edge so it stays in the playable viewport.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A one-way camera remembers how far it has advanced. Input moving backwards should respect the chosen boundary policy.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/One way scrolling (no way back)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Update the highest reached camera coordinate from the desired position, then clamp backward motion against the stored limit.</p>
+<h3>Set up the input and state</h3>
+<p>Compute the desired camera coordinate using a lead distance behind the player.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">[2,5,8,7,3,11] @=&gt; int requests[];
+0 =&gt; int camera;
+for (0 =&gt; int i; i &lt; requests.size(); i++) {
+    Math.max(camera, requests[i]-2) $ int =&gt; camera;
+    &lt;&lt;&lt; &quot;camera and player&quot;, camera, Math.max(camera, requests[i]) $ int &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Take the maximum of the old camera coordinate and the current request. This prevents a leftward retreat.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">[2,5,8,7,3,11] @=&gt; int requests[];
+0 =&gt; int camera;
+for (0 =&gt; int i; i &lt; requests.size(); i++) {
+    Math.max(camera, requests[i]-2) $ int =&gt; camera;
+    &lt;&lt;&lt; &quot;camera and player&quot;, camera, Math.max(camera, requests[i]) $ int &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Clamp the reported player position to the new left edge so it stays in the playable viewport.</p>
+<h2>Design choices and limitations</h2>
+<p>Camera and collision ownership remain separate. If the avatar cannot walk outside the camera, impose a matching movement bound and resolve it in world space.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">camera and player 0 2
+camera and player 3 5
+camera and player 6 8
+camera and player 6 7
+camera and player 6 6
+camera and player 9 11</code></pre>
+<p>Advance and then move left. Verify that the camera stays at its highest previous position.</p>
 <p>Increase a backward move and confirm that the camera neither retreats nor allows the player behind its left boundary.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Remember the furthest the camera has moved. Keep the character from exiting behind the new left edge.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Remember the furthest the camera has moved. Keep the character from exiting behind the new left edge.
 
 [2,5,8,7,3,11] @=&gt; int requests[];
 0 =&gt; int camera;

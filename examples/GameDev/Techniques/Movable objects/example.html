@@ -4,23 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Movable objects</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Movable objects</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Movable objects/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Calculate the player’s candidate cell and identify whether a crate occupies it.</li>
-<li>Before committing any movement, check that the crate’s next cell is free.</li>
-<li>On success, move the crate and player together. On failure, leave both positions unchanged.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A pushable object changes position only when a player contacts it and the proposed destination is free.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Movable objects/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Compute the push direction from the attempted move. Validate the object&#x27;s destination first, then update both object and player in a single successful transition.</p>
+<h3>Set up the input and state</h3>
+<p>Calculate the player’s candidate cell and identify whether a crate occupies it.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">1 =&gt; int player;
+2 =&gt; int crate;
+5 =&gt; int wall;
+for (0 =&gt; int i; i &lt; 5; i++) {
+    player+1 =&gt; int forward;
+    if (forward == crate &amp;&amp; crate+1 != wall) {
+        crate++;
+        player++;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Before committing any movement, check that the crate’s next cell is free.</p>
+<figure><figcaption>Source lines 11–13</figcaption><pre><code class="language-chuck">    }
+    &lt;&lt;&lt; &quot;player and crate&quot;,player,crate &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>On success, move the crate and player together. On failure, leave both positions unchanged.</p>
+<figure><figcaption>Source lines 8–13</figcaption><pre><code class="language-chuck">    if (forward == crate &amp;&amp; crate+1 != wall) {
+        crate++;
+        player++;
+    }
+    &lt;&lt;&lt; &quot;player and crate&quot;,player,crate &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>For several pushable objects in a row, decide whether to move a chain or reject it. A failed operation should leave all involved positions unchanged.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">player and crate 2 3
+player and crate 3 4
+player and crate 3 4
+player and crate 3 4
+player and crate 3 4</code></pre>
+<p>Push the object into a wall and examine both positions. Try the same direction with an open destination to confirm the successful path.</p>
 <p>Move the wall one cell farther away and count the additional successful pushes.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Check the crate&#x27;s destination cell before moving either object. Keep both positions if the path is blocked.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Check the crate&#x27;s destination cell before moving either object. Keep both positions if the path is blocked.
 
 1 =&gt; int player;
 2 =&gt; int crate;

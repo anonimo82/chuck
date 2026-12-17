@@ -4,25 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Splines/Patches (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Splines/Patches (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A Bézier curve or patch exposes a smooth surface through a small set of procedural control points. Control points describe shape without requiring every rendered sample to be stored.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Splines - Patches/3d.ck:build/splines-and-patches.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Evaluate the four cubic Bezier basis weights for each sampled U and V.</li>
-<li>Multiply one U weight by one V weight for each control point. The example raises the four central controls and leaves the rest on the base plane.</li>
-<li>Sum the weighted heights and draw selected parameter lines. Endpoints are controlled by the outermost points as the basis weights converge at each boundary.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Use Bernstein weights in the curve parameter. For a patch, multiply weights from both parameter axes and sum the two-dimensional control grid into one position.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Evaluate the four cubic Bezier basis weights for each sampled U and V.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+fun float base(int i,float t) {
+    if (i==0) return (1-t)*(1-t)*(1-t);
+    if (i==1) return 3*t*(1-t)*(1-t);
+    if (i==2) return 3*t*t*(1-t);
+    return t*t*t;</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Multiply one U weight by one V weight for each control point. The example raises the four central controls and leaves the rest on the base plane.</p>
+<figure><figcaption>Source lines 12–19</figcaption><pre><code class="language-chuck">for (0 =&gt; int v; v&lt;=32; v++)
+    for (0 =&gt; int u; u&lt;=40; u++) {
+        0.0 =&gt; float z;
+        for (1 =&gt; int j; j&lt;=2; j++)
+            for (1 =&gt; int i; i&lt;=2; i++) 18*base(i,u/40.0)*base(j,v/32.0) +=&gt; z;
+        if (!(u%5) || !(v%4)) canvas.setPixel(u+10,(v+8-z)$int,@(0.5,0.8,0.95));
+    }
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Sum the weighted heights and draw selected parameter lines. Endpoints are controlled by the outermost points as the basis weights converge at each boundary.</p>
+<figure><figcaption>Source lines 14–19</figcaption><pre><code class="language-chuck">        0.0 =&gt; float z;
+        for (1 =&gt; int j; j&lt;=2; j++)
+            for (1 =&gt; int i; i&lt;=2; i++) 18*base(i,u/40.0)*base(j,v/32.0) +=&gt; z;
+        if (!(u%5) || !(v%4)) canvas.setPixel(u+10,(v+8-z)$int,@(0.5,0.8,0.95));
+    }
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>The first and last samples lie on the appropriate endpoint or corner control points. Internal controls generally pull the shape toward themselves without requiring it to pass through them.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 332202</code></pre>
+<p>Move an inner control point and compare middle samples with the endpoints or corners. Check whether neighboring patch edges share compatible control points.</p>
 <p>Increase one interior control&#x27;s contribution and compare the patch on either side of the center.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Evaluate the cubic Bezier basis along U and V. The product of the basis functions weights the sixteen patch control points.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Evaluate the cubic Bezier basis along U and V. The product of the basis functions weights the sixteen patch control points.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

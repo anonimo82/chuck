@@ -4,23 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Racer (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Racer (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Racer/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a top-view course with four corners and a finish at the start position.</li>
-<li>Compute desired planar velocity toward the next gate, slowing as the car approaches. Apply only part of the velocity correction each step for a visible turn radius.</li>
-<li>Advance the gate index only when the car enters the checkpoint radius. The trace gives map positions that can be drawn directly on a top-view canvas.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Represent progress through a course as an ordered set of checkpoints. The two examples differ in how the driver perceives the course and how a marker is accepted.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Racer/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>A top-view course can operate on planar positions. A first-person presentation converts a world displacement to view-space depth before projection. Distant gate widths shrink as depth increases.</p>
+<h3>Build the starting state</h3>
+<p>Generate a top-view course with four corners and a finish at the start position.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[@(0.,0.),@(5.,0.),@(5.,4.),@(0.,4.),@(0.,0.)] @=&gt; vec2 gates[];
+gates[0] =&gt; vec2 position;
+@(0.,0.) =&gt; vec2 velocity;
+1 =&gt; int gate;
+for (int tick; tick &lt; 300 &amp;&amp; gate &lt; gates.size(); tick++) {
+    gates[gate]-position =&gt; vec2 offset;
+    offset.magnitude() =&gt; float distance;
+    if (distance &lt; 0.3) {</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Compute desired planar velocity toward the next gate, slowing as the car approaches. Apply only part of the velocity correction each step for a visible turn radius.</p>
+<figure><figcaption>Source lines 10–19</figcaption><pre><code class="language-chuck">        &lt;&lt;&lt; &quot;Gate&quot;, gate, &quot;map position&quot;, position &gt;&gt;&gt;;
+        gate++;
+        continue;
+    }
+    offset * (Math.min(3.0,distance*6.0)/distance) =&gt; vec2 targetVelocity;
+    (targetVelocity-velocity)*0.3 +=&gt; velocity;
+    velocity*0.05 +=&gt; position;
+    50::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Lap complete:&quot;, gate == gates.size() &gt;&gt;&gt;;</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Advance the gate index only when the car enters the checkpoint radius. The trace gives map positions that can be drawn directly on a top-view canvas.</p>
+<figure><figcaption>Source lines 15–19</figcaption><pre><code class="language-chuck">    (targetVelocity-velocity)*0.3 +=&gt; velocity;
+    velocity*0.05 +=&gt; position;
+    50::ms =&gt; now;
+}
+&lt;&lt;&lt; &quot;Lap complete:&quot;, gate == gates.size() &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Keep presentation separate from lap logic. Accept a gate only in sequence, and test the crossing direction and lateral bounds when the checkpoint is a gate plane. A renderer can hide a marker without removing the checkpoint.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Gate 1 map position @(4.7410,0.0000)
+Gate 2 map position @(5.0060,3.8235)
+Gate 3 map position @(0.2573,4.0086)
+Gate 4 map position @(-0.0060,0.1747)
+Lap complete: 1</code></pre>
+<p>Move a gate sideways and change the steering rule. Inspect the tick when progress should advance, then check whether the projected gate agrees with the car&#x27;s actual track position.</p>
 <p>Increase the checkpoint radius and compare how early the car begins each corner.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Top-view racer follows a generated polygonal circuit.
+<h2>Further reading</h2>
+<p><a href="https://electronstudio.github.io/godot_racing/tutorial">Electron Studio — Godot Racing Game Tutorial</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Top-view racer follows a generated polygonal circuit.
 [@(0.,0.),@(5.,0.),@(5.,4.),@(0.,4.),@(0.,0.)] @=&gt; vec2 gates[];
 gates[0] =&gt; vec2 position;
 @(0.,0.) =&gt; vec2 velocity;

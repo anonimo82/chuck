@@ -4,25 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GUI</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>GUI</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A small GUI can use the same rectangles for drawing and hit testing. The state transition triggered by a hit should remain distinct from how the widget looks.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/GUI/example.ck:build/graphical-ui.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Define the button rectangle once and use it for both drawing and point inclusion tests.</li>
-<li>Record whether the button was pressed inside the rectangle. Check the transition from pressed to released to determine when to activate.</li>
-<li>Toggle the persistent button state only for a valid release and render the cursor over the result.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Represent the widget bounds and pointer coordinates in the same space. Evaluate focus or selection from the input, then pick colors and decoration from the resulting state.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Define the button rectangle once and use it for both drawing and point inclusion tests.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+[8,30,32,31] @=&gt; int mx[];
+[9,22,22,22] @=&gt; int my[];
+[0,1,1,0] @=&gt; int down[];
+0 =&gt; int before;
+0 =&gt; int armed;</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Record whether the button was pressed inside the rectangle. Check the transition from pressed to released to determine when to activate.</p>
+<figure><figcaption>Source lines 12–22</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i&lt;down.size(); i++) {
+    mx[i]&gt;=20 &amp;&amp; mx[i]&lt;44 &amp;&amp; my[i]&gt;=16 &amp;&amp; my[i]&lt;32 =&gt; int inside;
+    if (down[i] &amp;&amp; !before) inside =&gt; armed;
+    if (!down[i] &amp;&amp; before &amp;&amp; armed &amp;&amp; inside) !active =&gt; active;
+    down[i] =&gt; before;
+    canvas.fillRect(0,0,64,48,@(0.12,0.16,0.23));
+    canvas.fillRect(20,16,24,16,@(0.24+0.3*armed,0.35+0.5*active,0.6));
+    canvas.fillCircle(mx[i],my[i],2,@(1,1,1));
+}
+&lt;&lt;&lt; &quot;button active&quot;,active &gt;&gt;&gt;;
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Toggle the persistent button state only for a valid release and render the cursor over the result.</p>
+<figure><figcaption>Source lines 17–22</figcaption><pre><code class="language-chuck">    canvas.fillRect(0,0,64,48,@(0.12,0.16,0.23));
+    canvas.fillRect(20,16,24,16,@(0.24+0.3*armed,0.35+0.5*active,0.6));
+    canvas.fillCircle(mx[i],my[i],2,@(1,1,1));
+}
+&lt;&lt;&lt; &quot;button active&quot;,active &gt;&gt;&gt;;
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Continuous hover and button activation are separate events. For overlapping widgets, define a draw order and choose which widget consumes input before dispatching the event.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">button active 1
+RGB image 64 48 checksum 65472</code></pre>
+<p>Place the pointer on a shared edge. Use a boundary convention that assigns the edge to a single clickable region.</p>
 <p>Move the last pointer sample outside the rectangle and observe that the release no longer toggles the button.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Use the same rectangle for drawing and hit testing. Activate the button on release if the press began inside it.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Use the same rectangle for drawing and hit testing. Activate the button on release if the press began inside it.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

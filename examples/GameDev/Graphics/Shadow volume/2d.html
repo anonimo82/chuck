@@ -4,25 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shadow volume (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Shadow volume (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A shadow volume describes the region behind an occluder relative to a light. Receivers inside that region are candidates for the shadow contribution.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Shadow volume/2d.ck:build/shadow-volumes.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Identify the two silhouette endpoints in the 2D section and extend their edges away from the light.</li>
-<li>Evaluate the sign of the edge function for each pixel. Classify it as in shadow when it lies between the edges and behind the caster.</li>
-<li>Draw lit and shadowed pixels with separate colors. In a 3D renderer, extrude silhouette edges into faces and use stencil counting to classify visible fragments.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>The planar sketch uses a cross section to test a bounded region. The spatial example expands a square silhouette into four side planes with increasing depth. Both use a procedural occluder with known coordinates.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Identify the two silhouette endpoints in the 2D section and extend their edges away from the light.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+fun float side(float ax,float ay,float bx,float by,float x,float y) {
+    return (bx-ax)*(y-ay)-(by-ay)*(x-ax);
+}
+for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {
+    x&gt;=24 &amp;&amp; side(24,18,60,-2,x,y)&gt;=0 &amp;&amp; side(24,28,60,48,x,y)&lt;=0 =&gt; int shadow;</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Evaluate the sign of the edge function for each pixel. Classify it as in shadow when it lies between the edges and behind the caster.</p>
+<figure><figcaption>Source lines 11–16</figcaption><pre><code class="language-chuck">    if (shadow) canvas.setPixel(x,y,@(0.14,0.17,0.26));
+    else canvas.setPixel(x,y,@(0.7,0.67,0.5));
+}
+canvas.fillRect(23,18,2,11,@(0.1,0.1,0.1));
+canvas.fillCircle(12,23,2,@(1,1,0.8));
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Draw lit and shadowed pixels with separate colors. In a 3D renderer, extrude silhouette edges into faces and use stencil counting to classify visible fragments.</p>
+<figure><figcaption>Source lines 11–16</figcaption><pre><code class="language-chuck">    if (shadow) canvas.setPixel(x,y,@(0.14,0.17,0.26));
+    else canvas.setPixel(x,y,@(0.7,0.67,0.5));
+}
+canvas.fillRect(23,18,2,11,@(0.1,0.1,0.1));
+canvas.fillCircle(12,23,2,@(1,1,0.8));
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>An arbitrary 3D mesh requires silhouette extraction from adjacent front- and back-facing polygons. Closed front and back caps and consistent winding matter when a renderer uses a stencil counting pass.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 344387</code></pre>
+<p>Choose points just inside and outside one side plane at the same depth. A receiver between the occluder and the light should remain outside the shadow.</p>
 <p>Move one of the far endpoints and compare the shape and width of the shadow.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Extrude the silhouette edges away from the light. This 2D cross section tests whether a point lies inside the volume, illustrating the geometry behind a 3D stencil implementation.
+<h2>Further reading</h2>
+<p><a href="https://gamedev.net/tutorials/programming/graphics/the-theory-of-stencil-shadow-volumes-r1873">GameDev.net — Theory of Stencil Shadow Volumes</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Extrude the silhouette edges away from the light. This 2D cross section tests whether a point lies inside the volume, illustrating the geometry behind a 3D stencil implementation.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

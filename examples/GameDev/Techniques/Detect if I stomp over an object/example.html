@@ -4,23 +4,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detect if I stomp over an object</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Detect if I stomp over an object</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Detect if I stomp over an object/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store the foot height before and after the movement step. Look for an upper-edge crossing while descending.</li>
-<li>Solve for the crossing fraction and interpolate the character’s X at that instant.</li>
-<li>Check that X lies inside the platform’s horizontal span. Resolve a valid contact at the surface in the full simulation.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Landing on an object from above is a directed crossing, not just a final overlap. It distinguishes a stomp from a side collision.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Detect if I stomp over an object/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Compare old and new feet height with the object&#x27;s top and require horizontal overlap. Apply the stomp outcome only during downward movement.</p>
+<h3>Set up the input and state</h3>
+<p>Store the foot height before and after the movement step. Look for an upper-edge crossing while descending.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">4.5 =&gt; float feetBefore;
+1.5 =&gt; float feetAfter;
+3.0 =&gt; float top;
+(top - feetBefore)/(feetAfter - feetBefore) =&gt; float t;
+1.0 + t*(4.0-1.0) =&gt; float x;
+&lt;&lt;&lt; &quot;landing&quot;, feetBefore &gt;= top &amp;&amp; feetAfter &lt;= top &amp;&amp; x &gt;= 2 &amp;&amp; x &lt; 5, &quot;x&quot;, x &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Solve for the crossing fraction and interpolate the character’s X at that instant.</p>
+<figure><figcaption>Source lines 4–8</figcaption><pre><code class="language-chuck">1.5 =&gt; float feetAfter;
+3.0 =&gt; float top;
+(top - feetBefore)/(feetAfter - feetBefore) =&gt; float t;
+1.0 + t*(4.0-1.0) =&gt; float x;
+&lt;&lt;&lt; &quot;landing&quot;, feetBefore &gt;= top &amp;&amp; feetAfter &lt;= top &amp;&amp; x &gt;= 2 &amp;&amp; x &lt; 5, &quot;x&quot;, x &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Check that X lies inside the platform’s horizontal span. Resolve a valid contact at the surface in the full simulation.</p>
+<h2>Find the actual crossing position</h2>
+<p>The feet move from 4.5 to 1.5 while the platform top is at 3. The vertical crossing is halfway through the tick. The horizontal coordinate moves from 1 to 4, so it is 2.5 at contact. That lies in the platform&#x27;s [2, 5) interval, even though the actor is outside the platform at the start of the step.</p>
+<h2>Design choices and limitations</h2>
+<p>For fast diagonal motion, evaluate horizontal overlap at the vertical crossing time. Use relative motion when the target moved during the same step.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">landing 1 x 2.500000</code></pre>
+<p>Test the same horizontal overlap while moving upward. It should not be classified as a stomp.</p>
 <p>Shift the horizontal path to cross the edge outside the platform. The height crosses in both cases, but only one is a landing.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Cross the platform&#x27;s upper edge only while falling. Interpolate X at the instant of contact so the character cannot tunnel through the platform.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Cross the platform&#x27;s upper edge only while falling. Interpolate X at the instant of contact so the character cannot tunnel through the platform.
 
 4.5 =&gt; float feetBefore;
 1.5 =&gt; float feetAfter;

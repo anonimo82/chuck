@@ -4,23 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beat em up match</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Beat em up match</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Beat em up match/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Represent each turn as a pair of commands. The player supplies one command and the rival reads from its repeating sequence.</li>
-<li>Use the same damage function in both directions. A strike is blocked by guard, and a grab scores against guard. Compute both outcomes from the selected commands before moving on.</li>
-<li>Subtract the damage from both health values and end the loop when either reaches zero. The trace shows each round and both remaining health values.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A fighting match is a loop over player and rival intentions. The prototype uses a few discrete actions so the interaction matrix can be tested before adding movement and animation.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Beat em up match/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Take a snapshot of both chosen commands, then apply the pair of damage outcomes. This prevents the actor processed first from gaining an unintended advantage in a simultaneous exchange.</p>
+<h3>Build the starting state</h3>
+<p>Represent each turn as a pair of commands. The player supplies one command and the rival reads from its repeating sequence.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">fun int damage(int attack, int defense) {
+    if (attack == 99 &amp;&amp; defense != 103) return 3;
+    if (attack == 112 &amp;&amp; defense == 103) return 4;
+    return 0;
+}
+&quot;cgpcgc&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+&quot;pcgcpp&quot; =&gt; string rival;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Use the same damage function in both directions. A strike is blocked by guard, and a grab scores against guard. Compute both outcomes from the selected commands before moving on.</p>
+<figure><figcaption>Source lines 13–20</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; a &gt; 0 &amp;&amp; b &gt; 0; i++) {
+    moves.charAt(i) =&gt; int x;
+    rival.charAt(i%rival.length()) =&gt; int y;
+    damage(y,x) -=&gt; a;
+    damage(x,y) -=&gt; b;
+    &lt;&lt;&lt; &quot;round and health&quot;,i+1,Math.max(0,a) $ int,Math.max(0,b) $ int &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;health difference&quot;,a-b &gt;&gt;&gt;;</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Subtract the damage from both health values and end the loop when either reaches zero. The trace shows each round and both remaining health values.</p>
+<figure><figcaption>Source lines 16–20</figcaption><pre><code class="language-chuck">    damage(y,x) -=&gt; a;
+    damage(x,y) -=&gt; b;
+    &lt;&lt;&lt; &quot;round and health&quot;,i+1,Math.max(0,a) $ int,Math.max(0,b) $ int &gt;&gt;&gt;;
+}
+&lt;&lt;&lt; &quot;health difference&quot;,a-b &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>In a real-time implementation, split an attack into startup, active and recovery ticks. Put the hit decision in the active interval and remember which targets this attack has already hit.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">round and health 1 12 9
+round and health 2 12 9
+round and health 3 12 5
+round and health 4 9 2
+round and health 5 5 2
+round and health 6 5 0
+health difference 6</code></pre>
+<p>Swap the two input sequences and check that exchanging sides exchanges the health deltas. A simultaneous knockout needs an explicit match result.</p>
 <p>Pass :gggggg and compare the results with :cccccc. Use the trace to identify when the rival grabs and when it strikes.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Resolve both actions simultaneously. A block absorbs a strike, a grab defeats a block, and a strike interrupts a grab. Pass :cgpc to try a different sequence.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Resolve both actions simultaneously. A block absorbs a strike, a grab defeats a block, and a strike interrupts a grab. Pass :cgpc to try a different sequence.
 
 fun int damage(int attack, int defense) {
     if (attack == 99 &amp;&amp; defense != 103) return 3;

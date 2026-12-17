@@ -4,23 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hang</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Hang</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Hang/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Look for the hands crossing the ledge height while falling. In a level, also check lateral reach and body clearance.</li>
-<li>On a grab, enter the hanging state and place the feet below the ledge by the hand-to-foot distance.</li>
-<li>While hanging, suspend falling motion. A climb places the feet at the ledge height, while release would re-enter falling state.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Ledge hanging begins when the hands cross a reachable boundary and the character can attach there. Once attached, free-fall integration stops.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Hang/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Check the hands&#x27; previous and next height, overlap with the ledge, and any desired facing condition. Store the attachment point and derive character position from it.</p>
+<h3>Set up the input and state</h3>
+<p>Look for the hands crossing the ledge height while falling. In a level, also check lateral reach and body clearance.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">2.0 =&gt; float edge;
+2.3 =&gt; float handsBefore;
+1.8 =&gt; float handsAfter;
+handsBefore &gt;= edge &amp;&amp; handsAfter &lt;= edge =&gt; int hanging;
+if (hanging) {
+    edge - 0.8 =&gt; float feet;
+    &lt;&lt;&lt; &quot;hanging&quot;,feet &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;climbed&quot;,edge &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>On a grab, enter the hanging state and place the feet below the ledge by the hand-to-foot distance.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>While hanging, suspend falling motion. A climb places the feet at the ledge height, while release would re-enter falling state.</p>
+<figure><figcaption>Source lines 6–11</figcaption><pre><code class="language-chuck">handsBefore &gt;= edge &amp;&amp; handsAfter &lt;= edge =&gt; int hanging;
+if (hanging) {
+    edge - 0.8 =&gt; float feet;
+    &lt;&lt;&lt; &quot;hanging&quot;,feet &gt;&gt;&gt;;
+    &lt;&lt;&lt; &quot;climbed&quot;,edge &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Use clearance tests for the torso and for the destination of a climb-up action. If a ledge moves, store the anchor in its local coordinates.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">hanging 1.200000
+climbed 2.000000</code></pre>
+<p>Change the hand path to fall short of the ledge, then compare the attach decision with a path that crosses it.</p>
 <p>Set the previous hand height below the ledge and verify that the crossing no longer triggers.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Grab the ledge when the hands cross it while falling and the character has room. Suspend gravity until the player climbs up or lets go.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Grab the ledge when the hands cross it while falling and the character has room. Suspend gravity until the player climbs up or lets go.
 
 2.0 =&gt; float edge;
 2.3 =&gt; float handsBefore;

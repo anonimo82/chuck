@@ -4,23 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manage high scores</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Manage high scores</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Manage high scores/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store a fixed list sorted from highest to lowest. Search for the first entry strictly below the new score.</li>
-<li>Shift entries one slot down starting with the last slot. Stop when you reach the insertion index.</li>
-<li>Write the score and print the resulting ranks. Scores below the cutoff leave the list alone.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A high-score table is ordered, bounded data. The work is to insert an entry consistently and preserve the result across sessions if persistence is needed.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Manage high scores/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Choose a comparator and a tie rule, find the insertion position, and trim beyond the capacity. Keep a score and its player name together during movement.</p>
+<h3>Set up the input and state</h3>
+<p>Store a fixed list sorted from highest to lowest. Search for the first entry strictly below the new score.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[90,70,30] @=&gt; int highScores[];
+80 =&gt; int points;
+for (0 =&gt; int i; i &lt; highScores.size(); i++) {
+    if (points &gt; highScores[i]) {
+        for (highScores.size()-1 =&gt; int j; j &gt; i; j--) highScores[j-1] =&gt; highScores[j];
+        points =&gt; highScores[i];
+        break;
+    }</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Shift entries one slot down starting with the last slot. Stop when you reach the insertion index.</p>
+<figure><figcaption>Source lines 12–12</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i &lt; highScores.size(); i++) &lt;&lt;&lt; i+1,highScores[i] &gt;&gt;&gt;;</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Write the score and print the resulting ranks. Scores below the cutoff leave the list alone.</p>
+<figure><figcaption>Source lines 8–12</figcaption><pre><code class="language-chuck">        points =&gt; highScores[i];
+        break;
+    }
+}
+for (0 =&gt; int i; i &lt; highScores.size(); i++) &lt;&lt;&lt; i+1,highScores[i] &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>When persisting scores, validate data read from disk and commit writes atomically where possible. Store a version if you expect the record layout to change.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">1 90
+2 80
+3 70</code></pre>
+<p>Insert a tied score and a score below the lowest entry. Check their ordering and that the table never grows past its limit.</p>
 <p>Try a score below 30 and one above 90. Confirm the list continues to have exactly three entries.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Insert the score only if it places on the leaderboard. Shift entries from the bottom up to avoid overwriting them.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Insert the score only if it places on the leaderboard. Shift entries from the bottom up to avoid overwriting them.
 
 [90,70,30] @=&gt; int highScores[];
 80 =&gt; int points;

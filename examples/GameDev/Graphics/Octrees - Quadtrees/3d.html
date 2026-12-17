@@ -4,23 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Octrees/Quadtrees (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Octrees/Quadtrees (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Octrees - Quadtrees/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate points inside a root cube. Use one bit per axis to choose one of eight children.</li>
-<li>Split a crowded node into half-size cubes and pass each point ID to its matching child. A depth cap bounds the work for coincident points.</li>
-<li>Reject subtrees whose cube misses the query box, then test points exactly in leaves. The quadtree counterpart uses four children and compares two dimensions.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A spatial tree accelerates region queries by rejecting groups of objects at once. The top-level box covers the domain and children divide it by coordinate comparisons.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Graphics/Octrees - Quadtrees/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Assign a child index using one bit per axis. In a quadtree each node has four possible children. In an octree it has eight. A query may overlap several children even though a point belongs to only one.</p>
+<p>The spatial example recursively computes eight children and prunes their cubic bounds against a three-coordinate query box.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Generate points inside a root cube. Use one bit per axis to choose one of eight children.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[@(-3.,-2.,1.), @(-2.,-1.,1.), @(1.,2.,-2.), @(2.,2.,2.)] @=&gt; vec3 points[];
+fun int octant(vec3 point, vec3 center) {
+    return (point.x &gt;= center.x ? 1 : 0) + (point.y &gt;= center.y ? 2 : 0) + (point.z &gt;= center.z ? 4 : 0);
+}
+fun int countInBox(vec3 center, float half, int ids[], vec3 query, float radius, int depth) {
+    if (Math.fabs(center.x-query.x) &gt; half+radius || Math.fabs(center.y-query.y) &gt; half+radius
+        || Math.fabs(center.z-query.z) &gt; half+radius) return 0;
+    if (ids.size() &lt;= 1 || depth == 4) {</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Split a crowded node into half-size cubes and pass each point ID to its matching child. A depth cap bounds the work for coincident points.</p>
+<figure><figcaption>Source lines 11–23</figcaption><pre><code class="language-chuck">        for (auto id : ids) {
+            points[id] - query =&gt; vec3 offset;
+            if (Math.fabs(offset.x) &lt;= radius &amp;&amp; Math.fabs(offset.y) &lt;= radius &amp;&amp; Math.fabs(offset.z) &lt;= radius) count++;
+        }
+        return count;
+    }
+    0 =&gt; int count;
+    half * 0.5 =&gt; float childHalf;
+    for (int child; child &lt; 8; child++) {
+        int members[0];
+        for (auto id : ids) if (octant(points[id],center) == child) members &lt;&lt; id;
+        if (!members.size()) continue;
+        center + @((child &amp; 1 ? 1.0 : -1.0)*childHalf,(child &amp; 2 ? 1.0 : -1.0)*childHalf,(child &amp; 4 ? 1.0 : -1.0)*childHalf) =&gt; vec3 childCenter;</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Reject subtrees whose cube misses the query box, then test points exactly in leaves. The quadtree counterpart uses four children and compares two dimensions.</p>
+<figure><figcaption>Source lines 25–29</figcaption><pre><code class="language-chuck">    }
+    return count;
+}
+[0,1,2,3] @=&gt; int ids[];
+&lt;&lt;&lt; &quot;Objects in region:&quot;, countInBox(@(0.,0.,0.),4.0,ids,@(-2.,-1.,1.),1.0,0) &gt;&gt;&gt;;</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Visit a child only if its bounds intersect the query. At a leaf, still test individual points. A depth cap or bucket capacity handles coincident points and limits splitting costs.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Objects in region: 2</code></pre>
+<p>Move the query across a subdivision boundary and compare its result against a direct scan of all points.</p>
 <p>Move the query to positive X and change the radius. Check the count by comparing the coordinates.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Build an octree of procedural points. Each leaf holds at most one point until depth four.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Build an octree of procedural points. Each leaf holds at most one point until depth four.
 [@(-3.,-2.,1.), @(-2.,-1.,1.), @(1.,2.,-2.), @(2.,2.,2.)] @=&gt; vec3 points[];
 fun int octant(vec3 point, vec3 center) {
     return (point.x &gt;= center.x ? 1 : 0) + (point.y &gt;= center.y ? 2 : 0) + (point.z &gt;= center.z ? 4 : 0);

@@ -4,25 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Animation blending</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Animation blending</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">Animation blending puts one intermediate pose between two sampled poses. It belongs after time sampling and before world transform composition.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Animation blending/example.ck:build/animation-blending.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Store two poses as arrays in the same bone order. Choose blend weights from zero through one.</li>
-<li>Interpolate both local angles independently. Accumulate parent orientation only after blending the child&#x27;s local angle.</li>
-<li>Rebuild the chain from the blended pose and draw the results from pose A through pose B. The example uses angles that need no wrap handling.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Match corresponding joints or signals by index and compute a weight for each source. With scalar channels, linear interpolation gives the exact endpoints at weights zero and one.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Store two poses as arrays in the same bone order. Choose blend weights from zero through one.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+[0.0,0.8] @=&gt; float poseA[];
+[1.6,-0.5] @=&gt; float poseB[];
+for (0 =&gt; int i; i&lt;5; i++) {
+    i/4.0 =&gt; float weight;
+    poseA[0]*(1-weight)+poseB[0]*weight =&gt; float a;</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Interpolate both local angles independently. Accumulate parent orientation only after blending the child&#x27;s local angle.</p>
+<figure><figcaption>Source lines 11–18</figcaption><pre><code class="language-chuck">    a+poseA[1]*(1-weight)+poseB[1]*weight =&gt; float b;
+    4+13*i =&gt; int x;
+    x+8*Math.cos(a) =&gt; float cx;
+    16+8*Math.sin(a) =&gt; float cy;
+    canvas.drawLine(x,16,cx$int,cy$int,@(0.45,0.9,0.8));
+    canvas.drawLine(cx$int,cy$int,(cx+8*Math.cos(b))$int,(cy+8*Math.sin(b))$int,@(0.7,0.6,1));
+}
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Rebuild the chain from the blended pose and draw the results from pose A through pose B. The example uses angles that need no wrap handling.</p>
+<figure><figcaption>Source lines 13–18</figcaption><pre><code class="language-chuck">    x+8*Math.cos(a) =&gt; float cx;
+    16+8*Math.sin(a) =&gt; float cy;
+    canvas.drawLine(x,16,cx$int,cy$int,@(0.45,0.9,0.8));
+    canvas.drawLine(cx$int,cy$int,(cx+8*Math.cos(b))$int,(cy+8*Math.sin(b))$int,@(0.7,0.6,1));
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Angular channels may require wrap-aware interpolation. A three-dimensional rig should use compatible quaternion orientations and normalize the blended result. Blending world poses can bypass hierarchy constraints.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 486811</code></pre>
+<p>Set the blend parameter to zero and one and compare the output with each source. Then check whether intermediate weights move smoothly through the desired interval.</p>
 <p>Set both pose arrays to the same values. Every sample should have the same silhouette at its own origin.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Interpolate each bone&#x27;s local pose, then build the chain. Here the angles already share a continuous range.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Interpolate each bone&#x27;s local pose, then build the chain. Here the angles already share a continuous range.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

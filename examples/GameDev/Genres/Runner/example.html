@@ -4,23 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Runner</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Runner</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Runner/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Advance distance once per tick regardless of input. Store obstacles at known tick indices.</li>
-<li>At a jump command, give the runner vertical velocity only if already on the ground. Apply gravity and clamp height at zero when landing.</li>
-<li>When an obstacle is reached, compare its clearance requirement with the current height. A failed check ends the simulated run.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">An endless runner turns time or distance into obstacles that approach the player. The lesson isolates obstacle arrival and jump timing.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Runner/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Use a reproducible obstacle schedule and update the avatar&#x27;s vertical state independently of the world&#x27;s forward speed. Test whether an obstacle reaches the collision interval while the avatar is too low.</p>
+<h3>Build the starting state</h3>
+<p>Advance distance once per tick regardless of input. Store obstacles at known tick indices.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;..j......j..&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+0.0 =&gt; float y;
+0.0 =&gt; float vy;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    if (moves.charAt(i)==106 &amp;&amp; y==0) 2 =&gt; vy;
+    0.55 -=&gt; vy;
+    Math.max(0,y+vy) =&gt; y;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>At a jump command, give the runner vertical velocity only if already on the ground. Apply gravity and clamp height at zero when landing.</p>
+<figure><figcaption>Source lines 11–17</figcaption><pre><code class="language-chuck">    if (y==0) 0 =&gt; vy;
+    &lt;&lt;&lt; &quot;distance and height&quot;,i+1,y &gt;&gt;&gt;;
+    if ((i==3 || i==9) &amp;&amp; y&lt;1.0) {
+        &lt;&lt;&lt; &quot;obstacle hit&quot; &gt;&gt;&gt;;
+        break;
+    }
+}</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>When an obstacle is reached, compare its clearance requirement with the current height. A failed check ends the simulated run.</p>
+<figure><figcaption>Source lines 10–16</figcaption><pre><code class="language-chuck">    Math.max(0,y+vy) =&gt; y;
+    if (y==0) 0 =&gt; vy;
+    &lt;&lt;&lt; &quot;distance and height&quot;,i+1,y &gt;&gt;&gt;;
+    if ((i==3 || i==9) &amp;&amp; y&lt;1.0) {
+        &lt;&lt;&lt; &quot;obstacle hit&quot; &gt;&gt;&gt;;
+        break;
+    }</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Fast scrolling often skips a nominal contact column between updates. Use the interval swept during the tick or cap the step size when porting to continuous motion.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">distance and height 1 0.000000
+distance and height 2 0.000000
+distance and height 3 1.450000
+distance and height 4 2.350000
+distance and height 5 2.700000
+...
+distance and height 10 1.450000
+distance and height 11 2.350000
+distance and height 12 2.700000</code></pre>
+<p>Move a jump one tick earlier and one tick later. Identify the minimum airborne overlap that avoids the obstacle.</p>
 <p>Pass :.......... for a run with no jumps. Compare where it ends with the default sequence.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Scroll at a constant speed. Jump with j before each obstacle. End the run if the character is too low when crossing it.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Scroll at a constant speed. Jump with j before each obstacle. End the run if the character is too low when crossing it.
 
 &quot;..j......j..&quot; =&gt; string moves;
 if (me.args()) me.arg(0) =&gt; moves;

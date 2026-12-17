@@ -4,25 +4,75 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Octrees/Quadtrees (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Octrees/Quadtrees (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A spatial tree accelerates region queries by rejecting groups of objects at once. The top-level box covers the domain and children divide it by coordinate comparisons.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Octrees - Quadtrees/2d.ck:build/spatial-trees.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Use comparisons with plane midpoints to compute a quadrant index. Add the depth split as a third bit to obtain the octant index.</li>
-<li>Select the quadrant covering the query, then apply exact coordinate bounds to its candidates. For the 3D query, also require the matching octant and depth bound.</li>
-<li>Print the candidate IDs and color the matching points. This one-level example illustrates the filter a recursive traversal repeats at each node.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Assign a child index using one bit per axis. In a quadtree each node has four possible children. In an octree it has eight. A query may overlap several children even though a point belongs to only one.</p>
+<p>The planar example draws the quadtree query and also reports which of its hits pass an extra octant check. Focus on the two-coordinate quadrant classification first.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Use comparisons with plane midpoints to compute a quadrant index. Add the depth split as a third bit to obtain the octant index.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+[5,12,41,38,28,58,50] @=&gt; int xx[];
+[8,29,25,11,38,42,30] @=&gt; int yy[];
+[9,11,23,3,7,30,9] @=&gt; int zz[];
+int quadrant[7];
+int octant[7];</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Select the quadrant covering the query, then apply exact coordinate bounds to its candidates. For the 3D query, also require the matching octant and depth bound.</p>
+<figure><figcaption>Source lines 11–23</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i&lt;xx.size(); i++) {
+    (xx[i]&gt;=32)+2*(yy[i]&gt;=24) =&gt; quadrant[i];
+    quadrant[i]+4*(zz[i]&gt;=16) =&gt; octant[i];
+}
+canvas.drawLine(32,0,32,47,@(0.3,0.3,0.4));
+canvas.drawLine(0,24,63,24,@(0.3,0.3,0.4));
+// The query lies entirely in quadrant 3 and octant 7.
+for (0 =&gt; int i; i&lt;xx.size(); i++) {
+    if (quadrant[i] != 3 || xx[i]&gt;=55 || yy[i]&gt;=38) {
+        canvas.fillCircle(xx[i],yy[i],2,@(0.4,0.45,0.7));
+        continue;
+    }
+    &lt;&lt;&lt; &quot;query quadtree&quot;,i &gt;&gt;&gt;;</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Print the candidate IDs and color the matching points. This one-level example illustrates the filter a recursive traversal repeats at each node.</p>
+<figure><figcaption>Source lines 24–29</figcaption><pre><code class="language-chuck">    if (octant[i]==7 &amp;&amp; zz[i]&lt;28) {
+        &lt;&lt;&lt; &quot;query octree&quot;,i &gt;&gt;&gt;;
+        canvas.fillCircle(xx[i],yy[i],3,@(0.8,1,0.3));
+    } else canvas.fillCircle(xx[i],yy[i],2,@(0.45,0.7,1));
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Visit a child only if its bounds intersect the query. At a leaf, still test individual points. A depth cap or bucket capacity handles coincident points and limits splitting costs.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">query quadtree 2
+query octree 2
+query quadtree 6
+RGB image 64 48 checksum 297919</code></pre>
+<p>Move the query across a subdivision boundary and compare its result against a direct scan of all points.</p>
 <p>Move a point across the depth split while leaving X and Y fixed. Compare the quadtree result with the octree result.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Subdivide space into child nodes and visit those that intersect the query. This example subdivides once. In a full tree, repeat the operation within dense children.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Subdivide space into child nodes and visit those that intersect the query. This example subdivides once. In a full tree, repeat the operation within dense children.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

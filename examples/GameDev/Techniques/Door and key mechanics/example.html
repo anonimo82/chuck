@@ -4,23 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Door and key mechanics</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Door and key mechanics</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Door and key mechanics/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store the key count and door state separately. The scripted sequence first attempts to open the door before picking up a key.</li>
-<li>On a valid interaction, require at least one key and a closed door. Consume one key and open the door together.</li>
-<li>Preserve the open state so later interactions do not spend additional keys. A full game should check interaction range before invoking this rule.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A door combines an interaction target with an access condition. A key is inventory state and should control whether the door opens.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Door and key mechanics/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>On interaction, check the matching key ID, update the door state and decide whether the key is consumed. Collision reads the resulting door state.</p>
+<h3>Set up the input and state</h3>
+<p>Store the key count and door state separately. The scripted sequence first attempts to open the door before picking up a key.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">0 =&gt; int keys;
+0 =&gt; int isOpen;
+for (0 =&gt; int i; i &lt; 4; i++) {
+    if (i == 1) keys++;
+    else if (i != 0 &amp;&amp; !isOpen &amp;&amp; keys &gt; 0) {
+        keys--;
+        1 =&gt; isOpen;
+    }</code></pre></figure>
+<h3>Implement the update</h3>
+<p>On a valid interaction, require at least one key and a closed door. Consume one key and open the door together.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">    &lt;&lt;&lt; &quot;door and inventory&quot;,isOpen,keys &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Preserve the open state so later interactions do not spend additional keys. A full game should check interaction range before invoking this rule.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">    else if (i != 0 &amp;&amp; !isOpen &amp;&amp; keys &gt; 0) {
+        keys--;
+        1 =&gt; isOpen;
+    }
+    &lt;&lt;&lt; &quot;door and inventory&quot;,isOpen,keys &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>If opening has a timed animation, choose whether passability changes at the start, the end, or at a known clearance threshold. Avoid using the displayed sprite as the authority.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">door and inventory 0 0
+door and inventory 0 1
+door and inventory 1 0
+door and inventory 1 0</code></pre>
+<p>Try the door before collecting a key and again afterwards. Repeat the unlocked interaction to check that it has no unwanted extra effect.</p>
 <p>Start with one key and compare when the door first opens.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Consume the key only when the player interacts near the door. Remember that it is open for subsequent interactions.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Consume the key only when the player interacts near the door. Remember that it is open for subsequent interactions.
 
 0 =&gt; int keys;
 0 =&gt; int isOpen;

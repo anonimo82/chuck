@@ -4,23 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scrolling one screen at a time</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Scrolling one screen at a time</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Scrolling one screen at a time/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Choose a constant room width. Determine the room index by dividing the world position by that width.</li>
-<li>Change the camera to the new room origin only when the room index changes.</li>
-<li>Compute local X with modulo and use it to draw the character relative to the room.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Screen-by-screen scrolling groups space into discrete rooms. Crossing a room boundary changes the active camera origin.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Scrolling one screen at a time/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Map a world coordinate to a room coordinate and derive the camera offset from that index. Keep actor position in world space to avoid cumulative coordinate drift.</p>
+<h3>Set up the input and state</h3>
+<p>Choose a constant room width. Determine the room index by dividing the world position by that width.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[2,7,8,15,16,14] @=&gt; int steps[];
+8 =&gt; int width;
+-1 =&gt; int room;
+for (0 =&gt; int i; i &lt; steps.size(); i++) {
+    steps[i] / width =&gt; int newValue;
+    if (newValue != room) &lt;&lt;&lt; &quot;load room&quot;, newValue &gt;&gt;&gt;;
+    newValue =&gt; room;
+    &lt;&lt;&lt; &quot;camera and local x&quot;, room*width, steps[i]%width &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Change the camera to the new room origin only when the room index changes.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Compute local X with modulo and use it to draw the character relative to the room.</p>
+<figure><figcaption>Source lines 6–11</figcaption><pre><code class="language-chuck">for (0 =&gt; int i; i &lt; steps.size(); i++) {
+    steps[i] / width =&gt; int newValue;
+    if (newValue != room) &lt;&lt;&lt; &quot;load room&quot;, newValue &gt;&gt;&gt;;
+    newValue =&gt; room;
+    &lt;&lt;&lt; &quot;camera and local x&quot;, room*width, steps[i]%width &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Decide which tick owns a boundary and whether to freeze input during a visual transition. For negative world coordinates, use floor division to keep room bounds consistent.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">load room 0
+camera and local x 0 2
+camera and local x 0 7
+load room 1
+camera and local x 8 0
+camera and local x 8 7
+load room 2
+camera and local x 16 0
+load room 1
+camera and local x 8 6</code></pre>
+<p>Move back and forth across a room edge. Compare how often the room index and camera state are allowed to change.</p>
 <p>Add positions immediately on both sides of a boundary. Watch local X wrap as the camera jumps.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Divide the world into rooms of equal width. Compute the camera and local position from the room coordinates.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Divide the world into rooms of equal width. Compute the camera and local position from the room coordinates.
 
 [2,7,8,15,16,14] @=&gt; int steps[];
 8 =&gt; int width;

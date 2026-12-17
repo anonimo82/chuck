@@ -4,23 +4,67 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Particle physics (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Particle physics (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/Particle physics/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Emit three particles from the same procedural origin with different initial velocities.</li>
-<li>Integrate gravity and update position independently per particle.</li>
-<li>Reflect the vertical coordinate and reduce the vertical velocity at the floor. In space, the initial Z velocity spreads the particles in depth.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Particle physics advances many independent position and velocity records under the same force rules. It is often enough for debris or sparks.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/Particle physics/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Generate particles at a shared origin with distinct velocities. Integrate gravity and resolve floor crossings by correcting the vertical position and applying restitution.</p>
+<p>The fixture tracks three-coordinate positions and velocities. Use the extra component to distinguish lateral or depth motion from the vertical response, and include it in any vector length used by the simulation.</p>
+<h3>Create the initial conditions</h3>
+<p>Emit three particles from the same procedural origin with different initial velocities.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">[@(0,1,0),@(0,1,0),@(0,1,0)] @=&gt; vec3 points[];
+[@(-2,3,1),@(0,4,-1),@(2,3,2)] @=&gt; vec3 velocity[];
+for (int tick; tick &lt; 50; tick++) {
+    for (int i; i &lt; points.size(); i++) {
+        9.8 * 0.02 -=&gt; velocity[i].y;
+        velocity[i] * 0.02 +=&gt; points[i];
+        if (points[i].y &lt; 0) {
+            -points[i].y =&gt; points[i].y;</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Integrate gravity and update position independently per particle.</p>
+<figure><figcaption>Source lines 12–14</figcaption><pre><code class="language-chuck">    if (tick % 10 == 0) &lt;&lt;&lt; tick, points[0], points[1], points[2] &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Reflect the vertical coordinate and reduce the vertical velocity at the floor. In space, the initial Z velocity spreads the particles in depth.</p>
+<figure><figcaption>Source lines 8–14</figcaption><pre><code class="language-chuck">            -points[i].y =&gt; points[i].y;
+            -0.55 * velocity[i].y =&gt; velocity[i].y;
+        }
+    }
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, points[0], points[1], points[2] &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Independence makes this update cheap, but particles can pass through each other. For many particles near complex obstacles, use spatial indexing and a simpler collision bound.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 #(-0.0400,1.0561,0.0200) #(0.0000,1.0761,-0.0200) #(0.0400,1.0561,0.0400)
+10 #(-0.4400,1.4013,0.2200) #(0.0000,1.6213,-0.2200) #(0.4400,1.4013,0.4400)
+20 #(-0.8400,1.3545,0.4200) #(0.0000,1.7745,-0.4200) #(0.8400,1.3545,0.8400)
+30 #(-1.2400,0.9157,0.6200) #(0.0000,1.5357,-0.6200) #(1.2400,0.9157,1.2400)
+40 #(-1.6400,0.0849,0.8200) #(0.0000,0.9049,-0.8200) #(1.6400,0.0849,1.6400)</code></pre>
+<p>Change floor restitution to zero and compare the vertical traces after impact. Horizontal motion should still follow its existing rule.</p>
 <p>Set restitution to zero and compare the floor contact.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>[@(0,1,0),@(0,1,0),@(0,1,0)] @=&gt; vec3 points[];
+<h2>Further reading</h2>
+<p><a href="https://gafferongames.com/post/integration_basics/">Glenn Fiedler — Numerical integration for game physics</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">[@(0,1,0),@(0,1,0),@(0,1,0)] @=&gt; vec3 points[];
 [@(-2,3,1),@(0,4,-1),@(2,3,2)] @=&gt; vec3 velocity[];
 for (int tick; tick &lt; 50; tick++) {
     for (int i; i &lt; points.size(); i++) {

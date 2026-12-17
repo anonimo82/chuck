@@ -4,23 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shoot is a continuous line, homing enemies and changing shape</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Shoot is a continuous line, homing enemies and changing shape</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Shoot is a continuous line, homing enemies and changing shape/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate two circular enemy hit volumes. Recompute the continuous beam each tick and shorten it to the nearest positive entry point.</li>
-<li>Move the homing projectile by a small step in the target direction. Keep beam intersection and homing movement as separate behaviors.</li>
-<li>Choose the rendered shape and its size from projectile age. An actual collision system can use a matching diamond test or a conservative radius.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Beam contact, projectile guidance and shape changes solve separate problems. A single mechanic can use different state and logic for each.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Shoot is a continuous line, homing enemies and changing shape/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Recompute beam length from the nearest current intersection. Advance homing motion toward a target using its own position and speed. Derive visual geometry from age.</p>
+<h3>Set up the input and state</h3>
+<p>Generate two circular enemy hit volumes. Recompute the continuous beam each tick and shorten it to the nearest positive entry point.</p>
+<figure><figcaption>Source lines 2–9</figcaption><pre><code class="language-chuck">[@(6.,0.),@(5.,2.)] @=&gt; vec2 enemy[];
+[0.45,0.65] @=&gt; float enemyRadius[];
+@(0.,0.) =&gt; vec2 origin;
+for (int tick; tick &lt; 8; tick++) {
+    9.0 =&gt; float beamEnd;
+    for (int i; i &lt; enemy.size(); i++) {
+        enemy[i] - origin =&gt; vec2 offset;
+        if (offset.x &lt; 0 || Math.fabs(offset.y) &gt; enemyRadius[i]) continue;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Move the homing projectile by a small step in the target direction. Keep beam intersection and homing movement as separate behaviors.</p>
+<figure><figcaption>Source lines 14–18</figcaption><pre><code class="language-chuck">    if (toward.magnitude() &gt; 0.001) toward * (0.25 / toward.magnitude()) +=&gt; origin;
+    0.12 + tick * 0.04 =&gt; float size;
+    &lt;&lt;&lt; tick, &quot;beam length&quot;, beamEnd, &quot;homing position&quot;, origin, &quot;shape&quot;, tick &lt; 4 ? &quot;circle&quot; : &quot;diamond&quot;, &quot;radius&quot;, size &gt;&gt;&gt;;
+    33::ms =&gt; now;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Choose the rendered shape and its size from projectile age. An actual collision system can use a matching diamond test or a conservative radius.</p>
+<figure><figcaption>Source lines 12–18</figcaption><pre><code class="language-chuck">    }
+    enemy[1] - origin =&gt; vec2 toward;
+    if (toward.magnitude() &gt; 0.001) toward * (0.25 / toward.magnitude()) +=&gt; origin;
+    0.12 + tick * 0.04 =&gt; float size;
+    &lt;&lt;&lt; tick, &quot;beam length&quot;, beamEnd, &quot;homing position&quot;, origin, &quot;shape&quot;, tick &lt; 4 ? &quot;circle&quot; : &quot;diamond&quot;, &quot;radius&quot;, size &gt;&gt;&gt;;
+    33::ms =&gt; now;
+}</code></pre></figure>
+<h2>Follow the first beam and shape transition</h2>
+<p>The first beam starts at (0, 0) and passes directly through the lower enemy&#x27;s center at X = 6. With radius 0.45, it ends at X = 5.55. The upper enemy is the attraction target for homing, so motion in both axes changes the next starting point. At tick four the shape label becomes diamond while the age-dependent radius continues increasing.</p>
+<h2>Design choices and limitations</h2>
+<p>Give continuous damage its own tick rate so it does not depend on rendering frequency. If changing shape also changes collision, keep visual radius and hit region synchronized.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 beam length 5.550000 homing position @(0.2321,0.0928) shape circle radius 0.120000
+1 beam length 5.327564 homing position @(0.4642,0.1857) shape circle radius 0.160000
+2 beam length 5.125863 homing position @(0.6964,0.2785) shape circle radius 0.200000
+3 beam length 4.950211 homing position @(0.9285,0.3714) shape circle radius 0.240000
+4 beam length 4.817419 homing position @(1.1606,0.4642) shape diamond radius 0.280000
+5 beam length 9.000000 homing position @(1.3927,0.5571) shape diamond radius 0.320000
+6 beam length 9.000000 homing position @(1.6248,0.6499) shape diamond radius 0.360000
+7 beam length 9.000000 homing position @(1.8570,0.7428) shape diamond radius 0.400000</code></pre>
+<p>Move the nearer target onto the beam axis, then inspect its effect on beam length without changing the homing target.</p>
 <p>Move the upper target onto the beam axis. Observe how the closer hit shortens the beam.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Beam, homing, and shape changes are distinct projectile modes.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Beam, homing, and shape changes are distinct projectile modes.
 [@(6.,0.),@(5.,2.)] @=&gt; vec2 enemy[];
 [0.45,0.65] @=&gt; float enemyRadius[];
 @(0.,0.) =&gt; vec2 origin;

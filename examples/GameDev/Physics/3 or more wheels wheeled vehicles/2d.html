@@ -4,23 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3 or more wheels wheeled vehicles (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>3 or more wheels wheeled vehicles (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Physics/3 or more wheels wheeled vehicles/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a chassis coordinate and a front- and rear-axle model with a fixed wheelbase. The example uses representative contact points.</li>
-<li>Update speed from drive and drag. Convert steering angle to yaw rate with speed times tangent divided by wheelbase.</li>
-<li>Advance in the heading direction. Keep the trajectory in the map plane.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A four-wheel vehicle can be approximated by a single front and rear axle. That approximation makes turning radius and longitudinal motion easy to inspect.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Physics/3 or more wheels wheeled vehicles/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Integrate speed from drive and drag, then derive yaw rate from the wheelbase and steering angle. Generate the chassis movement from its heading.</p>
+<p>The fixture constrains translation to two components. Its trace makes changes on the simulated plane directly visible without needing a projection.</p>
+<h3>Create the initial conditions</h3>
+<p>Generate a chassis coordinate and a front- and rear-axle model with a fixed wheelbase. The example uses representative contact points.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">@(0,0) =&gt; vec2 position;
+0.0 =&gt; float heading;
+0.0 =&gt; float speed;
+2.6 =&gt; float wheelbase;
+0.22 =&gt; float steering;
+for (int tick; tick &lt; 50; tick++) {
+    (2.4 - 0.5 * speed) * 0.02 +=&gt; speed;
+    speed * Math.tan(steering) / wheelbase * 0.02 +=&gt; heading;</code></pre></figure>
+<h3>Apply the forces and constraints</h3>
+<p>Update speed from drive and drag. Convert steering angle to yaw rate with speed times tangent divided by wheelbase.</p>
+<figure><figcaption>Source lines 10–12</figcaption><pre><code class="language-chuck">    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, heading, speed &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Advance and inspect the state</h3>
+<p>Advance in the heading direction. Keep the trajectory in the map plane.</p>
+<figure><figcaption>Source lines 6–12</figcaption><pre><code class="language-chuck">for (int tick; tick &lt; 50; tick++) {
+    (2.4 - 0.5 * speed) * 0.02 +=&gt; speed;
+    speed * Math.tan(steering) / wheelbase * 0.02 +=&gt; heading;
+    @(Math.cos(heading),Math.sin(heading)) * (speed * 0.02) +=&gt; position;
+    if (tick % 10 == 0) &lt;&lt;&lt; tick, position, heading, speed &gt;&gt;&gt;;
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>The spatial fixture adds a chassis displacement when it reaches a ramp. Per-wheel suspension, tire slip and weight transfer require actual contact samples and forces.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0 @(0.0010,0.0000) 0.000083 0.048000
+10 @(0.0613,0.0002) 0.005272 0.502376
+20 @(0.2076,0.0020) 0.017860 0.913306
+30 @(0.4317,0.0083) 0.037139 1.284944
+40 @(0.7258,0.0234) 0.062470 1.621046</code></pre>
+<p>Increase the wheelbase with the same speed and steering. The car should turn more gradually.</p>
 <p>Double the steering angle and compare the turning radius at similar speed.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>@(0,0) =&gt; vec2 position;
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">@(0,0) =&gt; vec2 position;
 0.0 =&gt; float heading;
 0.0 =&gt; float speed;
 2.6 =&gt; float wheelbase;

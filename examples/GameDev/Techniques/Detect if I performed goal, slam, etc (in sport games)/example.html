@@ -4,23 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detect if I performed goal, slam, etc (in sport games)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Detect if I performed goal, slam, etc (in sport games)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Detect if I performed goal, slam, etc (in sport games)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Use consecutive ball positions to detect a crossing in the required direction. Compute the fraction of the step where it crosses the goal or hoop plane.</li>
-<li>Interpolate the two coordinates on that plane. Use a rectangle for the goal opening and a radial check for the hoop.</li>
-<li>Require dunk state as well as a downward hoop crossing to distinguish a dunk from other made shots.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A goal or dunk is an event where a moving object crosses a boundary inside a scoring region. Direction can be part of the scoring rule.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Detect if I performed goal, slam, etc (in sport games)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Compare previous and next positions, find the time of intersection with the goal plane, and evaluate whether the crossing point lies in the valid opening.</p>
+<h3>Set up the input and state</h3>
+<p>Use consecutive ball positions to detect a crossing in the required direction. Compute the fraction of the step where it crosses the goal or hoop plane.</p>
+<figure><figcaption>Source lines 4–11</figcaption><pre><code class="language-chuck">fun vec2 crossing(float t, vec2 before, vec2 after) {
+    return before + t*(after-before);
+}
+
+8.5 =&gt; float beforeX;
+11.0 =&gt; float afterX;
+10.0 =&gt; float door;
+if (beforeX &lt; door &amp;&amp; afterX &gt;= door) {</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Interpolate the two coordinates on that plane. Use a rectangle for the goal opening and a radial check for the hoop.</p>
+<figure><figcaption>Source lines 20–26</figcaption><pre><code class="language-chuck">if (beforeY &gt; rim &amp;&amp; afterY &lt;= rim) {
+    (rim-beforeY)/(afterY-beforeY) =&gt; float t;
+    crossing(t,@(0.1,0.12),@(0.05,0.04)) =&gt; vec2 point;
+    // Require the dunk state to distinguish a dunk from a shot.
+    1 =&gt; int dunkInProgress;
+    &lt;&lt;&lt; &quot;dunk&quot;, dunkInProgress &amp;&amp; point.x*point.x+point.y*point.y &lt; 0.22*0.22 &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Require dunk state as well as a downward hoop crossing to distinguish a dunk from other made shots.</p>
+<figure><figcaption>Source lines 21–26</figcaption><pre><code class="language-chuck">    (rim-beforeY)/(afterY-beforeY) =&gt; float t;
+    crossing(t,@(0.1,0.12),@(0.05,0.04)) =&gt; vec2 point;
+    // Require the dunk state to distinguish a dunk from a shot.
+    1 =&gt; int dunkInProgress;
+    &lt;&lt;&lt; &quot;dunk&quot;, dunkInProgress &amp;&amp; point.x*point.x+point.y*point.y &lt; 0.22*0.22 &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Count the crossing once. A ball remaining in the zone for several ticks or crossing in the opposite direction should follow your explicit scoring rules.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">goal 1 @(1.6000,1.6000)
+dunk 1</code></pre>
+<p>Test a shot that crosses between ticks and a shot that passes next to the opening. The crossing test should distinguish them.</p>
 <p>Move the interpolated goal crossing outside the posts or disable dunk state. Compare the printed results.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Find where the ball&#x27;s path crosses the target plane. A goal crosses the goal line. A dunk crosses the hoop&#x27;s horizontal plane from above.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Find where the ball&#x27;s path crosses the target plane. A goal crosses the goal line. A dunk crosses the hoop&#x27;s horizontal plane from above.
 
 // Measure u and v on the target plane.
 fun vec2 crossing(float t, vec2 before, vec2 after) {

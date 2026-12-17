@@ -4,23 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terrains (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Terrains (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Terrains/2d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate the terrain height for each column by adding two waves.</li>
-<li>Fill the cells below the surface. The same height formula provides floor height for a side-view actor.</li>
-<li>A 3D heightfield uses both horizontal coordinates and connects neighboring rows to form surface triangles.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Terrain can be generated from a height function rather than a prebuilt level asset. Trigonometric terms make it easy to create a repeatable profile or height field.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Graphics/Terrains/2d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>In a side view, choose height from a single column coordinate. For spatial terrain use both horizontal coordinates and project the resulting rows using their depth.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Generate the terrain height for each column by adding two waves.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">for (9 =&gt; int y; y &gt;= 0; y--) {
+    &quot;&quot; =&gt; string row;
+    for (int x; x &lt; 36; x++) {
+        (4.0 + 1.5*Math.sin(x*0.23) + Math.cos(x*0.49)) $ int =&gt; int surface;
+        (y &lt;= surface ? &quot;#&quot; : &quot; &quot;) +=&gt; row;
+    }
+    chout &lt;= row &lt;= IO.newline();
+}</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Fill the cells below the surface. The same height formula provides floor height for a side-view actor.</p>
+<figure><figcaption>Source lines 3–8</figcaption><pre><code class="language-chuck">    for (int x; x &lt; 36; x++) {
+        (4.0 + 1.5*Math.sin(x*0.23) + Math.cos(x*0.49)) $ int =&gt; int surface;
+        (y &lt;= surface ? &quot;#&quot; : &quot; &quot;) +=&gt; row;
+    }
+    chout &lt;= row &lt;= IO.newline();
+}</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>A 3D heightfield uses both horizontal coordinates and connects neighboring rows to form surface triangles.</p>
+<h2>Design choices and limitations</h2>
+<p>Collision should sample the same height source as rendering. For smooth shading, estimate a normal from nearby height differences. For a tile world, decide where rounding happens so the visible floor aligns with collision.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">####     #####                     #
+################         ###########
+#################      #############
+##################    ##############
+####################################
+####################################</code></pre>
+<p>Increase one wave&#x27;s frequency and compare the roughness. Sample neighboring columns to see whether the collision surface also becomes steeper.</p>
 <p>Increase the frequency of one wave and compare the slope transitions.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>for (9 =&gt; int y; y &gt;= 0; y--) {
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">for (9 =&gt; int y; y &gt;= 0; y--) {
     &quot;&quot; =&gt; string row;
     for (int x; x &lt; 36; x++) {
         (4.0 + 1.5*Math.sin(x*0.23) + Math.cos(x*0.49)) $ int =&gt; int surface;

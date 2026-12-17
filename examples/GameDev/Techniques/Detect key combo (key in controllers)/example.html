@@ -4,23 +4,62 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detect key combo (key in controllers)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Detect key combo (key in controllers)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Detect key combo (key in controllers)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Store the ordered combo and an index for the part already matched. Supply timestamped press events.</li>
-<li>On each event, clear stale progress after the timing window. If the event matches the current slot, advance the index.</li>
-<li>When an unexpected event is itself the first key, keep it as the start of a new attempt. Emit the combo at full length and clear the index.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Input combinations interpret a short history of button events as a single action. Use event order and timing as part of the rule.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Detect key combo (key in controllers)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Represent accepted button presses as a sequence and advance recognition only when the next expected input arrives. Keep the time budget bounded so stale input cannot trigger a new action.</p>
+<h3>Set up the input and state</h3>
+<p>Store the ordered combo and an index for the part already matched. Supply timestamped press events.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[&quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string sequence[];
+[&quot;down&quot;, &quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string input[];
+[0, 500, 620, 740] @=&gt; int times[];
+0 =&gt; int index;
+for (0 =&gt; int i; i &lt; input.size(); i++) {
+    if (i &gt; 0 &amp;&amp; times[i] - times[i-1] &gt; 250) 0 =&gt; index;
+    if (input[i] == sequence[index]) index++;
+    else if (input[i] == sequence[0]) 1 =&gt; index;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>On each event, clear stale progress after the timing window. If the event matches the current slot, advance the index.</p>
+<figure><figcaption>Source lines 12–16</figcaption><pre><code class="language-chuck">    if (index == sequence.size()) {
+        &lt;&lt;&lt; &quot;combo at ms&quot;, times[i] &gt;&gt;&gt;;
+        0 =&gt; index;
+    }
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>When an unexpected event is itself the first key, keep it as the start of a new attempt. Emit the combo at full length and clear the index.</p>
+<figure><figcaption>Source lines 9–15</figcaption><pre><code class="language-chuck">    if (input[i] == sequence[index]) index++;
+    else if (input[i] == sequence[0]) 1 =&gt; index;
+    else 0 =&gt; index;
+    if (index == sequence.size()) {
+        &lt;&lt;&lt; &quot;combo at ms&quot;, times[i] &gt;&gt;&gt;;
+        0 =&gt; index;
+    }</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Define what happens when two combos share a prefix. A longer candidate may take precedence, or the shorter action may fire immediately if responsiveness is more important.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">combo at ms 740</code></pre>
+<p>Introduce a wrong input in the middle of a valid sequence and an input just beyond the time limit. Check the reset behavior in both cases.</p>
 <p>Increase the last press time beyond the allowed interval and verify the combo no longer fires.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Track the matched combo prefix and the timestamp of the last press. Reset the match when the time window expires.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Track the matched combo prefix and the timestamp of the last press. Reset the match when the time window expires.
 
 [&quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string sequence[];
 [&quot;down&quot;, &quot;down&quot;, &quot;right&quot;, &quot;action&quot;] @=&gt; string input[];

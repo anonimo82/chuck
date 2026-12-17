@@ -4,23 +4,76 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tycoon</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Tycoon</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Tycoon/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Track houses, workplaces, residents, and cash as monthly state. Apply the player&#x27;s construction decision before updating the economy.</li>
-<li>Cap residents by housing capacity and employment by job capacity. Compute tax revenue from employed residents and subtract maintenance.</li>
-<li>Print population, occupied jobs, and the budget after each month. Use the trace to distinguish a cash shortage from a housing or employment bottleneck.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A tycoon prototype expresses a production loop as input stock, capacity, output, and cash. Constraints make the transaction meaningful.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Tycoon/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Process each simulated period using stock actually available at that point. Clamp production to capacity, add the units produced to inventory, and credit cash when a sale occurs.</p>
+<h3>Build the starting state</h3>
+<p>Track houses, workplaces, residents, and cash as monthly state. Apply the player&#x27;s construction decision before updating the economy.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;clc.l...&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+12 =&gt; int money;
+2 =&gt; int houses;
+1 =&gt; int labs;
+2 =&gt; int residents;
+for (0 =&gt; int i; i &lt; moves.length(); i++) {
+    moves.charAt(i) =&gt; int t;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Cap residents by housing capacity and employment by job capacity. Compute tax revenue from employed residents and subtract maintenance.</p>
+<figure><figcaption>Source lines 11–23</figcaption><pre><code class="language-chuck">    if (t==99 &amp;&amp; money&gt;=5) {
+        houses++;
+        5 -=&gt; money;
+    }
+    if (t==108 &amp;&amp; money&gt;=7) {
+        labs++;
+        7 -=&gt; money;
+    }
+    Math.min(2*houses,residents+1) $ int =&gt; residents;
+    Math.min(3*labs,residents) $ int =&gt; int occupied;
+    2*occupied-houses-labs +=&gt; money;
+    &lt;&lt;&lt; &quot;month, residents, workers, budget&quot;,i+1,residents,occupied,money &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Print population, occupied jobs, and the budget after each month. Use the trace to distinguish a cash shortage from a housing or employment bottleneck.</p>
+<figure><figcaption>Source lines 18–23</figcaption><pre><code class="language-chuck">    }
+    Math.min(2*houses,residents+1) $ int =&gt; residents;
+    Math.min(3*labs,residents) $ int =&gt; int occupied;
+    2*occupied-houses-labs +=&gt; money;
+    &lt;&lt;&lt; &quot;month, residents, workers, budget&quot;,i+1,residents,occupied,money &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Track inventory and money as separate quantities. When extending to multiple producers, decide whether to reserve inputs first or process producers in a deterministic priority order.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">month, residents, workers, budget 1 3 3 9
+month, residents, workers, budget 2 4 4 5
+month, residents, workers, budget 3 5 5 4
+month, residents, workers, budget 4 6 6 10
+month, residents, workers, budget 5 7 7 10
+month, residents, workers, budget 6 8 8 19
+month, residents, workers, budget 7 8 8 28
+month, residents, workers, budget 8 8 8 37</code></pre>
+<p>Reduce supply below production capacity and compare output and revenue. No transaction should create negative inventory.</p>
 <p>Compare :cccc.... with :clcl.... and see how housing without matching jobs changes income.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Update population, jobs, and the budget each month. Use c to build houses and l to build a lab. Tax revenue depends on how many residents have jobs.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Update population, jobs, and the budget each month. Use c to build houses and l to build a lab. Tax revenue depends on how many residents have jobs.
 
 &quot;clc.l...&quot; =&gt; string moves;
 if (me.args()) me.arg(0) =&gt; moves;

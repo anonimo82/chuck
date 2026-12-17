@@ -4,25 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fonts</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Fonts</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">A bitmap font represents each glyph by a small pattern of covered pixels. A renderer places one glyph after another to build a label.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Graphics/Fonts/example.ck:build/bitmap-fonts.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Encode each glyph as a bit mask in row-major order. Select a bit by converting its column and row into a shift.</li>
-<li>Draw a small rectangle for each set bit. Use a constant pixel scale to make the tiny glyph visible.</li>
-<li>Advance the glyph origin by a fixed spacing. Keep the mask layout independent of output position and scale.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>Encode the supported symbols in code, place them into the framebuffer using the glyph cell coordinates, and advance a cursor after each glyph.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Encode each glyph as a bit mask in row-major order. Select a bit by converting its column and row into a shift.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+[0x0BD,0x1AE,0x1D2] @=&gt; int glyphs[];
+for (0 =&gt; int g; g&lt;glyphs.size(); g++)
+    for (0 =&gt; int y; y&lt;3; y++)
+        for (0 =&gt; int x; x&lt;3; x++)
+            if ((glyphs[g] &gt;&gt; (8-y*3-x)) &amp; 1)</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Draw a small rectangle for each set bit. Use a constant pixel scale to make the tiny glyph visible.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">                canvas.fillRect(5+18*g+4*x,16+4*y,4,4,@(0.52,0.95,0.64));
+canvas.present(me);</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Advance the glyph origin by a fixed spacing. Keep the mask layout independent of output position and scale.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">for (0 =&gt; int g; g&lt;glyphs.size(); g++)
+    for (0 =&gt; int y; y&lt;3; y++)
+        for (0 =&gt; int x; x&lt;3; x++)
+            if ((glyphs[g] &gt;&gt; (8-y*3-x)) &amp; 1)
+                canvas.fillRect(5+18*g+4*x,16+4*y,4,4,@(0.52,0.95,0.64));
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>The sample font illustrates raster placement. A general text renderer also needs glyph metrics, Unicode decoding, shaping and fallback. Keep those responsibilities separate from the pixel plotting step.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 424043</code></pre>
+<p>Repeat a glyph and check that the spacing between successive glyph origins stays constant. Add a new glyph using the same bit layout.</p>
 <p>Change one mask, then render the new glyph. Use a three-by-three paper grid to predict the result.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Encode glyphs as bit masks. Iterate over rows and columns, then advance the cursor after each glyph.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Encode glyphs as bit masks. Iterate over rows and columns, then advance the cursor after each glyph.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

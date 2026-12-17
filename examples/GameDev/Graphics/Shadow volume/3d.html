@@ -4,23 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shadow volume (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Shadow volume (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Graphics/Shadow volume/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a square occluder at depth two with a half-width of 0.5. Put the point light at the origin.</li>
-<li>Extend the four rays through the corners away from the light. The four sides of the volume expand by 0.25 units per unit of depth.</li>
-<li>Test every receiver against the near cap and both horizontal bounds. An arbitrary mesh uses its silhouette edges and closed caps for stencil counting.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A shadow volume describes the region behind an occluder relative to a light. Receivers inside that region are candidates for the shadow contribution.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Graphics/Shadow volume/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>The planar sketch uses a cross section to test a bounded region. The spatial example expands a square silhouette into four side planes with increasing depth. Both use a procedural occluder with known coordinates.</p>
+<h3>Generate the scene or buffer</h3>
+<p>Generate a square occluder at depth two with a half-width of 0.5. Put the point light at the origin.</p>
+<figure><figcaption>Source lines 2–7</figcaption><pre><code class="language-chuck">[@(0.4,0.2,4.0), @(2.2,1.6,4.0), @(0.2,0.2,1.0)] @=&gt; vec3 samples[];
+for (auto p : samples) {
+    p.z * 0.25 =&gt; float edge;
+    p.z &gt;= 2.0 &amp;&amp; Math.fabs(p.x) &lt;= edge &amp;&amp; Math.fabs(p.y) &lt;= edge =&gt; int shadow;
+    &lt;&lt;&lt; &quot;Sample&quot;, p, &quot;in shadow volume:&quot;, shadow &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Compute the effect</h3>
+<p>Extend the four rays through the corners away from the light. The four sides of the volume expand by 0.25 units per unit of depth.</p>
+<figure><figcaption>Source lines 2–7</figcaption><pre><code class="language-chuck">[@(0.4,0.2,4.0), @(2.2,1.6,4.0), @(0.2,0.2,1.0)] @=&gt; vec3 samples[];
+for (auto p : samples) {
+    p.z * 0.25 =&gt; float edge;
+    p.z &gt;= 2.0 &amp;&amp; Math.fabs(p.x) &lt;= edge &amp;&amp; Math.fabs(p.y) &lt;= edge =&gt; int shadow;
+    &lt;&lt;&lt; &quot;Sample&quot;, p, &quot;in shadow volume:&quot;, shadow &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Inspect the framebuffer</h3>
+<p>Test every receiver against the near cap and both horizontal bounds. An arbitrary mesh uses its silhouette edges and closed caps for stencil counting.</p>
+<h2>Test the cap and a side plane separately</h2>
+<p>At Z = 4 the half-width of the shadow volume is one. The point (0.4, 0.2, 4) passes both side tests. The point (2.2, 1.6, 4) fails those tests even though it is behind the occluder. The point at Z = 1 is inside the projected X/Y bounds for that depth but fails the near-cap condition.</p>
+<h2>Design choices and limitations</h2>
+<p>An arbitrary 3D mesh requires silhouette extraction from adjacent front- and back-facing polygons. Closed front and back caps and consistent winding matter when a renderer uses a stencil counting pass.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Sample #(0.4000,0.2000,4.0000) in shadow volume: 1
+Sample #(2.2000,1.6000,4.0000) in shadow volume: 0
+Sample #(0.2000,0.2000,1.0000) in shadow volume: 0</code></pre>
+<p>Choose points just inside and outside one side plane at the same depth. A receiver between the occluder and the light should remain outside the shadow.</p>
 <p>Increase the depth of the sample outside the volume while keeping its X and Y coordinates fixed.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// A square at Z=2 casts a pyramidal shadow away from the origin.
+<h2>Further reading</h2>
+<p><a href="https://gamedev.net/tutorials/programming/graphics/the-theory-of-stencil-shadow-volumes-r1873">GameDev.net — Theory of Stencil Shadow Volumes</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// A square at Z=2 casts a pyramidal shadow away from the origin.
 [@(0.4,0.2,4.0), @(2.2,1.6,4.0), @(0.2,0.2,1.0)] @=&gt; vec3 samples[];
 for (auto p : samples) {
     p.z * 0.25 =&gt; float edge;

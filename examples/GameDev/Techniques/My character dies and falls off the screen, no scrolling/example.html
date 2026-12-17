@@ -4,23 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My character dies and falls off the screen, no scrolling</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>My character dies and falls off the screen, no scrolling</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/My character dies and falls off the screen, no scrolling/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Enter a death animation state with a saved camera coordinate and an initial upward velocity.</li>
-<li>Apply gravity and integrate the character height at a fixed interval. Keep the camera coordinate fixed.</li>
-<li>End the sequence once the character falls below the visible range.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A fall-off-screen death changes character motion while freezing the camera. The death animation and the respawn decision use different conditions.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/My character dies and falls off the screen, no scrolling/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Capture the camera position at the start of death, then continue integrating the dead character until it passes the view boundary.</p>
+<h3>Set up the input and state</h3>
+<p>Enter a death animation state with a saved camera coordinate and an initial upward velocity.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">4.0 =&gt; float y;
+3.0 =&gt; float vy;
+8.0 =&gt; float camera;
+while (y &gt; -1) {
+    0.98 -=&gt; vy;
+    vy * 0.1 +=&gt; y;
+    &lt;&lt;&lt; &quot;fixed camera and fall&quot;, camera, y &gt;&gt;&gt;;
+    100::ms =&gt; now;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Apply gravity and integrate the character height at a fixed interval. Keep the camera coordinate fixed.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>End the sequence once the character falls below the visible range.</p>
+<figure><figcaption>Source lines 5–11</figcaption><pre><code class="language-chuck">8.0 =&gt; float camera;
+while (y &gt; -1) {
+    0.98 -=&gt; vy;
+    vy * 0.1 +=&gt; y;
+    &lt;&lt;&lt; &quot;fixed camera and fall&quot;, camera, y &gt;&gt;&gt;;
+    100::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Use a dedicated state to avoid triggering the death event repeatedly. Disable active controls while allowing presentation and respawn timing to continue.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">fixed camera and fall 8.000000 4.202000
+fixed camera and fall 8.000000 4.306000
+fixed camera and fall 8.000000 4.312000
+fixed camera and fall 8.000000 4.220000
+fixed camera and fall 8.000000 4.030000
+...
+fixed camera and fall 8.000000 0.832000
+fixed camera and fall 8.000000 -0.044000
+fixed camera and fall 8.000000 -1.018000</code></pre>
+<p>Move the avatar below the screen and check that its screen position changes even while the world camera remains fixed.</p>
 <p>Increase the initial upward velocity and compare time to leave the screen without changing the camera.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Freeze the camera when the death sequence starts. Integrate the initial impulse and gravity until the character leaves the screen.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Freeze the camera when the death sequence starts. Integrate the initial impulse and gravity until the character leaves the screen.
 
 4.0 =&gt; float y;
 3.0 =&gt; float vy;

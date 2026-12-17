@@ -4,23 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How demo mode works (the computer shows game play examples)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>How demo mode works (the computer shows game play examples)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/How demo mode works (the computer shows game play examples)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Put movement rules in an update function that accepts an action value.</li>
-<li>Feed recorded actions into the same function in demo mode. Keep replay data separate from the update rules.</li>
-<li>Check for human input before applying a demo action and return control when it arrives.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">Attract mode plays a reproducible sequence of controls to demonstrate the game while nobody is using it.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/How demo mode works (the computer shows game play examples)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Feed prerecorded actions into the same command path as live controls. Enter the demo after an idle condition and allow a deliberate live input to interrupt it.</p>
+<h3>Set up the input and state</h3>
+<p>Put movement rules in an update function that accepts an action value.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">fun int update(int x, int action) {
+    return Math.max(0, Math.min(8, x + action)) $ int;
+}
+[1,1,0,1,-1] @=&gt; int recording[];
+0 =&gt; int x;
+for (0 =&gt; int i; i &lt; recording.size(); i++) {
+    if (i == 4) {
+        &lt;&lt;&lt; &quot;control returned to player&quot; &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Feed recorded actions into the same function in demo mode. Keep replay data separate from the update rules.</p>
+<figure><figcaption>Source lines 11–15</figcaption><pre><code class="language-chuck">        break;
+    }
+    update(x, recording[i]) =&gt; x;
+    &lt;&lt;&lt; &quot;demo&quot;, x &gt;&gt;&gt;;
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Check for human input before applying a demo action and return control when it arrives.</p>
+<figure><figcaption>Source lines 10–15</figcaption><pre><code class="language-chuck">        &lt;&lt;&lt; &quot;control returned to player&quot; &gt;&gt;&gt;;
+        break;
+    }
+    update(x, recording[i]) =&gt; x;
+    &lt;&lt;&lt; &quot;demo&quot;, x &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Use a fresh world state for each demo or save and restore the player&#x27;s state. Demo controls should never update a real save slot or persistent score.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">demo 1
+demo 2
+demo 2
+demo 3
+&quot;control returned to player&quot; :(string)</code></pre>
+<p>Interrupt the sequence before its final command and check that no further demo input reaches the active game.</p>
 <p>Move the interruption earlier and verify that fewer demo actions appear.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Feed recorded actions into the same update function used during play. Stop playback on the first human input.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Feed recorded actions into the same update function used during play. Stop playback on the first human input.
 
 fun int update(int x, int action) {
     return Math.max(0, Math.min(8, x + action)) $ int;

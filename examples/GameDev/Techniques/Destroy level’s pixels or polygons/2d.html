@@ -4,25 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Destroy level’s pixels or polygons (2D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Destroy level’s pixels or polygons (2D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>New-Item -ItemType Directory -Force build
+<p class="lead">Destructible level geometry changes gameplay as well as appearance. The blast edits one representation from which both the collision shape and the image can be obtained.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">New-Item -ItemType Directory -Force build
 chuck --silent &quot;examples/GameDev/Techniques/Destroy level’s pixels or polygons/2d.ck:build/destructible-terrain.ppm&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create the framebuffer and generate the colors and geometry in code. The optional PPM path receives the final frame.</li>
-<li>Create a solid flag for each terrain pixel. Index the mask with row times width plus column.</li>
-<li>Use squared distance from the impact center to clear a circular region without computing square roots.</li>
-<li>Render only the surviving solid pixels. Collision checks should read the same mask so a character can pass through the hole.</li>
-</ol>
-<h2>Try it</h2>
+<p>The supplied command writes a PPM image. Omitting the output path leaves the image in memory and prints its dimensions and checksum.</p>
+<h2 id="implementation">How the implementation works</h2>
+<p>For a raster mask, inspect candidate pixels within the impact radius and clear solid bits. For a polygonal wall, classify panels and emit geometry for surviving panels. Each variant creates its original terrain procedurally.</p>
+<h3>Set up the input and state</h3>
+<p>Create a solid flag for each terrain pixel. Index the mask with row times width plus column.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">@import &quot;../../PixelCanvas.ck&quot;;
+PixelCanvas canvas;
+canvas.resize(64,48);
+int solid[3072];
+for (0 =&gt; int y; y&lt;canvas.h; y++) for (0 =&gt; int x; x&lt;canvas.w; x++) {
+    (x-32)*(x-32)+(y-26)*(y-26) =&gt; int distance;
+    y&gt;=22 &amp;&amp; distance&gt;100 =&gt; solid[y*canvas.w+x];
+    if (solid[y*canvas.w+x]) canvas.setPixel(x,y,@(0.35,0.64,0.24));</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Use squared distance from the impact center to clear a circular region without computing square roots.</p>
+<figure><figcaption>Source lines 11–12</figcaption><pre><code class="language-chuck">}
+canvas.present(me);</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Render only the surviving solid pixels. Collision checks should read the same mask so a character can pass through the hole.</p>
+<figure><figcaption>Source lines 7–12</figcaption><pre><code class="language-chuck">for (0 =&gt; int y; y&lt;canvas.h; y++) for (0 =&gt; int x; x&lt;canvas.w; x++) {
+    (x-32)*(x-32)+(y-26)*(y-26) =&gt; int distance;
+    y&gt;=22 &amp;&amp; distance&gt;100 =&gt; solid[y*canvas.w+x];
+    if (solid[y*canvas.w+x]) canvas.setPixel(x,y,@(0.35,0.64,0.24));
+}
+canvas.present(me);</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Choose how much detail destruction needs. Fine pixels create a curved crater, while pre-segmented panels trade smooth edges for simpler collision rebuilds. In both cases, use the same edited state for collision and rendering.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">RGB image 64 48 checksum 232877</code></pre>
+<p>Move the impact near an outer edge and compare the resulting gap. A character should be able to traverse the same opening shown in the rendered geometry.</p>
 <p>Shift the impact center to the edge of the terrain and check that the crater clips naturally.</p>
-<p><a href="2d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Carve a disk out of the solid-pixel map and redraw the terrain. Use the same map for collision detection.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="2d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Carve a disk out of the solid-pixel map and redraw the terrain. Use the same map for collision detection.
 
 @import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;

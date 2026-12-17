@@ -4,23 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Platform (3D)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Platform (3D)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/Platform/3d.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Generate a destination box by defining its top plane and X/Z footprint. Give the avatar an initial upward and lateral velocity.</li>
-<li>Advance gravity and position at a fixed timestep. Check for a downward crossing of the top plane.</li>
-<li>Accept a landing only if both horizontal coordinates overlap the footprint. A side-view platformer has one horizontal overlap test.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A platform jump is governed by vertical motion and horizontal overlap. The important event is a downward crossing of a surface that can support the actor.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/Platform/3d.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Keep the previous elevation before integrating gravity. Compare old and proposed elevations to decide whether the trajectory crossed the platform top. Snap the actor to that surface once contact is accepted.</p>
+<h3>Build the starting state</h3>
+<p>Generate a destination box by defining its top plane and X/Z footprint. Give the avatar an initial upward and lateral velocity.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">@(0.,0.,0.) =&gt; vec3 position;
+@(1.6,4.2,0.9) =&gt; vec3 velocity;
+for (int tick; tick &lt; 100; tick++) {
+    position.y =&gt; float oldY;
+    9.8*0.02 -=&gt; velocity.y;
+    velocity*0.02 +=&gt; position;
+    if (velocity.y &lt; 0 &amp;&amp; oldY &gt;= 0 &amp;&amp; position.y &lt;= 0
+        &amp;&amp; position.x &gt;= 1.1 &amp;&amp; position.x &lt;= 2.3 &amp;&amp; position.z &gt;= 0.4 &amp;&amp; position.z &lt;= 1.2) {</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Advance gravity and position at a fixed timestep. Check for a downward crossing of the top plane.</p>
+<figure><figcaption>Source lines 13–15</figcaption><pre><code class="language-chuck">    if (position.y &lt; -2.0) { &lt;&lt;&lt; &quot;Missed box&quot;, position &gt;&gt;&gt;; break; }
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Accept a landing only if both horizontal coordinates overlap the footprint. A side-view platformer has one horizontal overlap test.</p>
+<figure><figcaption>Source lines 9–15</figcaption><pre><code class="language-chuck">        0.0 =&gt; position.y;
+        &lt;&lt;&lt; &quot;Landed on box&quot;, position &gt;&gt;&gt;;
+        break;
+    }
+    if (position.y &lt; -2.0) { &lt;&lt;&lt; &quot;Missed box&quot;, position &gt;&gt;&gt;; break; }
+    20::ms =&gt; now;
+}</code></pre></figure>
+<h2>Test the footprint at a landing</h2>
+<p>Without collisions, gravity makes the jumping avatar return to the original height near 0.84 seconds. At that time the scripted lateral speeds put X near 1.34 and Z near 0.76, inside both intervals of the destination. Doubling just the Z velocity sends it past Z = 1.2 while X still fits. That isolates the additional overlap check that a side view does not have.</p>
+<h2>Design choices and limitations</h2>
+<p>The side-view footprint is an interval. A three-dimensional platform uses two horizontal coordinates, and a fast actor may need the position at the exact crossing time rather than its end-of-step footprint.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">Landed on box #(1.3440,0.0000,0.7560)</code></pre>
+<p>Keep the same jump arc and move the avatar sideways. A geometric miss must remain a miss even though the actor reaches the correct height.</p>
 <p>Double the Z velocity to overshoot the footprint while leaving X unchanged.</p>
-<p><a href="3d.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>@(0.,0.,0.) =&gt; vec3 position;
+<h2>Further reading</h2>
+<p><a href="https://gamedev.net/tutorials/programming/general-and-gameplay-programming/the-guide-to-implementing-2d-platformers-r2936">GameDev.net — The guide to implementing 2D platformers</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="3d.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">@(0.,0.,0.) =&gt; vec3 position;
 @(1.6,4.2,0.9) =&gt; vec3 velocity;
 for (int tick; tick &lt; 100; tick++) {
     position.y =&gt; float oldY;

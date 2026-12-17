@@ -4,23 +4,73 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RTS</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>RTS</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Genres/RTS/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Advance the economy every tick, including ticks without an order. Keep supplies and trained unit count separate.</li>
-<li>Treat b as a training order whose cost must be affordable. Treat a as an attack whose damage depends on how many units are ready.</li>
-<li>Report supplies, squad size, and enemy base health. Advance ChucK time after each update to pace the simulation.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A small strategy simulation combines an economy and production. Spend decisions, gathering, and the completion of orders happen on a shared simulation timeline.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Genres/RTS/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Represent each planned action as a request. Check the current resource balance and any unit or building capacity before changing state. Keep a scheduled completion distinct from the original payment.</p>
+<h3>Build the starting state</h3>
+<p>Advance the economy every tick, including ticks without an order. Keep supplies and trained unit count separate.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">&quot;bb.bb.aaaaaa&quot; =&gt; string moves;
+if (me.args()) me.arg(0) =&gt; moves;
+3 =&gt; int supplies;
+0 =&gt; int team;
+12 =&gt; int base;
+for (0 =&gt; int i; i &lt; moves.length() &amp;&amp; base &gt; 0; i++) {
+    supplies++;
+    moves.charAt(i) =&gt; int t;</code></pre></figure>
+<h3>Resolve a turn or tick</h3>
+<p>Treat b as a training order whose cost must be affordable. Treat a as an attack whose damage depends on how many units are ready.</p>
+<figure><figcaption>Source lines 11–18</figcaption><pre><code class="language-chuck">    if (t==98 &amp;&amp; supplies&gt;=4) {
+        4 -=&gt; supplies;
+        team++;
+    }
+    if (t==97) team -=&gt; base;
+    &lt;&lt;&lt; &quot;supplies, squad, enemy base&quot;,supplies,team,Math.max(0,base) $ int &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}</code></pre></figure>
+<h3>Read the outcome</h3>
+<p>Report supplies, squad size, and enemy base health. Advance ChucK time after each update to pace the simulation.</p>
+<figure><figcaption>Source lines 12–18</figcaption><pre><code class="language-chuck">        4 -=&gt; supplies;
+        team++;
+    }
+    if (t==97) team -=&gt; base;
+    &lt;&lt;&lt; &quot;supplies, squad, enemy base&quot;,supplies,team,Math.max(0,base) $ int &gt;&gt;&gt;;
+    80::ms =&gt; now;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Pick and document a tick order. If gathering and an order happen together, ordering determines whether income is available for that purchase. Keep the same rule for replay and multiplayer synchronization.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">supplies, squad, enemy base 0 1 12
+supplies, squad, enemy base 1 1 12
+supplies, squad, enemy base 2 1 12
+supplies, squad, enemy base 3 1 12
+supplies, squad, enemy base 0 2 12
+...
+supplies, squad, enemy base 5 2 4
+supplies, squad, enemy base 6 2 2
+supplies, squad, enemy base 7 2 0</code></pre>
+<p>Schedule an order exactly at the affordability boundary. Inspect the balance before and after the tick and check that resources are deducted once.</p>
 <p>Pass :aaaaaa without training and observe the unchanged base health. Add a training order before the attacks and compare the trace.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Simulate gathering, training, and attacking each tick. Use b to train a unit when supplies allow, and a to attack with the squad.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Simulate gathering, training, and attacking each tick. Use b to train a unit when supplies allow, and a to attack with the squad.
 
 &quot;bb.bb.aaaaaa&quot; =&gt; string moves;
 if (me.args()) me.arg(0) =&gt; moves;

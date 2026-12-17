@@ -4,23 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rock, Paper, Scissors (being strong against some opponents, but weak against others)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Rock, Paper, Scissors (being strong against some opponents, but weak against others)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Rock, Paper, Scissors (being strong against some opponents, but weak against others)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Assign cyclic IDs to the three choices.</li>
-<li>Subtract the opponent’s ID and use positive modulo three to keep the result within the cycle.</li>
-<li>Map the three differences to tie, win, and loss. Print every pairing to check the matchup rules.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A rock-paper-scissors rule maps two choices to win, loss, or tie. It is an interaction matrix with a cyclic relationship.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Rock, Paper, Scissors (being strong against some opponents, but weak against others)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Assign compact IDs in cycle order and derive an outcome from their modular difference. Resolve identical choices first or map a zero difference to a tie.</p>
+<h3>Set up the input and state</h3>
+<p>Assign cyclic IDs to the three choices.</p>
+<figure><figcaption>Source lines 3–9</figcaption><pre><code class="language-chuck">[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
+for (0 =&gt; int a; a &lt; 3; a++) {
+    for (0 =&gt; int b; b &lt; 3; b++) {
+        (a-b+3)%3 =&gt; int d;
+        &lt;&lt;&lt; kind[a], kind[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
+    }
+}</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Subtract the opponent’s ID and use positive modulo three to keep the result within the cycle.</p>
+<figure><figcaption>Source lines 3–9</figcaption><pre><code class="language-chuck">[&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
+for (0 =&gt; int a; a &lt; 3; a++) {
+    for (0 =&gt; int b; b &lt; 3; b++) {
+        (a-b+3)%3 =&gt; int d;
+        &lt;&lt;&lt; kind[a], kind[b], &quot;outcome&quot;, d == 1 ? 1 : (d == 2 ? -1 : 0) &gt;&gt;&gt;;
+    }
+}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Map the three differences to tie, win, and loss. Print every pairing to check the matchup rules.</p>
+<h2>Design choices and limitations</h2>
+<p>Keep the order and the sign convention in one place. A longer graph of strengths might require an explicit matrix rather than modular arithmetic.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">rock rock outcome 0
+rock paper outcome -1
+rock scissors outcome 1
+paper rock outcome 1
+paper paper outcome 0
+paper scissors outcome -1
+scissors rock outcome -1
+scissors paper outcome 1
+scissors scissors outcome 0</code></pre>
+<p>Print the nine combinations and verify three ties and one win plus one loss for every choice.</p>
 <p>Inspect reversed matchups and confirm that a win becomes a loss while a tie stays a tie.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Encode rock, paper, and scissors in cyclic order. The difference modulo three distinguishes ties, wins, and losses.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Encode rock, paper, and scissors in cyclic order. The difference modulo three distinguishes ties, wins, and losses.
 
 [&quot;rock&quot;,&quot;paper&quot;,&quot;scissors&quot;] @=&gt; string kind[];
 for (0 =&gt; int a; a &lt; 3; a++) {

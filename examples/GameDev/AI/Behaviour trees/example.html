@@ -4,23 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behaviour trees</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Behaviour trees</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/AI/Behaviour trees/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Make a sequence that must pass both visibility and range before executing the attack leaf.</li>
-<li>Tick a priority selector each frame. It tries healing, then the attack sequence, then patrol.</li>
-<li>Return success from the first executed action. For actions that span frames, add a running status and retain the active child&#x27;s progress.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A behavior tree chooses an action from a hierarchy of tests. A small tree already makes the priority relationship between healing, attacking and patrolling inspectable.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/AI/Behaviour trees/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>An attack sequence stops on the first failed condition. The selector can then try a less specific branch. A successful heal short-circuits the selector, even when both attack tests would succeed.</p>
+<h3>Model the decision</h3>
+<p>Make a sequence that must pass both visibility and range before executing the attack leaf.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">fun int sequenceAttack(int seesEnemy, int inRange) {
+    if (!seesEnemy) return 0;
+    if (!inRange) return 0;
+    &lt;&lt;&lt; &quot;attack&quot; &gt;&gt;&gt;;
+    return 1;
+}
+fun int tick(int lowHealth, int seesEnemy, int inRange) {
+    if (lowHealth) { &lt;&lt;&lt; &quot;heal&quot; &gt;&gt;&gt;; return 1; }</code></pre></figure>
+<h3>Run the decision</h3>
+<p>Tick a priority selector each frame. It tries healing, then the attack sequence, then patrol.</p>
+<figure><figcaption>Source lines 9–16</figcaption><pre><code class="language-chuck">    if (sequenceAttack(seesEnemy, inRange)) return 1;
+    &lt;&lt;&lt; &quot;patrol&quot; &gt;&gt;&gt;;
+    return 1;
+}
+tick(0,0,0);
+tick(0,1,0);
+tick(0,1,1);
+tick(1,1,1);</code></pre></figure>
+<h3>Read the trace</h3>
+<p>Return success from the first executed action. For actions that span frames, add a running status and retain the active child&#x27;s progress.</p>
+<figure><figcaption>Source lines 6–12</figcaption><pre><code class="language-chuck">}
+fun int tick(int lowHealth, int seesEnemy, int inRange) {
+    if (lowHealth) { &lt;&lt;&lt; &quot;heal&quot; &gt;&gt;&gt;; return 1; }
+    if (sequenceAttack(seesEnemy, inRange)) return 1;
+    &lt;&lt;&lt; &quot;patrol&quot; &gt;&gt;&gt;;
+    return 1;
+}</code></pre></figure>
+<h2>One tick through the selector</h2>
+<p>With an enemy visible but out of range, the heal test fails if health is adequate. The attack sequence passes visibility and then fails range. The selector falls through to patrol. When health becomes low while the enemy is in range, the heal branch succeeds before the attack branch receives the tick.</p>
+<h2>Design choices and limitations</h2>
+<p>For multi-frame actions, add a running result and decide whether a higher-priority branch may interrupt it. A leaf should report its own progress so the tree can remain a coordination layer.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">&quot;patrol&quot; :(string)
+&quot;patrol&quot; :(string)
+&quot;attack&quot; :(string)
+&quot;heal&quot; :(string)</code></pre>
+<p>Evaluate the low-health observation with an enemy in range. Exactly one branch should produce an action for that tick.</p>
 <p>Swap the healing and attack checks and see how a low-health actor behaves when it has a target.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>fun int sequenceAttack(int seesEnemy, int inRange) {
+<h2>Further reading</h2>
+<p><a href="https://www.behaviortree.dev/docs/learn-the-basics/basics-of-bt/">BehaviorTree.CPP — Basics of behavior trees</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">fun int sequenceAttack(int seesEnemy, int inRange) {
     if (!seesEnemy) return 0;
     if (!inRange) return 0;
     &lt;&lt;&lt; &quot;attack&quot; &gt;&gt;&gt;;

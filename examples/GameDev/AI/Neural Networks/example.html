@@ -4,23 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Neural Networks</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Neural Networks</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/AI/Neural Networks/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Create four synthetic sensor observations and label the alert outcome.</li>
-<li>Use a single sigmoid neuron with independent feature weights and a bias. Train by adding the cross-entropy gradient update for each row.</li>
-<li>At runtime convert the score to an alert when it exceeds 0.5. These sensor features are independent of world dimension.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">The training fixture has two binary sensors and a desired alert for each combination. The sample learns a decision boundary from labeled data.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/AI/Neural Networks/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>The sigmoid maps the weighted sum to a score between zero and one. Each training row changes the weights by the learning rate times the prediction error times its features. The bias receives the same update with a constant feature of one.</p>
+<h3>Model the decision</h3>
+<p>Create four synthetic sensor observations and label the alert outcome.</p>
+<figure><figcaption>Source lines 1–8</figcaption><pre><code class="language-chuck">fun float sigmoid(float value) { return 1.0 / (1.0 + Math.exp(-value)); }
+fun float prediction(float sight, float sound, float weights[]) {
+    return sigmoid(weights[0] * sight + weights[1] * sound + weights[2]);
+}
+[0.0,0.0,0.0] @=&gt; float weights[];
+[0.0,0.0,1.0,1.0] @=&gt; float sight[];
+[0.0,1.0,0.0,1.0] @=&gt; float sound[];
+[0.0,1.0,1.0,1.0] @=&gt; float alert[];</code></pre></figure>
+<h3>Run the decision</h3>
+<p>Use a single sigmoid neuron with independent feature weights and a bias. Train by adding the cross-entropy gradient update for each row.</p>
+<figure><figcaption>Source lines 9–18</figcaption><pre><code class="language-chuck">for (int epoch; epoch &lt; 300; epoch++) {
+    for (int i; i &lt; alert.size(); i++) {
+        alert[i] - prediction(sight[i],sound[i],weights) =&gt; float error;
+        0.3 * error * sight[i] +=&gt; weights[0];
+        0.3 * error * sound[i] +=&gt; weights[1];
+        0.3 * error +=&gt; weights[2];
+    }
+}
+for (int i; i &lt; alert.size(); i++)
+    &lt;&lt;&lt; sight[i], sound[i], prediction(sight[i],sound[i],weights) &gt;&gt;&gt;;</code></pre></figure>
+<h3>Read the trace</h3>
+<p>At runtime convert the score to an alert when it exceeds 0.5. These sensor features are independent of world dimension.</p>
+<figure><figcaption>Source lines 14–18</figcaption><pre><code class="language-chuck">        0.3 * error +=&gt; weights[2];
+    }
+}
+for (int i; i &lt; alert.size(); i++)
+    &lt;&lt;&lt; sight[i], sound[i], prediction(sight[i],sound[i],weights) &gt;&gt;&gt;;</code></pre></figure>
+<h2>What one training update does</h2>
+<p>Initially all weights are zero, so every example predicts 0.5. For the first row, both sensor inputs are zero and the desired score is zero. Its error is −0.5. The feature weights remain unchanged while the bias decreases by 0.15. Later rows with active sensors can move individual weights instead of shifting every prediction equally.</p>
+<h2>Design choices and limitations</h2>
+<p>A production agent can train once and store the weights. During play, the forward pass is enough. An isolated neuron cannot represent an XOR labeling because the two classes cannot be separated by a single line in feature space.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">0.000000 0.000000 0.056774
+0.000000 1.000000 0.977870
+1.000000 0.000000 0.977603
+1.000000 1.000000 0.999969</code></pre>
+<p>Check the four output scores against a threshold of 0.5. After changing the labels to AND, only the row with both sensors enabled should cross the threshold.</p>
 <p>Change the labels to require both sensors, then compare the four learned probabilities. A one-neuron model can learn AND and OR.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>fun float sigmoid(float value) { return 1.0 / (1.0 + Math.exp(-value)); }
+<h2>Further reading</h2>
+<p><a href="https://developers.google.com/machine-learning/crash-course/logistic-regression/sigmoid-function">Google Machine Learning Crash Course — Sigmoid function</a></p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">fun float sigmoid(float value) { return 1.0 / (1.0 + Math.exp(-value)); }
 fun float prediction(float sight, float sound, float weights[]) {
     return sigmoid(weights[0] * sight + weights[1] * sound + weights[2]);
 }

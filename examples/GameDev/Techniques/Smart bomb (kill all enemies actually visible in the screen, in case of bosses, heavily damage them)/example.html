@@ -4,23 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Smart bomb (kill all enemies actually visible in the screen, in case of bosses, heavily damage them)</title>
-<style>body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}pre{overflow:auto;padding:1rem;background:#efefef;color:#171717}li{margin:.5rem 0}</style>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
 </head>
 <body>
 <main>
 <h1>Smart bomb (kill all enemies actually visible in the screen, in case of bosses, heavily damage them)</h1>
-<p>Run the example from the repository root with ChucK 1.5.5.9.</p>
-<pre><code>chuck --silent &quot;examples/GameDev/Techniques/Smart bomb (kill all enemies actually visible in the screen, in case of bosses, heavily damage them)/example.ck&quot;</code></pre>
-<h2>Implementation</h2>
-<ol>
-<li>Define the visible horizontal span and compute each enemy’s extent around its center.</li>
-<li>Require the enemy extent to overlap the viewport. Leave off-screen enemies untouched.</li>
-<li>Clear ordinary enemies and subtract a fixed amount from the boss. Clamp boss health at zero.</li>
-</ol>
-<h2>Try it</h2>
+<p class="lead">A smart bomb applies an area effect to the enemies visible at activation. Bosses may use the same query with a different damage rule.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>Use ChucK 1.5.5.9 from the repository root. The example creates the inputs it needs in the script.</p>
+<pre><code class="language-powershell">chuck --silent &quot;examples/GameDev/Techniques/Smart bomb (kill all enemies actually visible in the screen, in case of bosses, heavily damage them)/example.ck&quot;</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Take a snapshot of the current view bounds and filter candidate positions. Apply an appropriate effect to each selected target once.</p>
+<h3>Set up the input and state</h3>
+<p>Define the visible horizontal span and compute each enemy’s extent around its center.</p>
+<figure><figcaption>Source lines 3–10</figcaption><pre><code class="language-chuck">[-2,3,9,13] @=&gt; int positions[];
+[30,30,200,40] @=&gt; int health[];
+for (0 =&gt; int i; i &lt; health.size(); i++) {
+    if (positions[i]+1 &gt; 0 &amp;&amp; positions[i]-1 &lt; 10) {
+        if (i == 2) Math.max(0, health[i]-70) $ int =&gt; health[i];
+        else 0 =&gt; health[i];
+    }
+    &lt;&lt;&lt; &quot;enemy and health&quot;, i, health[i] &gt;&gt;&gt;;</code></pre></figure>
+<h3>Implement the update</h3>
+<p>Require the enemy extent to overlap the viewport. Leave off-screen enemies untouched.</p>
+<figure><figcaption>Source lines 11–11</figcaption><pre><code class="language-chuck">}</code></pre></figure>
+<h3>Verify the result</h3>
+<p>Clear ordinary enemies and subtract a fixed amount from the boss. Clamp boss health at zero.</p>
+<figure><figcaption>Source lines 6–11</figcaption><pre><code class="language-chuck">    if (positions[i]+1 &gt; 0 &amp;&amp; positions[i]-1 &lt; 10) {
+        if (i == 2) Math.max(0, health[i]-70) $ int =&gt; health[i];
+        else 0 =&gt; health[i];
+    }
+    &lt;&lt;&lt; &quot;enemy and health&quot;, i, health[i] &gt;&gt;&gt;;
+}</code></pre></figure>
+<h2>Design choices and limitations</h2>
+<p>Define visibility for partial overlap and occlusion. Evaluate all targets from the same frame so changes to camera or target state caused by the effect cannot alter the original selection.</p>
+<h2 id="check">Verify and experiment</h2>
+<p>Baseline output from the default run.</p>
+<pre><code class="language-text">enemy and health 0 30
+enemy and health 1 0
+enemy and health 2 130
+enemy and health 3 40</code></pre>
+<p>Place a target exactly on the screen edge and another just outside. Compare their outcomes and verify the boss still uses its separate damage rule.</p>
 <p>Move the boss beyond the edge and compare its remaining health with the default result.</p>
-<p><a href="example.ck">Open the runnable ChucK source</a></p>
-<details><summary>Full source</summary><pre><code>// Damage every enemy that overlaps the viewport. For a boss, subtract a fixed amount of health.
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open the runnable ChucK file</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Damage every enemy that overlaps the viewport. For a boss, subtract a fixed amount of health.
 
 [-2,3,9,13] @=&gt; int positions[];
 [30,30,200,40] @=&gt; int health[];
