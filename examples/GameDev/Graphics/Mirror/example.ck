@@ -1,6 +1,6 @@
 // Reflect the scene across the mirror plane. Copy only the pixels that fall inside the reflective area.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 canvas.fillRect(0,24,64,24,@(0.12,0.24,0.31));

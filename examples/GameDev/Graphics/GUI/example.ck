@@ -1,6 +1,6 @@
 // Use the same rectangle for drawing and hit testing. Activate the button on release if the press began inside it.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 [8,30,32,31] @=> int mx[];

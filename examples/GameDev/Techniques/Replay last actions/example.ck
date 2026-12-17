@@ -1,6 +1,6 @@
 // Record inputs in a ring buffer. Save the state before the oldest input so playback can reconstruct the last actions.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 [3,5,-2,7,-4,8,-3] @=> int input[];

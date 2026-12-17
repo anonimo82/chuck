@@ -1,6 +1,6 @@
 // Integrate several positions over the exposure interval. Averaging the samples spreads the color along the motion path.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int y; y<48; y++) for (0 => int x; x<64; x++) {

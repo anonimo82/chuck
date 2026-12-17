@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Radiosity/example.ck:build/radios
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Transfer diffuse energy between three surfaces using fixed form factors. Each iteration transfers only the energy received in the preceding step.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 [1.0,0.0,0.0] @=&gt; float outgoing[];

@@ -1,6 +1,6 @@
 // Use the law of cosines to bend a two-link chain toward the target. Clamp the distance to the chain's reach.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 12.0 => float a;

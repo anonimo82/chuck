@@ -67,13 +67,4 @@ public class PixelCanvas {
         }
         file.close();
     }
-
-    // Keep the method names used by the original GameDevelopment examples.
-    fun void apri(int width, int height) { resize(width, height); }
-    fun void metti(int x, int y, vec3 color) { setPixel(x, y, color); }
-    fun vec3 leggi(int x, int y) { return getPixel(x, y); }
-    fun void rett(int x, int y, int dx, int dy, vec3 color) { fillRect(x, y, dx, dy, color); }
-    fun void disco(int x, int y, int radius, vec3 color) { fillCircle(x, y, radius, color); }
-    fun void linea(int x, int y, int endX, int endY, vec3 color) { drawLine(x, y, endX, endY, color); }
-    fun void mostra(Shred caller) { present(caller); }
 }

@@ -1,6 +1,6 @@
 // Emit fragments radially and slow them with drag. Draw a bright front and trails that fade with age.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int i; i<24; i++) {

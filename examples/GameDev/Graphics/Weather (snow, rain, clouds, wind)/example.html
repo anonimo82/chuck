@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Weather (snow, rain, clouds, wind
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Use separate layers for clouds, rain, and snow. Wind tilts raindrops and moves snowflakes more slowly.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 canvas.fillRect(0,0,64,48,@(0.12,0.18,0.27));

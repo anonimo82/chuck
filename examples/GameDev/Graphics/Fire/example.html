@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Fire/example.ck:build/fire.ppm&qu
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Keep a heat grid. Each pixel gathers heat from the row below and loses some at every step.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 float heat[3072];

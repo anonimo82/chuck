@@ -1,6 +1,6 @@
 // Compute the sun's elevation from the time of day. Interpolate the sky color using that elevation and show the moon during the night.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 0.68 => float timeOfDay;

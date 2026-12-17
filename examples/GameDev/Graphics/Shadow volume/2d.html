@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Shadow volume/2d.ck:build/shadow-
 <p><a href="2d.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Extrude the silhouette edges away from the light. This 2D cross section tests whether a point lies inside the volume, illustrating the geometry behind a 3D stencil implementation.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 fun float side(float ax,float ay,float bx,float by,float x,float y) {

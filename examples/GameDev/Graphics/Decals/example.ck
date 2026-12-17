@@ -1,6 +1,6 @@
 // Project a mask into the surface's local rectangle and blend the decal using its opacity.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 canvas.fillRect(0,0,64,48,@(0.56,0.62,0.66));

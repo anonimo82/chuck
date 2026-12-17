@@ -1,6 +1,6 @@
 // Transform each plane point into projector space. Divide by depth and sample only inside the projected rectangle.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int y; y<48; y++) for (0 => int x; x<64; x++) {

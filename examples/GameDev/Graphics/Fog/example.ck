@@ -1,6 +1,6 @@
 // Estimate transmittance from distance using an exponential function. Blend the object's color with the fog color.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int i; i<8; i++) {

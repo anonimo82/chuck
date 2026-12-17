@@ -1,6 +1,6 @@
 // Draw into an off-screen buffer first. Sample it in a second pass to enlarge and tint the image.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 PixelCanvas outside;

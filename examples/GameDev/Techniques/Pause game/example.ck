@@ -1,6 +1,6 @@
 // Freeze the simulation while the overlay continues to pulse. Resume from the same position.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 0 => int x;

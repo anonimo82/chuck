@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Fonts/example.ck:build/bitmap-fon
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Encode glyphs as bit masks. Iterate over rows and columns, then advance the cursor after each glyph.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 [0x0BD,0x1AE,0x1D2] @=&gt; int glyphs[];

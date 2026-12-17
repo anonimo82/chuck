@@ -1,6 +1,6 @@
 // Encode glyphs as bit masks. Iterate over rows and columns, then advance the cursor after each glyph.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 [0x0BD,0x1AE,0x1D2] @=> int glyphs[];

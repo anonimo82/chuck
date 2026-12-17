@@ -1,6 +1,6 @@
 // Build the four corners of the quad from the camera's right and up vectors. Project the vertices in the same coordinate system.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 pi/6 => float angle;

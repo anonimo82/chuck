@@ -1,6 +1,6 @@
 // Subdivide the UV domain and split each quad into two triangles. Evaluate the surface deformation at the new vertices.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 fun int elevation(int x,int y) { return (y+3*Math.sin(x*0.21))$int; }

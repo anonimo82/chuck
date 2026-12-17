@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Graphics/Motion blur/example.ck:build/moti
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Integrate several positions over the exposure interval. Averaging the samples spreads the color along the motion path.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 =&gt; int y; y&lt;48; y++) for (0 =&gt; int x; x&lt;64; x++) {

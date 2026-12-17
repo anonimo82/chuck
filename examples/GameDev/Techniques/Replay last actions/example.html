@@ -24,7 +24,7 @@ chuck --silent &quot;examples/GameDev/Techniques/Replay last actions/example.ck:
 <p><a href="example.ck">Open the runnable ChucK source</a></p>
 <details><summary>Full source</summary><pre><code>// Record inputs in a ring buffer. Save the state before the oldest input so playback can reconstruct the last actions.
 
-@import &quot;../../../GameDevelopment/support/PixelCanvas.ck&quot;;
+@import &quot;../../PixelCanvas.ck&quot;;
 PixelCanvas canvas;
 canvas.resize(64,48);
 [3,5,-2,7,-4,8,-3] @=&gt; int input[];

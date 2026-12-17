@@ -1,6 +1,6 @@
 // Apply both bone transforms to every vertex and combine the results using normalized weights.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 for (0 => int i; i<25; i++) {

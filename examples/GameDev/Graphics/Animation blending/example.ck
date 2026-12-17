@@ -1,6 +1,6 @@
 // Interpolate each bone's local pose, then build the chain. Here the angles already share a continuous range.
 
-@import "../../../GameDevelopment/support/PixelCanvas.ck";
+@import "../../PixelCanvas.ck";
 PixelCanvas canvas;
 canvas.resize(64,48);
 [0.0,0.8] @=> float poseA[];
