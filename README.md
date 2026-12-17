@@ -17,6 +17,8 @@ The goal is to make multimedia creation, editing, analysis, conversion and autom
 
 A dedicated YouTube playlist is available with visual demonstrations of the project's features and examples of their output. Explore the videos to see the multimedia capabilities in action and discover how programmable media workflows can be created with ChucK.
 
+The introductory videos give a visual overview. For runnable examples and step-by-step lessons, see the [multimedia examples](examples/TheGreatProject) and the [GameDev tutorials](examples/GameDev).
+
 ## Project vision
 
 Rather than introducing a collection of separate graphical applications, The Great Project aims to provide scriptable, composable multimedia building blocks. Media objects can be created, manipulated, combined and automated programmatically, without requiring an interactive editor for each operation.
@@ -31,6 +33,10 @@ Potential applications include:
 - Automated document layout and text rendering.
 - Multimedia conversion pipelines and creative coding tools.
 - Interactive installations, live coding, research and education.
+
+The project's community introduction draws on GIMP, Glaxnimate, Blender, Audacity, Ardour, Kdenlive, Scribus, SQLite and MusicXML. With ChatGPT's help, the project selected workflows that fit a programming language and exposed them through Chugins for real-time use where practical and for offline rendering. The extensions also aim to expand the multimedia workflows available alongside ChuGL and improve audio processing and music workflows in ChucK. [Project introduction](https://github.com/ccrma/chuck/issues/559#issuecomment-7718593284)
+
+The extensions complement those applications through interchange formats such as PNG, glTF and Collada. They retain metadata such as EXIF and ID3 for applicable formats. Native project formats such as GIMP's XCF and Blender's BLEND are outside the project's scope. JSON serialization for media is a direction for future development. [Project introduction](https://github.com/ccrma/chuck/issues/559#issuecomment-7718593284)
 
 ## Multimedia scope
 
@@ -262,6 +268,13 @@ Bug reports, reproducible examples and pull requests concerning the multimedia e
 When reporting a problem, include the repository revision, operating system, ChucK version, relevant dependency versions, a minimal reproducer and any available test output. New functionality should include appropriate documentation and regression tests.
 
 For upstream language development and the broader ChucK ecosystem, see [ccrma/chuck](https://github.com/ccrma/chuck), [Chugins](https://github.com/ccrma/chugins), [ChuGL](https://github.com/ccrma/chugl) and [WebChucK](https://github.com/ccrma/webchuck).
+
+The upstream discussion asks about two possible additions to ChucK and miniAudicle.
+
+- A standalone compiler for ChucK programs, with bytecode compilation as one possible approach.
+- Context-aware completion in miniAudicle based on the source being edited and the Chugins in use.
+
+Feedback on these ideas and contributions to The Great Project are welcome. [Upstream discussion](https://github.com/ccrma/chuck/issues/559)
 
 ## License and acknowledgments
 
