@@ -24,6 +24,8 @@ On Windows x64, use the MSYS2 UCRT64 environment and the provided setup and buil
 
 The build-and-test script configures CMake and Ninja, builds and installs the enabled Chugins, stages runtime DLLs, probes the modules with ChucK, and invokes the selected smoke suites. Its local build directory is build/multimedia-windows. Supply -ChuckExe if ChucK is not discoverable; it must be compatible with the Chugin API. MIDI dependency checkout SHA is logged, but the upstream revision is not pinned.
 
+For a Linux ALSA build with smoke tests, see the [Linux guide](LINUX-TEST.md).
+
 On Linux and macOS, the unified CMake build requires a C++17 compiler, CMake 3.20+, pkg-config, ImageMagick MagickWand, librsvg 2.46+, Cairo, Assimp, libsndfile 1.2+, PangoCairo, GLib, FFmpeg libraries (including libswresample), libpng, libjpeg, libwebp, zlib, libxml2 2.13+, minizip, and a checkout of https://github.com/craigsapp/midifile. FFmpeg CLI and Python 3 are needed for smoke tests. Optional SQLiteIO, model formats and capture features depend on the platform and available libraries.
 
     cmake -S tools/multimedia -B build/multimedia -DMIDIFILE_SOURCE_DIR=/absolute/path/to/midifile

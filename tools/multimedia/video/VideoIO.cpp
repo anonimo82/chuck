@@ -2931,6 +2931,13 @@ CK_DLL_SFUN(video_extract_text_subtitles) {
                 const auto begin=av_rescale_q(packet.p->pts,selected->time_base,milliseconds);
                 const auto end=av_rescale_q(packet.p->pts+packet.p->duration,selected->time_base,milliseconds);
                 std::string text(reinterpret_cast<const char *>(packet.p->data),packet.p->size);
+                // Some SubRip encoders use CRLF inside a multi-line packet.
+                size_t written=0;
+                for(size_t i=0;i<text.size();++i) {
+                    if(text[i]=='\r' && i+1<text.size() && text[i+1]=='\n') continue;
+                    text[written++]=text[i];
+                }
+                text.resize(written);
                 if(begin<0 || end<=begin || end>=360000000 || !subtitles::plainText(text)) return;
                 bytes+=text.size()+64;
                 if(bytes>16*1024*1024) return;
