@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sliding collisions</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Sliding collisions</h1>
+<p class="lead">Hold down and right as you walk into a wall. Your character should keep moving down the wall until another obstacle blocks that path too.</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Implementation</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Run the example</h2>
+<p>From the repository root, run this command. The script simulates seven ticks of input and prints the center of the character after each tick.</p>
+<pre><code>chuck --silent "examples/GameDev/Techniques/Sliding collisions/example.ck"</code></pre>
+<h2 id="implementation">How the implementation works</h2>
+<p>Imagine looking down at a circular character. The x coordinate increases to the right and y increases downward. Each diagonal step requests two units to the right and one unit down.</p>
+<figure>
+<svg viewBox="0 0 510 280" role="img" aria-labelledby="pathTitle pathDesc" style="width:100%;background:#f3f6fa;color:#17283f">
+<title id="pathTitle">Sliding along the right wall</title>
+<desc id="pathDesc">The center moves from (2, 2) through (4, 3) to (5, 4), then slides straight down to (5, 7). The circle touches both walls at the corner.</desc>
+<path d="M250 14V250H25" stroke="#17283f" stroke-width="6" fill="none"/>
+<circle cx="210" cy="210" r="40" fill="#087e8b" fill-opacity=".12" stroke="#087e8b" stroke-width="2"/>
+<path d="M170 50L250 90" stroke="#b04620" stroke-width="3" stroke-dasharray="6 5"/>
+<path d="M90 10L170 50L210 90V210" stroke="#087e8b" stroke-width="4" fill="none"/>
+<g fill="#087e8b">
+<circle cx="90" cy="10" r="5"/><circle cx="170" cy="50" r="5"/><circle cx="210" cy="90" r="5"/><circle cx="210" cy="130" r="5"/><circle cx="210" cy="170" r="5"/><circle cx="210" cy="210" r="5"/>
+</g>
+<g fill="currentColor" font-size="15">
+<text x="21" y="34">Start (2, 2)</text><text x="92" y="96">Contact (5, 4)</text>
+<text x="115" y="145">Slide ↓</text><text x="53" y="216">Stop (5, 7)</text>
+<text x="270" y="36">Right wall at x = 6</text>
+<text x="270" y="94" fill="#b04620">Requested center (6, 4)</text>
+<text x="270" y="254">Bottom wall at y = 8</text>
+</g></svg>
+<figcaption>The dashed line shows the requested second step. The solid line tracks the center up to the corner. The circle shows the character’s size.</figcaption>
+</figure>
+<h3>Leave room for the character</h3>
+<p>The right wall lies at x = 6. With a radius of 1, the character touches it when the center reaches x = 5. The same calculation gives a maximum y of 7.</p>
+<figure><figcaption>Source lines 3–7</figcaption><pre><code class="language-chuck">6.0 =&gt; float wallX;
+8.0 =&gt; float bottomY;
+1.0 =&gt; float radius;
+2.0 =&gt; float x;
+2.0 =&gt; float y;</code></pre></figure>
+<h3>Keep the part of the step that fits</h3>
+<p>On tick two the center starts at (4, 3). Adding (2, 1) gives (6, 4). The first call to <code>Math.min</code> lets the character cover the remaining unit of horizontal space. The second keeps the full downward step. The center lands at (5, 4).</p>
+<figure><figcaption>Source lines 9–14</figcaption><pre><code class="language-chuck">fun void walk(float dx, float dy) {
+    // Limit each component independently so the other one can still move.
+    Math.min(x + dx, wallX - radius) =&gt; x;
+    Math.min(y + dy, bottomY - radius) =&gt; y;
+    &lt;&lt;&lt; &quot;center&quot;, x, y &gt;&gt;&gt;;
+}</code></pre></figure>
+<p>On the next tick the wall blocks all horizontal motion. The vertical step still takes the center to (5, 5). Rejecting the entire step would make the character stick to the wall.</p>
+<h3>Test the corner and release</h3>
+<figure><figcaption>Source lines 16–20</figcaption><pre><code class="language-chuck">// Hold down-right for six ticks, then step away from the corner.
+for (0 =&gt; int tick; tick &lt; 6; tick++) {
+    walk(2.0, 1.0);
+}
+walk(-2.0, -1.0);</code></pre></figure>
+<p>Tick five reaches the corner. Tick six repeats the same position because both directions are blocked. The final step points away from both walls, so the character moves immediately.</p>
+<h2 id="check">Verify and experiment</h2>
+<pre><code>center 4.000000 3.000000
+center 5.000000 4.000000
+center 5.000000 5.000000
+center 5.000000 6.000000
+center 5.000000 7.000000
+center 5.000000 7.000000
+center 3.000000 6.000000</code></pre>
+<p>Try <code>walk(2.0, 0.0)</code> in the loop. The character should stop at (5, 2). Then try <code>walk(1.0, 2.0)</code>. On tick three the character reaches the bottom wall halfway through the step and slides right into the corner.</p>
+<h2>Design choices and limitations</h2>
+<p>These two straight walls extend indefinitely. For a finite obstacle, check whether the character has passed its end before continuing to block movement. For a sloped wall, resolve motion relative to the surface. At contact, remove the component pointing into the wall and keep the component parallel to it.</p>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open example.ck</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Top-down view. Positive x points right and positive y points down.
+// The playable area extends left of the wall and above the bottom edge.
+6.0 =&gt; float wallX;
+8.0 =&gt; float bottomY;
+1.0 =&gt; float radius;
+2.0 =&gt; float x;
+2.0 =&gt; float y;
+
+fun void walk(float dx, float dy) {
+    // Limit each component independently so the other one can still move.
+    Math.min(x + dx, wallX - radius) =&gt; x;
+    Math.min(y + dy, bottomY - radius) =&gt; y;
+    &lt;&lt;&lt; &quot;center&quot;, x, y &gt;&gt;&gt;;
+}
+
+// Hold down-right for six ticks, then step away from the corner.
+for (0 =&gt; int tick; tick &lt; 6; tick++) {
+    walk(2.0, 1.0);
+}
+walk(-2.0, -1.0);</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main>
+</body>
+</html>
