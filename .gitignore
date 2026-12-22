@@ -31,6 +31,7 @@ chuck.vcxproj.user
 
 # Local multimedia build and validation artifacts
 /build/multimedia-windows/
+/build/multimedia-linux/
 /build/multimedia-smoke-state.json
 /tools/multimedia/build-and-test.log
 /tools/multimedia/setup-windows.log

@@ -176,6 +176,12 @@ Ensure the required runtime DLLs are discoverable and use matching architectures
 
 ### Linux and macOS
 
+On Linux, follow the [ALSA build and test guide](tools/multimedia/LINUX-TEST.md) to build the VM and native modules, optionally enable ChuGL and run the Full suite.
+
+```bash
+tools/multimedia/build-and-test-linux.sh --mode Full
+```
+
 The repository also provides a unified CMake build for native multimedia modules on Linux and macOS. Install the required development libraries and obtain a checkout of [midifile](https://github.com/craigsapp/midifile).
 
 ```sh
