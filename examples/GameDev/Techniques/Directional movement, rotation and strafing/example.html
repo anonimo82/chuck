@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Directional movement, rotation and strafing</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:76ch;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui}
+.lead{font-size:1.15rem}
+nav{border-block:1px solid currentColor;padding:.45rem 0}
+pre{overflow:auto;padding:1rem;background:#efefef;color:#171717;font-size:.92rem}
+figure{margin:1rem 0}figcaption{font-size:.875rem}
+h2{margin-top:2rem}h3{margin-top:1.5rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Directional movement, rotation and strafing</h1>
+<p class="lead">Point the triangle north and hold D. It slides east. Now turn to face east and press D again. Which way does it slide?</p>
+<nav aria-label="On this page"><a href="#run">Run</a> · <a href="#implementation">Movement</a> · <a href="#check">Verification</a> · <a href="#source">Source</a></nav>
+<h2 id="run">Fly the triangle</h2>
+<p>Use ChucK with ChuGL. From the repository root after the <a href="../../../../tools/multimedia/LINUX-TEST.md">Linux build with ChuGL</a>, run the command below. If ChuGL is already on your import path, omit the path option.</p>
+<pre><code>src/chuck --in:0 --chugin-path:build/multimedia-linux/chugl "examples/GameDev/Techniques/Directional movement, rotation and strafing/example.ck"</code></pre>
+<p>Run in real time with an available audio output device. The example produces no sound. Focus the graphics window. The camera follows the triangle. Watch the grid move under it to judge your speed. ChucK draws every line at startup.</p>
+<ul>
+<li><kbd>W</kbd> and <kbd>S</kbd> move forward and backward.</li>
+<li><kbd>A</kbd> and <kbd>D</kbd> strafe left and right while preserving the heading.</li>
+<li><kbd>←</kbd> and <kbd>→</kbd> rotate counterclockwise and clockwise.</li>
+<li><kbd>R</kbd> resets the position and heading.</li>
+</ul>
+<figure><svg viewBox="0 0 540 290" style="width:100%;background:#102336" role="img" aria-label="Facing north, W moves north and D moves east. Facing east, W moves east and D moves south." text-anchor="middle" font-size="16" font-weight="600">
+<path d="M270 25V265" stroke="#49657a"/><g transform="translate(135,134)">
+<g transform="rotate(0)">
+<path d="M0 -43 L-26 25 H26 Z" fill="#18475a" stroke="#52ecd2" stroke-width="3"/>
+<path d="M0 -48V-86 M-6 -78L0 -86L6 -78" stroke="#52ecd2" fill="none" stroke-width="3"/>
+<path d="M32 0H82 M74 -6L82 0L74 6" stroke="#ffc56b" fill="none" stroke-width="3"/>
+</g>
+<text fill="#52ecd2" x="0" y="-95">W</text>
+<text fill="#ffc56b" x="101" y="6">D</text>
+<text fill="white" y="134">Starting heading</text></g><g transform="translate(405,134)">
+<g transform="rotate(90)">
+<path d="M0 -43 L-26 25 H26 Z" fill="#18475a" stroke="#52ecd2" stroke-width="3"/>
+<path d="M0 -48V-86 M-6 -78L0 -86L6 -78" stroke="#52ecd2" fill="none" stroke-width="3"/>
+<path d="M32 0H82 M74 -6L82 0L74 6" stroke="#ffc56b" fill="none" stroke-width="3"/>
+</g>
+<text fill="#52ecd2" x="101" y="6">W</text>
+<text fill="#ffc56b" x="0" y="104">D</text>
+<text fill="white" y="134">After a right turn</text></g>
+</svg><figcaption>Green marks forward. Gold marks the pilot’s right. Both axes rotate with the triangle.</figcaption></figure>
+<h2 id="implementation">Turn keys into local motion</h2>
+<p>Each key returns 1 while held and 0 otherwise. Subtract the opposing key to get a signed input. Holding W and S together cancels forward motion, leaving strafing and turning available.</p>
+<figure><figcaption>Source lines 92–95</figcaption><pre><code class="language-chuck">    GWindow.key(GWindow.KEY_W) - GWindow.key(GWindow.KEY_S) =&gt; int forward;
+    GWindow.key(GWindow.KEY_D) - GWindow.key(GWindow.KEY_A) =&gt; int strafe;
+    GWindow.key(GWindow.KEY_LEFT) - GWindow.key(GWindow.KEY_RIGHT) =&gt; int turn;
+    player.step(forward, strafe, turn, GG.dt());</code></pre></figure>
+<h3>Build a pair of perpendicular directions</h3>
+<p>In this world, positive x points right and positive y points up. Measure the heading θ counterclockwise from the positive x axis. The triangle starts at π/2 radians, facing up.</p>
+<ul><li>Forward is <code>(cos θ, sin θ)</code>.</li>
+<li>Rotating forward clockwise by 90° gives right, <code>(sin θ, −cos θ)</code>.</li></ul>
+<p>At θ = 0, right becomes (0, −1). That answers the opening question. Pressing D while facing east moves you south. Pressing A reverses that vector.</p>
+<h3>Keep diagonal speed constant</h3>
+<p>Holding W and A gives the input pair (1, −1). Its length is √2. Dividing by that length keeps the total speed at three grid units per second. At the starting heading, one second of input moves the triangle about 2.12 units west and 2.12 units north.</p>
+<figure><figcaption>Source lines 11–27</figcaption><pre><code class="language-chuck">    fun void step(int forward, int strafe, int turn, float dt) {
+        turn * turnRate * dt =&gt; float angle;
+        heading + angle / 2 =&gt; float mid;
+        angle +=&gt; heading;
+
+        Math.sqrt(forward * forward + strafe * strafe) =&gt; float length;
+        if (length == 0) return;
+        speed * dt / length =&gt; float distance;
+        // For constant input, the chord joins the endpoints of the arc.
+        if (Math.fabs(angle) &gt; 0.000001)
+            Math.sin(angle / 2) / (angle / 2) *=&gt; distance;
+
+        Math.cos(mid) =&gt; float c;
+        Math.sin(mid) =&gt; float s;
+        distance * (forward * c + strafe * s) +=&gt; x;
+        distance * (forward * s - strafe * c) +=&gt; y;
+    }</code></pre></figure>
+<h3>Steer while moving</h3>
+<p><code>GG.dt()</code> gives elapsed seconds. Multiply by <code>turnRate</code> to find the angle swept this frame. Update the heading even when both movement inputs are zero so the player can turn in place.</p>
+<p>For a straight step, distance equals speed times elapsed time. During a turn, the triangle follows an arc. Its endpoints are connected by a shorter straight segment called a chord. The chord points along the direction of travel halfway through the turn.</p>
+<figure><svg viewBox="0 0 450 175" style="width:100%;background:#102336" role="img" aria-label="A semicircle from right to left with the chord connecting the endpoints and a tangent pointing left at the top.">
+<path d="M335 136 A110 110 0 0 0 115 136" fill="none" stroke="#52ecd2" stroke-width="4"/>
+<path d="M335 136H115l10 -6m-10 6l10 6" stroke="#ffc56b" stroke-width="3" fill="none"/>
+<path d="M270 26H180l10 -6m-10 6l10 6" fill="none" stroke="white" stroke-width="2"/>
+<g fill="white" font-size="15" text-anchor="middle"><text x="225" y="65">Midpoint direction</text><text x="225" y="158">Chord</text><text x="72" y="140">Finish</text><text x="375" y="140">Start</text></g></svg>
+<figcaption>Hold W and the left arrow for one second to travel half a circle.</figcaption></figure>
+<p>For an angle α in radians and radius r, the arc length is rα and the chord length is 2r sin(α/2). Their ratio gives the correction in the code. For a tiny turn the ratio approaches 1, so the guard also avoids dividing by zero. This calculation assumes steady input within each frame.</p>
+<h3>Draw the player in ChucK</h3>
+<p>Three vertices define the outline. Repeat the nose to close it. The model points along positive x, so its rotation matches the heading directly.</p>
+<figure><figcaption>Source lines 71–75</figcaption><pre><code class="language-chuck">// The first vertex is the nose. At zero rotation it points right.
+GLines ship --&gt; GG.scene();
+ship.positions([@(0.65, 0.0), @(-0.35, 0.36), @(-0.35, -0.36), @(0.65, 0.0)]);
+ship.width(0.075);
+ship.color(@(0.2, 0.95, 0.82));</code></pre></figure>
+<p>The camera follows the exact position. The grid follows only in whole units, so its lines stay aligned with the world as the camera moves. The finite grid can expose its edges on very wide displays.</p>
+<figure><figcaption>Source lines 77–86</figcaption><pre><code class="language-chuck">while (true) {
+    // Follow the player and recycle the grid in whole world units.
+    GG.camera().posX(player.x);
+    GG.camera().posY(player.y);
+    grid.posX(Math.round(player.x));
+    grid.posY(Math.round(player.y));
+    ship.posX(player.x);
+    ship.posY(player.y);
+    ship.rotZ(player.heading);
+    GG.nextFrame() =&gt; now;</code></pre></figure>
+<h2 id="check">Check the movement without a window</h2>
+<p>Replace <code>--in:0</code> with <code>--silent</code> for this numerical test only. Append <code>:check</code> to the filename inside the quotes. ChuGL is still required for compilation. The script runs the same inputs with 30 and 120 steps per segment. Both runs should print these values, allowing for rounding near zero.</p>
+<pre><code>forward 0.000000 3.000000
+right 3.000000 3.000000
+clockwise (degrees) -0.000000
+reverse 0.000000 3.000000
+diagonal -2.121320 2.121320
+half circle -1.909859 -0.000000</code></pre>
+<p>The first four results follow a single pilot. The diagonal and half-circle tests each start at the origin. At three units per second and π radians per second the turn radius is 3/π. A half turn therefore ends 6/π units to the left.</p>
+<h3>Try it yourself</h3>
+<ol><li>Hold W and D. Release W and keep D pressed. Check that the speed stays constant.</li><li>Halve <code>turnRate</code>. Predict how long a half turn takes and how the turning radius changes.</li><li>Combine this controller with <a href="../Sliding%20collisions/example.html">Sliding collisions</a>. Resolve contact after computing the world displacement. Remember that the collision example uses a downward y axis.</li></ol>
+<h2 id="source">Complete ChucK source</h2>
+<p><a href="example.ck">Open example.ck</a></p>
+<details><summary>Full source</summary><pre><code class="language-chuck">// Top-down controls. World +x points right and +y points up.
+@import &quot;ChuGL&quot;;
+
+class Pilot {
+    0.0 =&gt; float x;
+    0.0 =&gt; float y;
+    pi / 2 =&gt; float heading;
+    3.0 =&gt; float speed;
+    pi =&gt; float turnRate;
+
+    fun void step(int forward, int strafe, int turn, float dt) {
+        turn * turnRate * dt =&gt; float angle;
+        heading + angle / 2 =&gt; float mid;
+        angle +=&gt; heading;
+
+        Math.sqrt(forward * forward + strafe * strafe) =&gt; float length;
+        if (length == 0) return;
+        speed * dt / length =&gt; float distance;
+        // For constant input, the chord joins the endpoints of the arc.
+        if (Math.fabs(angle) &gt; 0.000001)
+            Math.sin(angle / 2) / (angle / 2) *=&gt; distance;
+
+        Math.cos(mid) =&gt; float c;
+        Math.sin(mid) =&gt; float s;
+        distance * (forward * c + strafe * s) +=&gt; x;
+        distance * (forward * s - strafe * c) +=&gt; y;
+    }
+}
+
+fun void trace(int frames) {
+    Pilot p;
+    repeat (frames) p.step(1, 0, 0, 1.0 / frames);
+    &lt;&lt;&lt; &quot;forward&quot;, p.x, p.y &gt;&gt;&gt;;
+    repeat (frames) p.step(0, 1, 0, 1.0 / frames);
+    &lt;&lt;&lt; &quot;right&quot;, p.x, p.y &gt;&gt;&gt;;
+    repeat (frames) p.step(0, 0, -1, 0.5 / frames);
+    &lt;&lt;&lt; &quot;clockwise (degrees)&quot;, p.heading * 180 / pi &gt;&gt;&gt;;
+    repeat (frames) p.step(-1, 0, 0, 1.0 / frames);
+    &lt;&lt;&lt; &quot;reverse&quot;, p.x, p.y &gt;&gt;&gt;;
+    Pilot diagonal, curve;
+    repeat (frames) diagonal.step(1, -1, 0, 1.0 / frames);
+    &lt;&lt;&lt; &quot;diagonal&quot;, diagonal.x, diagonal.y &gt;&gt;&gt;;
+    repeat (frames) curve.step(1, 0, 1, 1.0 / frames);
+    &lt;&lt;&lt; &quot;half circle&quot;, curve.x, curve.y &gt;&gt;&gt;;
+}
+
+if (me.args() &amp;&amp; me.arg(0) == &quot;check&quot;) {
+    trace(30);
+    trace(120);
+    me.exit();
+}
+
+GWindow.title(&quot;W/S move   A/D strafe   Arrows turn   R reset&quot;);
+GG.camera().orthographic();
+GG.camera().viewSize(12);
+
+// Draw a one-unit grid behind the player.
+GGen grid --&gt; GG.scene();
+fun void gridLine(vec2 a, vec2 b) {
+    GLines line --&gt; grid;
+    line.positions([a, b]);
+    line.width(0.018);
+    line.color(@(0.14, 0.22, 0.31));
+    line.posZ(-0.2);
+}
+for (-10 =&gt; int i; i &lt;= 10; i++) {
+    gridLine(@(i, -6), @(i, 6));
+    if (Math.abs(i) &lt;= 6) gridLine(@(-10, i), @(10, i));
+}
+
+// The first vertex is the nose. At zero rotation it points right.
+GLines ship --&gt; GG.scene();
+ship.positions([@(0.65, 0.0), @(-0.35, 0.36), @(-0.35, -0.36), @(0.65, 0.0)]);
+ship.width(0.075);
+ship.color(@(0.2, 0.95, 0.82));
+Pilot player;
+while (true) {
+    // Follow the player and recycle the grid in whole world units.
+    GG.camera().posX(player.x);
+    GG.camera().posY(player.y);
+    grid.posX(Math.round(player.x));
+    grid.posY(Math.round(player.y));
+    ship.posX(player.x);
+    ship.posY(player.y);
+    ship.rotZ(player.heading);
+    GG.nextFrame() =&gt; now;
+    if (me.args() &amp;&amp; me.arg(0) == &quot;preview&quot; &amp;&amp; GG.fc() &gt;= 10) {
+        &lt;&lt;&lt; &quot;Rendered frames&quot;, GG.fc() &gt;&gt;&gt;;
+        GWindow.close();
+        break;
+    }
+    GWindow.key(GWindow.KEY_W) - GWindow.key(GWindow.KEY_S) =&gt; int forward;
+    GWindow.key(GWindow.KEY_D) - GWindow.key(GWindow.KEY_A) =&gt; int strafe;
+    GWindow.key(GWindow.KEY_LEFT) - GWindow.key(GWindow.KEY_RIGHT) =&gt; int turn;
+    player.step(forward, strafe, turn, GG.dt());
+    if (GWindow.keyDown(GWindow.KEY_R)) new Pilot @=&gt; player;
+}</code></pre></details>
+<p><a href="../../index.html">GameDev index</a></p>
+</main></body></html>
