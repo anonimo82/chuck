@@ -1,0 +1,50 @@
+ChuGUI POC-03 Linux, 30 dicembre 2026
+Branch chugui/poc-03-core-event-buffer, base 1a4d36e2.
+
+Il core sperimentale libera i buffer creati tramite API chugin dopo le
+callback di arresto della VM. Il produttore deve fermarsi entro tale
+scadenza. La responsabilità dei client interni resta invariata.
+ABI chugin 10.2 invariata. ChucK 1.5.6.0-dev ALSA, Qt 6.8.2, Linux x64.
+Il programma src/chuck originale non è stato sostituito.
+
+519 test ChucK superati su 519, incluse quattro prove OSC su loopback.
+100 VM con controlli della memoria superate. Testati i registri MIDI e HID
+senza dispositivi fisici, la rimozione esplicita, il distacco e la
+chiusura del produttore con un messaggio pendente. Il primo tentativo
+nel sandbox non ha consentito la misura, ripetuta nella sessione locale.
+
+Con lo stesso chugin della prova precedente è scomparsa la segnalazione
+da 80 byte. È rimasta quella da 56 byte relativa al collegamento al
+thread principale. Una seconda patch, limitata al prototipo CLI Linux,
+lo rilascia nella callback di arresto, riusa il buffer dopo un rifiuto
+e rilascia il riferimento all'evento annullato. Entrambe le segnalazioni
+sono assenti dai due rapporti finali. La patch presuppone una sola VM e
+un solo proprietario del collegamento. Non è destinata a host condivisi.
+
+Superati 100 cicli finestra e dialogo, consegna dopo rimozione del mittente,
+chiusura X11 automatizzata con shred audio indipendente, SIGINT con
+adattatore, annullamento dopo rimozione del ricevente e nuovo tentativo
+dopo saturazione. Nessuna garanzia di assenza di corse in altri scenari.
+
+POC-03 resta aperto. LeakSanitizer termina con codice 23 sia con evento
+sia nel controllo senza evento. Anche la CLI silenziosa senza chugin
+riporta allocazioni residue, tra cui prepend_id_list e add_overload.
+I tre carichi non sono equivalenti. Non si può attribuire l'intero
+residuo alla CLI o a Qt. Nessuna soppressione. Prima di chiudere il gate
+serve distinguere i residui di inizializzazione dalla crescita per ciclo.
+Nessun intervento su interprete, segnali del core, ChuGL o TGP.
+POC-05 fermo. Windows da verificare. Nessuna pubblicazione.
+
+Riproduzione su derp-x8664 in build/ChuGUI/core03-k5GSsjoS.
+Build separata da copia dei sorgenti, make -j5 linux-alsa in src.
+Da src/test eseguire python3 test.py ../chuck.
+Da radice eseguire bash ChuGUI/poc-03/test-buffers.sh con il percorso
+assoluto della build. Il test strumenta VM, API e buffer e riusa gli
+altri oggetti della build ALSA. Compilare con le asserzioni attive.
+qt contiene il chugin POC-03 invariato. owner usa lo stesso kit con
+ownership.patch dopo lifecycle.patch, applicate con patch -p1 nel kit.
+Ricompilare con CMake come in prepare.sh. Per host.py copiare i file
+Python e CK sotto ChuGUI/poc-03 nella build separata così che risolvano
+la CLI corretta. Ripetere i casi di linux.sh in ciascuna cartella.
+Da owner eseguire test-cancel.sh con il percorso assoluto della nuova CLI.
+Archivio locale .project-local/poc03-core-linux-1a4d36e2.tar.gz.

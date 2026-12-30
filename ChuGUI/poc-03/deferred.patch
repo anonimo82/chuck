@@ -1,0 +1,6 @@
+--- a/src/chugin.cpp
++++ b/src/chugin.cpp
+@@ -159,2 +159,3 @@
+         ownedApp->processEvents(QEventLoop::AllEvents, 5);
++        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+         visible.store(window && window->isVisible());

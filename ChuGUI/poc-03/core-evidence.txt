@@ -1,0 +1,57 @@
+5c0214e8bbc39212aadf3d84db968fea4c05646cdc061a31e1f0a4680ab83ecb  src/chuck
+2fd184f1489c1aa7adade54b6a6a3113765ac0a8e08dcba512c296f789f4cb05  /home/ivano/Documents/GitHub/chuck/.project-local/poc03-core-linux-1a4d36e2.tar.gz
+ab96fd30b896d057a708c94f5fc33180af915e1b5cfd4548eb6905899bfa3f24  src/chuck
+dce89f856584d6e6368c8e0eeaa898bcf306f45a937dd1711af81ca7c27407f2  qt/out/chugins/ChuGUI_POC.chug
+5cfb43e8994613ebefd84869ac9487cdf744f3bea47e54faea9106f46abcf17c  owner/out/chugins/ChuGUI_POC.chug
+Success - all 519 tests passed!
+BUFFER_LIFETIME_OK vm=100
+POC_QT_QUIT_OK
+POC_HOOK_RELEASED
+"CANCEL_PENDING" :(string)
+POC_CANCEL_RELEASED
+POC_QT_QUIT_OK
+POC_HOOK_RELEASED
+"RETRY_OK" :(string)
+TOTAL_RELEASED 10 1 failed=0
+POC_HOOK_RELEASED
+kit exit 0
+CYCLES_OK 100 302
+TOTAL_RELEASED 100 100 failed=0
+POC_HOOK_RELEASED
+cycles exit 0
+TOTAL_RELEASED 1 0 failed=0
+POC_HOOK_RELEASED
+close exit 0
+TOTAL_RELEASED 1 1 failed=0
+POC_HOOK_RELEASED
+interrupt exit 130
+qt/match-control.log
+SUMMARY: LeakSanitizer: 590238 byte(s) leaked in 9617 allocation(s).
+match-control exit 23
+create_event_buffer 0
+create_chugin_event_buffer 0
+ck_create_main_thread_hook 1
+qt/match-cycles.log
+SUMMARY: LeakSanitizer: 590114 byte(s) leaked in 9617 allocation(s).
+match-cycles exit 23
+create_event_buffer 0
+create_chugin_event_buffer 0
+ck_create_main_thread_hook 1
+owner/match-control.log
+SUMMARY: LeakSanitizer: 590213 byte(s) leaked in 9617 allocation(s).
+match-control exit 23
+create_event_buffer 0
+create_chugin_event_buffer 0
+ck_create_main_thread_hook 0
+owner/match-cycles.log
+SUMMARY: LeakSanitizer: 588909 byte(s) leaked in 9608 allocation(s).
+match-cycles exit 23
+create_event_buffer 0
+create_chugin_event_buffer 0
+ck_create_main_thread_hook 0
+bare.log
+SUMMARY: LeakSanitizer: 601341 byte(s) leaked in 8615 allocation(s).
+bare exit 23
+create_event_buffer 0
+create_chugin_event_buffer 0
+ck_create_main_thread_hook 0

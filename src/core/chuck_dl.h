@@ -986,7 +986,9 @@ public:
         t_CKUINT (CK_DLL_CALL * const srate)( Chuck_VM * vm );
         // get chuck now | 1.5.1.5
         t_CKTIME (CK_DLL_CALL * const now)( Chuck_VM * vm );
-        // create a new lock-free one-producer, one-consumer buffer | 1.5.1.5
+        // create one VM-owned buffer per producer (single consumer) | 1.5.1.5
+        // Stop the producer by the end of its VM shutdown callback.
+        // The VM reclaims the buffer after all shutdown callbacks return.
         CBufferSimple * (CK_DLL_CALL * const create_event_buffer)( Chuck_VM * vm );
         // queue an event; num_msg must be 1; buffer should be created using create_event_buffer() above | 1.5.1.5
         t_CKBOOL (CK_DLL_CALL * const queue_event)( Chuck_VM * vm, Chuck_Event * event, t_CKINT num_msg, CBufferSimple * buffer );

@@ -1633,7 +1633,7 @@ static t_CKTIME CK_DLL_CALL ck_now( Chuck_VM * vm )
 //-----------------------------------------------------------------------------
 static CBufferSimple * CK_DLL_CALL ck_create_event_buffer( Chuck_VM * vm )
 {
-    return vm->create_event_buffer();
+    return vm->create_chugin_event_buffer();
 }
 
 

@@ -1,0 +1,44 @@
+POC-03 Linux, derp-x8664, base 9167a57d
+Build core03-k5GSsjoS. In ordine: owner, variante deferred.patch solo
+diagnostica, controllo silenzioso senza Qt. Colonne delle serie: prova,
+byte, allocazioni, siti raggruppati. Nessun PASS implicito per uscita 23.
+Avvio con bash measure.sh BUILD owner oppure flush e bash registration.sh
+BUILD. Confronto con python3 compare.py DIRECTORY ... sui percorsi emessi.
+La prima serie measure-o7P7fM1E è esclusa per troncamento a 5000 gruppi.
+Le serie sotto usano tre livelli e verificano la somma di tutti i gruppi.
+Il controllo riproduce 16 metodi statici e due parametri per classe.
+I primi tre siti aumentano di 384, 2304 e 224 byte per classe.
+I contatori del processo sono distinti dai campioni heap senza diagnostica.
+Gli indirizzi di moduli scaricati possono essere riutilizzati.
+Non applicare deferred.patch alla versione di riferimento.
+measure-Ku6eCa38
+bare 893461 10245 165
+loaded 897286 10279 165
+0 934736 11127 247
+1 934728 11127 256
+100 934728 11127 256
+300 934728 11127 247
+heap (cycle,bytes) [(10, 11971824), (100, 11998400), (200, 12024992), (300, 12054176), (400, 12081760), (500, 11988704), (600, 12019392)]
+open files [58]
+measure-hD8YPQ7u
+bare 893453 10245 165
+loaded 897286 10279 165
+0 934728 11127 256
+1 934728 11127 247
+100 934728 11127 247
+300 934728 11127 247
+heap (cycle,bytes) [(10, 11966912), (100, 11992192), (200, 12019984), (300, 12048240), (400, 12076064), (500, 11986944), (600, 12017392)]
+open files [58]
+register-JvD2dhaB
+0 790240 9268 163
+0 ck_begin_class 3456
+0 ck_add_sfun 16128
+0 ck_add_arg 16240
+1 793684 9294 163
+1 ck_begin_class 3840
+1 ck_add_sfun 18432
+1 ck_add_arg 16464
+4 803464 9373 163
+4 ck_begin_class 4992
+4 ck_add_sfun 25344
+4 ck_add_arg 17136

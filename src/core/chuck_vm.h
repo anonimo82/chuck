@@ -689,6 +689,8 @@ public: // VM message queue
     t_CKBOOL queue_event( Chuck_Event * event, t_CKINT num_msg = 1, CBufferSimple * buffer = NULL );
     // added 1.3.0.0 to fix uber-crash (allocates and attaches new buffer)
     CBufferSimple * create_event_buffer();
+    // The chugin API has no matching destroy operation.
+    CBufferSimple * create_chugin_event_buffer();
     // added 1.3.0.0 to fix uber-crash (detaches and deletes buffer)
     void destroy_event_buffer( CBufferSimple * buffer );
     // added 1.5.1.3 for granularity in handling synchronization
@@ -796,7 +798,13 @@ protected:
     CBufferSimple * m_event_buffer;
 
     // TODO: vector? (added 1.3.0.0 to fix uber-crash)
-    std::list<CBufferSimple *> m_event_buffers;
+    struct EventBuffer
+    {
+        CBufferSimple * buffer;
+        bool vm_owned;
+        EventBuffer( CBufferSimple * b ) : buffer(b), vm_owned(false) { }
+    };
+    std::list<EventBuffer> m_event_buffers;
 
 protected:
     // 1.5.4.3 (ge) added static initializer run queue

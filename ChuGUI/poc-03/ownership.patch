@@ -1,0 +1,27 @@
+--- a/src/chugin.cpp
++++ b/src/chugin.cpp
+@@ -203,3 +203,3 @@
+     if(!obj || !ready.load() || failed.load() || eventArmed) return;
+-    eventPacket.buffer=API->vm->create_event_buffer(VM);
++    if(!eventPacket.buffer) eventPacket.buffer=API->vm->create_event_buffer(VM);
+     if(!eventPacket.buffer) return;
+@@ -230,2 +230,15 @@
+ CK_DLL_SFUN(poc_api) { RETURN->v_int=CK_DLL_VERSION; }
++// Single-VM Linux CLI only. The GUI hook and VM consumer have both stopped.
++static void CK_DLL_CALL releaseProbe(void *) {
++    if(eventArmed && !eventReleased) {
++        eventPacket.api->object->release(eventPacket.object);
++        eventReleased=true;
++        std::fputs("POC_CANCEL_RELEASED\n",stderr);
++    }
++    eventPacket={};
++    if(requested.load()) hook->deactivate(hook);
++    delete hook;
++    hook=nullptr;
++    std::fputs("POC_HOOK_RELEASED\n",stderr);
++}
+ CK_DLL_QUERY(ChuGUI_POC) {
+@@ -234,2 +247,3 @@
+     if(!hook) return FALSE;
++    QUERY->register_callback_on_shutdown(QUERY,releaseProbe,nullptr);
+     QUERY->begin_class(QUERY,"PocQt","Object");

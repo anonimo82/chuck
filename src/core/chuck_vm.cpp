@@ -495,6 +495,20 @@ t_CKBOOL Chuck_VM::shutdown()
     // notify registered callbacks we are shutting down | 1.5.2.5 (ge) added
     notify_callbacks_on_shutdown();
 
+    // Producers have stopped. Core clients retain their own lifetime rules.
+    // The queue contains borrowed Event pointers, never owned references.
+    for( list<EventBuffer>::iterator it = m_event_buffers.begin();
+         it != m_event_buffers.end(); )
+    {
+        if( it->vm_owned )
+        {
+            CBufferSimple * buffer = it->buffer;
+            it = m_event_buffers.erase( it );
+            CK_SAFE_DELETE( buffer );
+        }
+        else ++it;
+    }
+
     // relockdown (added 1.3.6.0)
     // REFACTOR-2017: TODO -- remove once made per-VM
     Chuck_VM_Object::lock_all();
@@ -625,10 +639,10 @@ t_CKBOOL Chuck_VM::compute()
         }
 
         // loop over thread-specific queued event buffers (added 1.3.0.0)
-        for( list<CBufferSimple *>::const_iterator i = m_event_buffers.begin();
+        for( list<EventBuffer>::const_iterator i = m_event_buffers.begin();
              i != m_event_buffers.end(); i++ )
         {
-            while( (*i)->get( &event, 1 ) )
+            while( i->buffer->get( &event, 1 ) )
             {
                 event->broadcast_local();
                 event->broadcast_global();
@@ -790,6 +804,20 @@ CBufferSimple * Chuck_VM::create_event_buffer()
 
 
 //-----------------------------------------------------------------------------
+// name: create_chugin_event_buffer()
+// desc: transfer ownership of the new registration to this VM
+//-----------------------------------------------------------------------------
+CBufferSimple * Chuck_VM::create_chugin_event_buffer()
+{
+    CBufferSimple * buffer = create_event_buffer();
+    m_event_buffers.back().vm_owned = true;
+    return buffer;
+}
+
+
+
+
+//-----------------------------------------------------------------------------
 // name: destroy_event_buffer()
 // desc: added 1.3.0.0 to fix uber-crash
 //       updated 1.5.13 and broken into two parts
@@ -812,7 +840,15 @@ void Chuck_VM::destroy_event_buffer( CBufferSimple * buffer )
 void Chuck_VM::detach_event_buffer_without_delete( CBufferSimple * buffer )
 {
     // detach
-    m_event_buffers.remove( buffer );
+    for( list<EventBuffer>::iterator it = m_event_buffers.begin();
+         it != m_event_buffers.end(); ++it )
+    {
+        if( it->buffer == buffer )
+        {
+            m_event_buffers.erase( it );
+            break;
+        }
+    }
 }
 
 
