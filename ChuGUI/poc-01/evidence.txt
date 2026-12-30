@@ -1,0 +1,14 @@
+Wed Dec 30 07:40:27 UTC 2026
+Linux x86_64
+5c0214e8bbc39212aadf3d84db968fea4c05646cdc061a31e1f0a4680ab83ecb  src/chuck
+3ceeb83c9c7a1fdf4e8ca6f7ee424866998fe0085b3f57df94d01b72ac4184af  build/ChuGUI/linux-qlEvMSyO/out/chugins/ChuGUI_POC.chug
+2a78e759665c0851209d1ebc04edd8bf895c6c459c2cbce06fd25e55efa729ee  src/core/chuck_dl.h
+exit=0
+[chuck:2:SYSTEM]: chugin host API version: 10.2
+[chuck:2:SYSTEM]:  |  | [chugin] ChuGUI_POC.chug [OK] (API version: 10.2)
+POC_API_VERSION 655362
+"POC_ABI_SMOKE_OK" :(string)
+qt.core.library: "/usr/lib/x86_64-linux-gnu/qt6/plugins/platforms/libqxcb.so" loaded library
+"POC_QPA_READY" :(string)
+POC_QT_QUIT_OK
+"/usr/lib/x86_64-linux-gnu/qt6/plugins/platforms/libqxcb.so" unloaded library

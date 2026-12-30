@@ -1,0 +1,2 @@
+a590c027ddd77d82c6ffb5767f1bfa9687c192a0212af18f028e2f5355ab93b9  ChuGUI_PLAN_R1.zip
+b47a7a02daaa99dbbcb5254ace699622c052c096cb61407ce04e76e23976d5ff  ChuGUI_checkpoint_finale_progettazione_R1.md
