@@ -9042,7 +9042,6 @@ a_Arg_List make_dll_arg_list( Chuck_DL_Func * dl_fun )
     a_Type_Decl type_decl = NULL;
     a_Var_Decl var_decl = NULL;
     a_Id_List type_path = NULL;
-    a_Id_List name_path = NULL;
     a_Array_Sub array_sub = NULL;
     Chuck_DL_Value * arg = NULL;
     t_CKUINT array_depth = 0;
@@ -9076,9 +9075,8 @@ a_Arg_List make_dll_arg_list( Chuck_DL_Func * dl_fun )
         // TODO: fix this
         assert( type_decl );
 
-        // var
-        name_path = str2list( arg->name, array_depth2 );
-
+        // Only the array depth is needed. The declaration uses arg->name.
+        delete_id_list( str2list( arg->name, array_depth2 ) );
 
         // sanity
         if( array_depth && array_depth2 )

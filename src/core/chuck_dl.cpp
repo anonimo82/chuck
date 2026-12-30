@@ -805,34 +805,23 @@ t_CKBOOL CK_DLL_CALL ck_end_class( Chuck_DL_Query * query )
         return FALSE;
     }
 
-    // type check the class?
-    // 1.3.2.0: import class into type engine if at top level
-    if( query->stack.size() == 1 ) // top level class
+    // Nested descriptors belong to their parent. Top-level descriptors
+    // are imported immediately, so no later query owns them.
+    assert( query->stack.size() );
+    Chuck_DL_Class * completed = query->curr_class;
+    t_CKBOOL ok = TRUE;
+    if( query->stack.size() == 1 )
     {
-        if( !type_engine_add_class_from_dl( query->env(), query->curr_class ) )
-        {
-            // should already be message
-            //EM_log(CK_LOG_HERALD, "error importing class '%s' into type engine",
-            // query->curr_class->name.c_str());
-
-            // pop
-            assert( query->stack.size() );
-            query->curr_class = query->stack.back();
-            query->stack.pop_back();
-
-            // flag the query with error
-            query->errorEncountered = TRUE;
-
-            return FALSE;
-        }
+        ok = type_engine_add_class_from_dl( query->env(), completed );
+        if( !ok ) query->errorEncountered = TRUE;
+        delete completed;
     }
 
-    // pop
-    assert( query->stack.size() );
     query->curr_class = query->stack.back();
     query->stack.pop_back();
-
-    return TRUE;
+    query->curr_func = NULL;
+    query->curr_var = NULL;
+    return ok;
 }
 
 
@@ -1490,6 +1479,18 @@ void Chuck_DL_Query::clear()
     // set to no name
     dll_name = "[no name]";
 
+    // A module may return before end_class. Walk back to the owning
+    // root, skipping the initial null parent. Its children are recursive.
+    while( stack.size() > 1 )
+    {
+        curr_class = stack.back();
+        stack.pop_back();
+    }
+    stack.clear();
+    CK_SAFE_DELETE( curr_class );
+    curr_func = NULL;
+    curr_var = NULL;
+
     // delete classes
     for( t_CKUINT i = 0; i < classes.size(); i++ ) CK_SAFE_DELETE( classes[i] );
     // delete operator overloads
@@ -1524,6 +1525,9 @@ Chuck_DL_Class::~Chuck_DL_Class()
 {
     t_CKUINT i;
 
+    // Constructor and destructor descriptors own their argument lists too.
+    for( i = 0; i < ctors.size(); i++ ) delete ctors[i];
+    delete dtor;
     // delete mfuns
     for( i = 0; i < mfuns.size(); i++ ) delete mfuns[i];
     // delete sfuns

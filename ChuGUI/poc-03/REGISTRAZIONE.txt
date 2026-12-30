@@ -1,0 +1,52 @@
+POC-03 Linux, 30 dicembre 2026 · aggiornamento dopo ESITO.txt
+Branch chugui/poc-03-core-registration da 4f2e6ce2.
+Autorizzazione separata per i dati di registrazione dei chugin.
+SparkyLinux x86-64, CLI ALSA 1.5.6.0-dev, ABI 10.2, Qt 6.8.2 xcb.
+Nessuna variazione al layout dell'API. Nessuna sostituzione di src/chuck.
+
+La registrazione importava la classe principale e poi perdeva il puntatore
+alla descrizione temporanea. Ora ck_end_class la elimina dopo il tentativo
+di importazione, anche se il nome è duplicato. Le classi annidate restano
+di proprietà del genitore. clear recupera la radice delle registrazioni
+interrotte. Il distruttore libera anche i dati di costruttori e distruttori.
+make_dll_arg_list libera la lista temporanea usata solo per leggere la
+dimensione degli array nel nome di ciascun argomento.
+
+La prova senza Qt registra 0, 1 o 4 classi con 16 metodi e due parametri.
+Prima aumentavano di 384, 2304 e 224 byte per classe le segnalazioni dei
+tre siti di registrazione. Nella versione intermedia restavano 48 byte
+aggiuntivi per classe per i nomi dei due parametri. Nella versione finale
+i tre siti non compaiono e il totale diretto di checked_malloc rimane
+37324 byte in tutte e tre le prove. Il controllo distingue le due build
+precedenti da quella corretta.
+
+Con lo stesso chugin compilato prima della modifica, le prove con evento
+e 0, 1, 100 e 300 generazioni riportano tutte 828968 byte in 9119
+allocazioni. La misura separata di 600 generazioni mostra un calo della
+memoria durante il funzionamento. I campioni non dimostrano un limite
+assoluto. La variante deferred.patch rimane esclusa dalla build finale.
+
+Il controllo globale della memoria rimane aperto. La CLI in tempo reale
+senza chugin segnala 791118 byte, con chugin caricato senza avviare Qt
+791470. Anche i casi con finestre terminano con codice diagnostico 23.
+Le tracce a tre livelli evitano il troncamento ma non attribuiscono ogni
+allocazione. Nessuna soppressione. Prima di dichiarare PASS occorre
+isolare il contesto di importazione e i residui di avvio del processo.
+Non alterare la durata del contesto senza valutare la dipendenza descritta
+in Chuck_Compiler::import_chugin. POC-05 fermo. Windows non verificato.
+
+Riproduzione e fonti
+Usare una build ALSA isolata con struttura BUILD/src, make -j5 linux-alsa,
+poi python3 test.py ../chuck da BUILD/src/test con loopback OSC.
+Da ChuGUI/poc-03 eseguire con bash test-query.sh BUILD, test-import.sh BUILD
+e registration.sh BUILD. Sul percorso register-* emesso eseguire python3
+check-registration.py PERCORSO. Questo confronto usa i rapporti Linux
+completi a tre livelli. Richiede un rapporto strumentato.
+Per la serie grafica usare owner come in ESITO.txt con ownership.patch.
+Eseguire bash measure.sh BUILD owner, quindi python3 compare.py sui
+percorsi measure-* e register-* emessi. Il completamento delle misure
+non equivale a un PASS dei controlli di memoria.
+Prima build core03-k5GSsjoS, intermedia class03-S2sfjbbg, finale
+class03-final-XgtQ6ATt in build/ChuGUI. Log in archivio locale
+.project-local/poc03-registrazione-20261230.tar.gz. Vedere anche
+DIAGNOSI.txt e registration-evidence.txt. Nessun conteggio TGP.

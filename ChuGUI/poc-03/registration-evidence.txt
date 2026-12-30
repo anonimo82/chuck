@@ -1,0 +1,65 @@
+measure-OodDKhj6
+bare 791118 8264 156
+loaded 791470 8271 156
+0 828968 9119 238
+1 828968 9119 238
+100 828968 9119 238
+300 828968 9119 238
+heap (cycle,bytes) [(10, 11834400), (100, 11860256), (200, 11887776), (300, 11916176), (400, 11944992), (500, 11852320), (600, 11883296)]
+open files [58]
+register-7CnicRW1
+0 701377 7438 154
+0 ck_begin_class 0
+0 ck_add_sfun 0
+0 ck_add_arg 0
+1 700948 7426 151
+1 ck_begin_class 0
+1 ck_add_sfun 0
+1 ck_add_arg 0
+4 701577 7438 154
+4 ck_begin_class 0
+4 ck_add_sfun 0
+4 ck_add_arg 0
+QUERY_LIFETIME_OK rounds=100
+BUFFER_LIFETIME_OK vm=100
+/home/ivano/Documents/GitHub/chuck/build/ChuGUI/class03-final-XgtQ6ATt/import-LpaFn5Gd
+CTOR_OK
+"CALL_OK" :(string)
+DTOR_OK
+DUPLICATE_REJECTED
+> ../chuck 03-Modules/osc01.ck
+> ../chuck 03-Modules/osc02.ck
+> ../chuck 03-Modules/osc03.ck
+> ../chuck 03-Modules/osc04-wildcards.ck
+Success - all 519 tests passed!
+owner/kit.log:TOTAL_RELEASED 10 1 failed=0
+owner/kit.log:POC_QT_QUIT_OK
+owner/kit.log:POC_HOOK_RELEASED
+owner/kit.log:kit exit 0
+owner/cycles.log:TOTAL_RELEASED 100 100 failed=0
+owner/cycles.log:POC_QT_QUIT_OK
+owner/cycles.log:POC_HOOK_RELEASED
+owner/cycles.log:cycles exit 0
+owner/close.log:TOTAL_RELEASED 1 0 failed=0
+owner/close.log:POC_QT_QUIT_OK
+owner/close.log:POC_HOOK_RELEASED
+owner/close.log:close exit 0
+owner/interrupt.log:TOTAL_RELEASED 1 1 failed=0
+owner/interrupt.log:POC_QT_QUIT_OK
+owner/interrupt.log:POC_HOOK_RELEASED
+owner/interrupt.log:interrupt exit 130
+POC_QT_QUIT_OK
+POC_HOOK_RELEASED
+"CANCEL_PENDING" :(string)
+POC_CANCEL_RELEASED
+POC_QT_QUIT_OK
+POC_HOOK_RELEASED
+"RETRY_OK" :(string)
+classes=0 registration=0 checked_malloc=37324 process=701377
+classes=1 registration=0 checked_malloc=37324 process=700948
+classes=4 registration=0 checked_malloc=37324 process=701577
+277b743aab3a8118f4359e453ff6e5cef347ffdb930abfa0c534d599a021b583  src/chuck
+5cfb43e8994613ebefd84869ac9487cdf744f3bea47e54faea9106f46abcf17c  owner/out/chugins/ChuGUI_POC.chug
+47af73207aa5a1b05e860ad9c1cc3d6d121aed792346c40de059341a53904ceb  src/core/chuck_dl.cpp
+156720b0f123f937b0108362f5d90814fb0981566c08f0ba4ab787dec270bd41  src/core/chuck_type.cpp
+bf83cac04effedaf4af602b0852f0858ceb863760bfc77b54acde70565207edd  /home/ivano/Documents/GitHub/chuck/.project-local/poc03-registrazione-20261230.tar.gz
