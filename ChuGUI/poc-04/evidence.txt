@@ -1,0 +1,30 @@
+Wed Dec 30 07:43:22 UTC 2026
+Linux x86_64
+5fbd6cf743b3077cbf52e4d65d60c73405b7acd797a226855c234fafeb8d5d1a  ChuGUI/poc-04/autonomy.patch
+0cf87995d464049a3d43754faae300530d5523441375f81c385c1429f9b51a23  ChuGUI/poc-04/autonomy.ck
+7e5c6d9c0a5547fcd3b52d10c8c5a653f8098cf82b6eb217fb0913be38cf7907  build/ChuGUI/poc04-linux-lIxBhYDe/ChuGUI_POC_R1/src/chugin.cpp
+5c0214e8bbc39212aadf3d84db968fea4c05646cdc061a31e1f0a4680ab83ecb  src/chuck
+7d71326ad7f036e86f122c9ebb27020c5eed5284b3d6f5a7ad90aaa99caaf914  build/ChuGUI/poc04-linux-lIxBhYDe/out/chugins/ChuGUI_POC.chug
+2a78e759665c0851209d1ebc04edd8bf895c6c459c2cbce06fd25e55efa729ee  src/core/chuck_dl.h
+exit=0
+[chuck:2:SYSTEM]: chugin host API version: 10.2
+[chuck:2:SYSTEM]:  |  | [chugin] ChuGUI_POC.chug [OK] (API version: 10.2)
+POC_API_VERSION 655362
+"POC_ABI_SMOKE_OK" :(string)
+POC_CHECK isolated types
+POC_CHECK activate Qt
+qt.core.library: "/usr/lib/x86_64-linux-gnu/qt6/plugins/platforms/libqxcb.so" loaded library
+POC_CHECK submit show
+POC_CHECK widget visible
+[chuck]: undefined type 'GG'...
+POC_CHECK ChuGL unavailable
+[chuck]: undefined type 'RasterImage'...
+POC_CHECK raster unavailable
+POC_CHECK invalid adapter ID
+POC_CHECK submit click
+POC_CHECK button to VM Event
+POC_CHECK release event
+POC_CHECK healthy after refusal
+"POC_AUTONOMY_OK" :(string)
+POC_QT_QUIT_OK
+"/usr/lib/x86_64-linux-gnu/qt6/plugins/platforms/libqxcb.so" unloaded library

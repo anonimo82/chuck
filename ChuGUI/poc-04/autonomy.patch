@@ -1,0 +1,39 @@
+--- a/src/chugin.cpp
++++ b/src/chugin.cpp
+@@ -108,8 +108,14 @@
+                 case Hide: if(window) window->close();break;
+                 case NotifyOnce:
+-                    // The VM-owned buffer has a single GUI producer. Only one event
+-                    // is queued in this process, so the buffer cannot be saturated.
+-                    eventSent.store(eventPacket.api->vm->queue_event(eventPacket.vm,
+-                        reinterpret_cast<Chuck_Event*>(eventPacket.object),1,eventPacket.buffer)?1:-1);
++                    if(!window) {failed.store(5);break;}
++                    if(auto *button=window->findChild<QPushButton*>()) {
++                        auto connection=QObject::connect(button,&QPushButton::clicked,button,[]{
++                            const bool sent=eventPacket.api->vm->queue_event(eventPacket.vm,
++                                reinterpret_cast<Chuck_Event*>(eventPacket.object),1,eventPacket.buffer);
++                            eventSent.store(sent?1:-1);
++                        });
++                        button->click();
++                        QObject::disconnect(connection);
++                    } else failed.store(6);
+                     break;
+                 default: rejected.fetch_add(1);break;
+@@ -182,4 +188,10 @@
+ POC_READ(poc_event_sent,eventSent)
+ CK_DLL_SFUN(poc_api) { RETURN->v_int=CK_DLL_VERSION; }
++// Test-only adapter preflight. Presence alone never proves bridge support.
++CK_DLL_SFUN(poc_request_adapter) {
++    const auto id=GET_NEXT_INT(ARGS);
++    const char *provider=id==1 ? "GG" : id==2 ? "RasterImage" : nullptr;
++    RETURN->v_int=provider ? (API->type->lookup(VM,provider) ? -2 : -1) : 0;
++}
+ CK_DLL_QUERY(ChuGUI_POC) {
+     QUERY->setname(QUERY,"ChuGUI_POC");
+@@ -187,4 +199,6 @@
+     if(!hook) return FALSE;
+     QUERY->begin_class(QUERY,"PocQt","Object");
++    QUERY->add_sfun(QUERY,poc_request_adapter,"int","requestAdapter");
++    QUERY->add_arg(QUERY,"int","id");
+     QUERY->add_sfun(QUERY,poc_start,"int","start");
+     QUERY->add_sfun(QUERY,poc_command,"int","command");
