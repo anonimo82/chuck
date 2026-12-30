@@ -1,0 +1,73 @@
+--- a/src/chugin.cpp
++++ b/src/chugin.cpp
+@@ -18,2 +18,5 @@
+ #include <thread>
++#include <unistd.h>
++#include <QDragEnterEvent>
++#include <QMimeData>
+ #include <cstdio>
+@@ -22,3 +25,6 @@
+ enum Command { Show=1, Destroy=2, Dialog=3, Hide=4, NotifyOnce=5 };
+-Spsc<int,128> queue;
++struct Request { int code; std::chrono::steady_clock::time_point submitted; };
++Spsc<Request,128> queue;
++long long response[4096];
++int samples=0;
+ static_assert(std::atomic<int>::is_always_lock_free);
+@@ -95,2 +101,4 @@
+             if(QCoreApplication::instance()) {failed.store(1);return TRUE;}
++            if(gettid()!=getpid()) {failed.store(5);return TRUE;}
++            std::fprintf(stderr,"MAIN pid=%d tid=%d\n",getpid(),gettid());
+             ownedApp=new QApplication(argcQt,argvQt);
+@@ -100,6 +108,6 @@
+         }
+-        int cmd=0;
++        Request cmd;
+         // Bounded work per tick; no VM waits for the GUI.
+         for(int i=0;i<32 && queue.pop(cmd);++i) {
+-            switch(cmd) {
++            switch(cmd.code) {
+                 case Show: createWindow();break;
+@@ -108,2 +116,26 @@
+                 case Hide: if(window) window->close();break;
++                case 6: {
++                    if(!window || !dialog || dialog->isModal() || !dialog->isVisible()
++                       || getpid()!=gettid() || samples>=4096) {failed.store(6);return TRUE;}
++                    auto edits=window->findChildren<QLineEdit*>(QString(),Qt::FindDirectChildrenOnly);
++                    auto *button=window->findChild<QPushButton*>(QString(),Qt::FindDirectChildrenOnly);
++                    if(edits.size()!=2 || !button) {failed.store(7);return TRUE;}
++                    auto value=QString::number(samples);
++                    edits[0]->setText(value);
++                    if(samples%50==0) {
++                        edits[1]->clear();
++                        QMimeData mime;
++                        mime.setText(value);
++                        QDragEnterEvent enter({4,4},Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
++                        QApplication::sendEvent(edits[1],&enter);
++                        QDropEvent drop(QPointF(4,4),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
++                        QApplication::sendEvent(edits[1],&drop);
++                        if(edits[1]->text()!=value) {failed.store(8);return TRUE;}
++                    }
++                    button->click();
++                    window->resize(540+samples%80,260+samples%40);
++                    response[samples++]=std::chrono::duration_cast<std::chrono::microseconds>(
++                        std::chrono::steady_clock::now()-cmd.submitted).count();
++                    break;
++                }
+                 case NotifyOnce:
+@@ -133,2 +165,3 @@
+     }
++    for(int i=0;i<samples;++i) std::fprintf(stderr,"RESPONSE_US %lld\n",response[i]);
+     destroyWindow(); delete ownedApp; ownedApp=nullptr;
+@@ -146,4 +179,4 @@
+     t_CKINT c=GET_NEXT_INT(ARGS);
+-    if(!requested.load() || failed.load() || c<Show || c>Hide) {RETURN->v_int=0;return;}
+-    bool ok=queue.push(static_cast<int>(c));
++    if(!requested.load() || failed.load() || c<Show || (c>Hide && c!=6)) {RETURN->v_int=0;return;}
++    bool ok=queue.push({static_cast<int>(c),std::chrono::steady_clock::now()});
+     if(!ok) overflow.fetch_add(1);
+@@ -160,3 +193,3 @@
+     API->object->add_ref(obj);
+-    if(!queue.push(NotifyOnce)) { API->object->release(obj); overflow.fetch_add(1);return; }
++    if(!queue.push({NotifyOnce,{}})) { API->object->release(obj); overflow.fetch_add(1);return; }
+     eventArmed=true; RETURN->v_int=1;

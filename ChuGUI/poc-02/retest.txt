@@ -1,0 +1,75 @@
+alsa_output.pci-0000_03_00.1.hdmi-stereo-extra1
+baseline-j1 weak/total 0 3000 min RMS 343.84
+steps 0 first 10 (frame, delta) []
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [16.5, 19.9, 28.4, 28.4]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 0 0
+gui-j1 weak/total 0 3000 min RMS 344.4
+steps 0 first 10 (frame, delta) []
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [9.8, 18.4, 18.4, 18.4]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 0 0
+MAIN pid=17030 tid=17030 STRESS_STATS 128 384 1778 1783 22855 1
+burst us [143303, 216222, 216726, 216789] steady us [874, 3086, 9984, 20148]
+baseline-j2 weak/total 0 3000 min RMS 344.2
+steps 0 first 10 (frame, delta) []
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [16.4, 19.1, 20.2, 20.2]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 0 0
+gui-j2 weak/total 0 3000 min RMS 344.4
+steps 0 first 10 (frame, delta) []
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [7.9, 20.1, 21.2, 21.2]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 0 0
+MAIN pid=17373 tid=17373 STRESS_STATS 127 385 1777 1782 23783 1
+burst us [78805, 180145, 180644, 180747] steady us [855, 2828, 8080, 20053]
+baseline-j3 weak/total 0 3000 min RMS 344.34
+steps 0 first 10 (frame, delta) []
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [16.0, 18.8, 19.0, 19.0]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 0 0
+gui-j3 weak/total 0 3000 min RMS 343.87
+steps 0 first 10 (frame, delta) []
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [9.0, 18.7, 24.7, 24.7]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 0 0
+MAIN pid=17707 tid=17707 STRESS_STATS 127 385 1777 1782 23477 1
+burst us [84111, 216315, 216805, 216902] steady us [865, 3235, 12435, 26190]
+baseline-j1 periodic PCM, zero xruns, limits met
+gui-j1 periodic PCM, zero xruns, limits met
+baseline-j2 periodic PCM, zero xruns, limits met
+gui-j2 periodic PCM, zero xruns, limits met
+baseline-j3 periodic PCM, zero xruns, limits met
+gui-j3 periodic PCM, zero xruns, limits met
+j1.log:ChucK exit 0 elapsed 40.3881546560001
+baselinej2.log:ChucK exit 0 elapsed 40.36948213799997
+baselinej3.log:ChucK exit 0 elapsed 40.38982768400001
+guij1.log:ChucK exit 0 elapsed 40.464269091000006
+guij2.log:ChucK exit 0 elapsed 40.5128941490002
+guij3.log:ChucK exit 0 elapsed 40.47068415700005
+baseline-j1/capture.log:frames=1946112 xruns=0
+baseline-j2/capture.log:frames=1944832 xruns=0
+baseline-j3/capture.log:frames=1946368 xruns=0
+gui-j1/capture.log:frames=1949184 xruns=0
+gui-j2/capture.log:frames=1952000 xruns=0
+gui-j3/capture.log:frames=1949184 xruns=0
+5c0214e8bbc39212aadf3d84db968fea4c05646cdc061a31e1f0a4680ab83ecb  ../../../src/chuck
+78a2d810a1aa39df2abae37d2c8bfef47ec7a0a5c009544d1c15debc336dd5d3  out/chugins/ChuGUI_POC.chug
+8d1c967201dbe54126a8a372e5de5c125c1145aea30fcd96f710836a1c6e338e  tap.cpp
+8a301eb44c179d800e3c591690e50804569b47352ff367a896e2486f3193e379  tap
+96d14437a2cc91594157d11a8daf5d18962e03f5b3a2127e5d37242b0b017e68  jack.py
+393f29742c7da833e0c0d39a4530eb0aadb7f5ff25e4d5cd5ccb02d210708b25  pairj1.json
+e98edc2dbdac956fe271ce2c28a317dd71512986ec3c531019c624188fd8543a  pairj2.json
+432b0cb4e31b6a7f65e5c5054de911c6bcccbf75826f2e7198cbc38e4a9484e8  pairj3.json
+3cb0508d041d59c415943ca9f3d65bf96d88fd7b7c932a2851891294e42ac956  baseline-j1/output.wav
+a79ac68e409fb190279c6ee7b58fc14bfa9c16cc1a7adbdcddfbf03f172d4075  baseline-j2/output.wav
+0b7c0cf5e3e410c1cfbbc7015d8e25dc82c3559226328c3a7c5ce69383b74530  baseline-j3/output.wav
+0685f6f7f20594014489bcf28d645d9a1c2154207adfed1e87f176c3e5c781ec  gui-j1/output.wav
+4b4ca7d032f294adb957d29e1135207fd6b27d11e025261d8ba5b8afbcdb4ac4  gui-j2/output.wav
+ba83c5e33618993a7600f02093e1c5505e92e5661daa534b5e4912646b87b698  gui-j3/output.wav

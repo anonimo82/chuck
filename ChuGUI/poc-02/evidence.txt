@@ -1,0 +1,67 @@
+alsa_output.pci-0000_03_00.1.hdmi-stereo-extra1
+baseline-01 weak/total 0 3000 min RMS 343.87
+steps 2 first 10 (frame, delta) [(626304, 37), (1404288, -105)]
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [16.3, 18.6, 18.9, 18.9]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 75 75
+gui-01 weak/total 0 3000 min RMS 343.85
+steps 3 first 10 (frame, delta) [(131200, -821), (1135744, -583), (1140608, -741)]
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [9.9, 19.8, 20.3, 20.3]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 220 220
+MAIN pid=15387 tid=15387 STRESS_STATS 128 384 1778 1783 26659 1
+burst us [36088, 120898, 121411, 121479] steady us [877, 1449, 6818, 20503]
+baseline-02 weak/total 0 3000 min RMS 341.81
+steps 1 first 10 (frame, delta) [(200576, 191)]
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [16.5, 19.7, 21.8, 21.8]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 101 101
+gui-02 weak/total 0 3000 min RMS 343.85
+steps 4 first 10 (frame, delta) [(50816, -140), (255104, -481), (1002880, 518), (1006720, -95)]
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [10.5, 21.3, 23.3, 23.3]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 55 55
+MAIN pid=15813 tid=15813 STRESS_STATS 127 385 1777 1782 28149 1
+burst us [102822, 216944, 217519, 217625] steady us [882, 1431, 4192, 23391]
+baseline-03 weak/total 0 3000 min RMS 343.87
+steps 3 first 10 (frame, delta) [(312448, -192), (1315968, -906), (1319040, -340)]
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [16.3, 18.2, 19.3, 19.3]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 115 115
+gui-03 weak/total 0 3000 min RMS 343.32
+steps 2 first 10 (frame, delta) [(136832, 737), (1120384, -461)]
+player n 38 ERR first/last/max 0 0 0
+player BUSY us [10.5, 18.4, 18.4, 18.4]
+sink n 38 ERR first/last/max 0 0 0
+recorder n 38 ERR first/last/max 0 26 26
+MAIN pid=16206 tid=16206 STRESS_STATS 127 385 1777 1782 28130 1
+burst us [69321, 196663, 197252, 197359] steady us [852, 1432, 3789, 19608]
+1: QUEUE_CONTRACT_OK count=1000000
+baseline01.log:ChucK exit 0 elapsed 40.63549058499984
+baseline02.log:ChucK exit 0 elapsed 40.38474851299998
+baseline03.log:ChucK exit 0 elapsed 40.389982284000325
+gui01.log:ChucK exit 0 elapsed 40.664018251000016
+gui02.log:ChucK exit 0 elapsed 40.428940308000165
+gui03.log:ChucK exit 0 elapsed 40.44891629999984
+5c0214e8bbc39212aadf3d84db968fea4c05646cdc061a31e1f0a4680ab83ecb  ../../../src/chuck
+5447e11b4634f9867af4c57dd18cde5b876d702aecfa51793020ec4f307bf847  kit.zip
+187d20256758c665dc83b263e42714405f2c3a80999ade44c71987fcc9cd5392  ChuGUI_POC_R1/src/chugin.cpp
+78a2d810a1aa39df2abae37d2c8bfef47ec7a0a5c009544d1c15debc336dd5d3  out/chugins/ChuGUI_POC.chug
+cc6794fcdb152c83e6f620f1bc01428b7d28417a75c29afe9b5d1e0fc88d1c59  pair01.json
+1c9f4998b73c3d1b386c5ea2bbd9048fb576df0764da56d8488fdabdd6229844  pair02.json
+7474dc6aaa5e9910f25795439a8bc37a8954c38353221b0dd67545b46e65d48f  pair03.json
+40948ccb225a8e8b532fd0a26ce074cf2e515587582ab692bac89bf394c741d3  baseline-01/output.wav
+45c9412d81497f01978bdb7ab977c7b4cab803630c84f01b4e9a9658db48d65f  baseline-02/output.wav
+744ec54a6b69bac5c76e66727712a06f57a226c2e7865d755e09c92d3c9c01c8  baseline-03/output.wav
+a7b83662774da00c4398ec1b70da4d53508fc1d81eb4c6d69634f9cb8dabd76f  gui-01/output.wav
+728519cc95b7b5bb8736b339d1a90eebf3bf28d06080393470d11e893321a8bf  gui-02/output.wav
+245bfe14df7dcedf87050ed8f60f223c8a3a7ea2aee5fe5558047fc63c41b41e  gui-03/output.wav
+8149bcbbabb874cfff99fcd6b9d5dbbf8310dd8c86aa00f047813a487ea25f6c  stress.ck
+1b8021b570a36cac9642553eaeca15e25a6b99a9faedf3acfd9003deeac890b7  stress.patch
+8339ea011f58571a2f3b562fd93177f54ffac9f3f2094e2786efc94d1f22b132  capture.py
+be771fea1b709a6585d1c85f5d2fe4271fc084540529fd440d813740f5731fcb  report.py
