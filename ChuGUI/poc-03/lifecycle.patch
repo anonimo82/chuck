@@ -1,0 +1,99 @@
+--- a/tests/cli_lifecycle.ck
++++ b/tests/cli_lifecycle.ck
+@@ -71,3 +71,3 @@
+ // Bounded churn; the queue test separately forces saturation and tests ordering.
+-repeat(8) {
++for(0 => int cycle; cycle < 8; cycle++) {
+     if(!send(2) || !waitState(0,0)) fail("repeated destroy");
+--- a/src/chugin.cpp
++++ b/src/chugin.cpp
+@@ -18,2 +18,7 @@
+ #include <thread>
++#include <unistd.h>
++#include <malloc.h>
++#include <signal.h>
++#include <cstdlib>
++#include <dirent.h>
+ #include <cstdio>
+@@ -44,5 +49,18 @@
+
++std::atomic<int> paused{0};
++int windows=0, dialogs=0;
+ void destroyWindow() {
++    QPointer<QWidget> old(window);
+     if(window) { delete window; window=nullptr; }
+-    dialog=nullptr;
++    if(old || dialog) failed.store(6);
++    if(old.isNull() && windows && windows % 10 == 0 && visible.load()) {
++        int count=0;
++        if(auto *dir=opendir("/proc/self/fd")) {
++            while(readdir(dir)) ++count;
++            closedir(dir);
++            count-=3;
++        }
++        std::fprintf(stderr,"RELEASED %d %d heap=%zu fd=%d\n",
++                     windows,dialogs,mallinfo2().uordblks,count);
++    }
+     visible.store(0); dialogVisible.store(0);
+@@ -52,2 +70,3 @@
+         window=new QWidget;
++        QObject::connect(window,&QObject::destroyed,[]{++windows;});
+         window->setWindowTitle("ChuGUI POC - isolated ChucK CLI");
+@@ -80,2 +99,3 @@
+         dialog=new QDialog(window);
++        QObject::connect(dialog.data(),&QObject::destroyed,[]{++dialogs;});
+         dialog->setWindowTitle("Nonmodal POC dialog");
+@@ -89,5 +109,17 @@
+ }
++// Standalone CLI diagnostic only. Never install in a shared host.
++std::atomic<int> interrupted{0};
++struct sigaction previous{};
++bool installed=false;
++void flagInterrupt(int) { interrupted.store(1); }
++t_CKBOOL CK_DLL_CALL guiQuit(void *);
+ t_CKBOOL CK_DLL_CALL guiHook(void *) {
++    if(interrupted.load() && installed) {
++        guiQuit(nullptr);
++        raise(SIGINT); // delegate exit to the original CLI handler
++        return TRUE;
++    }
+     if(failed.load()) {std::this_thread::sleep_for(std::chrono::milliseconds(2));return TRUE;}
+     try {
++        if(gettid()!=getpid()) {failed.store(5);return TRUE;}
+         if(!ownedApp) {
+@@ -98,2 +130,9 @@
+             if(QThread::currentThread()!=ownedApp->thread()) {failed.store(2);return TRUE;}
++            if(std::getenv("POC03_SIGNAL_TEST")) {
++                struct sigaction action{};
++                sigemptyset(&action.sa_mask);
++                action.sa_handler=flagInterrupt;
++                if(sigaction(SIGINT,&action,&previous)) {failed.store(7);return TRUE;}
++                installed=true;
++            }
+             ready.store(1);
+@@ -102,3 +141,3 @@
+         // Bounded work per tick; no VM waits for the GUI.
+-        for(int i=0;i<32 && queue.pop(cmd);++i) {
++        for(int i=0;i<32 && !paused.load() && queue.pop(cmd);++i) {
+             switch(cmd) {
+@@ -108,2 +147,3 @@
+                 case Hide: if(window) window->close();break;
++                case 6: paused.store(1);break;
+                 case NotifyOnce:
+@@ -133,3 +173,9 @@
+     }
+-    destroyWindow(); delete ownedApp; ownedApp=nullptr;
++    destroyWindow();
++    std::fprintf(stderr,"TOTAL_RELEASED %d %d failed=%d\n",windows,dialogs,failed.load());
++    delete ownedApp; ownedApp=nullptr;
++    if(installed) {
++        if(sigaction(SIGINT,&previous,nullptr)) {failed.store(8);return FALSE;}
++        installed=false;
++    }
+     ready.store(0);
+@@ -146,3 +192,4 @@
+     t_CKINT c=GET_NEXT_INT(ARGS);
+-    if(!requested.load() || failed.load() || c<Show || c>Hide) {RETURN->v_int=0;return;}
++    if(c==7) { RETURN->v_int=paused.exchange(0); return; }
++    if(!requested.load() || failed.load() || c<Show || (c>Hide && c!=6)) {RETURN->v_int=0;return;}
+     bool ok=queue.push(static_cast<int>(c));

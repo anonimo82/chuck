@@ -1,0 +1,64 @@
+Initial directory poc03-linux-59TPUUoL
+TIMEOUT_OR_ABORT
+LOOP 437 14621.000000
+REPEAT_ITERATIONS 9
+"INTERACTIVE: move, resize, type, click, dismiss dialog; close/reopen not needed" :(string)
+[chuck]: cleaning up...
+ctrl exit 130
+POC_CLI_LIFECYCLE_OK ack 23 generation 10 ticks 1219 beats 36
+Replay poc03-linux-eUHAPW9H
+1: QUEUE_CONTRACT_OK count=1000000
+kit.log:RELEASED 10 1 heap=12190736 fd=58
+kit.log:POC_CLI_LIFECYCLE_OK ack 23 generation 10 ticks 1206 beats 34
+kit.log:TOTAL_RELEASED 10 1 failed=0
+kit.log:POC_QT_QUIT_OK
+kit.log:kit exit 0
+close.log:AUDIO_BEAT 1000.000000
+close.log:AUDIO_BEAT 2000.000000
+close.log:AUDIO_BEAT 3000.000000
+close.log:CLOSE_OK 4000.000000
+close.log:AUDIO_BEAT 4000.000000
+close.log:AUDIO_BEAT 5000.000000
+close.log:AUDIO_BEAT 6000.000000
+close.log:"AUDIO_SURVIVED" :(string)
+close.log:TOTAL_RELEASED 1 0 failed=0
+close.log:POC_QT_QUIT_OK
+close.log:close exit 0
+cycles.log:"EVENT_OK" :(string)
+cycles.log:RELEASED 10 10 heap=11973504 fd=58
+cycles.log:RELEASED 20 20 heap=11975040 fd=58
+cycles.log:RELEASED 30 30 heap=11978320 fd=58
+cycles.log:RELEASED 40 40 heap=11980144 fd=58
+cycles.log:RELEASED 50 50 heap=11983888 fd=58
+cycles.log:RELEASED 60 60 heap=11985872 fd=58
+cycles.log:RELEASED 70 70 heap=11989696 fd=58
+cycles.log:RELEASED 80 80 heap=11991584 fd=58
+cycles.log:RELEASED 90 90 heap=11993984 fd=58
+cycles.log:RELEASED 100 100 heap=11996784 fd=58
+cycles.log:CYCLES_OK 100 302
+cycles.log:TOTAL_RELEASED 100 100 failed=0
+cycles.log:POC_QT_QUIT_OK
+cycles.log:cycles exit 0
+interrupt.log:TOTAL_RELEASED 1 1 failed=0
+interrupt.log:POC_QT_QUIT_OK
+interrupt.log:[chuck]: cleaning up...
+interrupt.log:interrupt exit 130
+match-control.log:CYCLES_OK 100 300
+match-control.log:POC_QT_QUIT_OK
+match-control.log:SUMMARY: LeakSanitizer: 589834 byte(s) leaked in 9617 allocation(s).
+match-control.log:match-control exit 23
+match-cycles.log:CYCLES_OK 100 302
+match-cycles.log:POC_QT_QUIT_OK
+match-cycles.log:SUMMARY: LeakSanitizer: 589762 byte(s) leaked in 9617 allocation(s).
+match-cycles.log:match-cycles exit 23
+match-control.log:0
+match-cycles.log:1
+Direct leak of 80 byte(s) in 1 object(s) allocated from:
+    #0 0x7fad32c14f05 in operator new(unsigned long) ../../../../src/libsanitizer/lsan/lsan_interceptors.cpp:248
+    #1 0x557f8fd9de72 in Chuck_VM::create_event_buffer() (/home/ivano/Documents/GitHub/chuck/src/chuck+0x8ee72) (BuildId: 81e066b03e5f7a56bc506990324c1617766bdcfe)
+5c0214e8bbc39212aadf3d84db968fea4c05646cdc061a31e1f0a4680ab83ecb  /home/ivano/Documents/GitHub/chuck/src/chuck
+dce89f856584d6e6368c8e0eeaa898bcf306f45a937dd1711af81ca7c27407f2  out/chugins/ChuGUI_POC.chug
+5447e11b4634f9867af4c57dd18cde5b876d702aecfa51793020ec4f307bf847  kit.zip
+285487591cde3447d4540b38a64e5aaed9491c2d84cbe611c8232709bf7f97ca  match-control.log
+c7eb9f400191480373778be828d7f7afafb1738e7750bde945bc74846b924153  match-cycles.log
+eaa007829a8ba625f3616ea2327c94e46b42d0253cb1b8adf8ab458fe368ecfb  .project-local/poc03-linux-8f7d5926.tar.gz
